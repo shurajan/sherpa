@@ -1,0 +1,55 @@
+import type { TraceItem } from "../types";
+
+function formatArgs(args: Record<string, unknown>): string {
+  return Object.entries(args)
+    .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
+    .join(", ");
+}
+
+export default function StepsTrace({ trace, defaultOpen }: { trace: TraceItem[]; defaultOpen: boolean }) {
+  if (trace.length === 0) return null;
+  return (
+    <details className="trace" open={defaultOpen}>
+      <summary>Шаги агента ({trace.length})</summary>
+      <div className="trace-body">
+        {trace.map((item, i) => {
+          switch (item.kind) {
+            case "tool_call":
+              return (
+                <div key={i} className="trace-line">
+                  шаг {item.step}: {item.name}({formatArgs(item.args)})
+                </div>
+              );
+            case "fragments":
+              return (
+                <div key={i}>
+                  <div className="trace-line">найдено фрагментов: {item.rows.length}</div>
+                  {item.rows.map((r) => (
+                    <div key={r.id} className="trace-line trace-fragment">
+                      #{r.id}
+                      {r.fts_rank !== undefined && (
+                        <span className="trace-ranks"> [fts {r.fts_rank ?? "—"}, vec {r.vec_rank ?? "—"}]</span>
+                      )}{" "}
+                      {r.title} — {r.path}
+                    </div>
+                  ))}
+                </div>
+              );
+            case "documents":
+              return (
+                <div key={i} className="trace-line">
+                  найдено документов: {item.count}
+                </div>
+              );
+            case "error":
+              return (
+                <div key={i} className="trace-line trace-error">
+                  ошибка: {item.message}
+                </div>
+              );
+          }
+        })}
+      </div>
+    </details>
+  );
+}

@@ -1,0 +1,94 @@
+import { useState } from "react";
+import { rate } from "../api";
+import type { Rating } from "../types";
+
+export default function RatingBar({
+  logId,
+  rating,
+  onRated,
+}: {
+  logId: number;
+  rating: Rating | null;
+  onRated: (r: Rating) => void;
+}) {
+  const [commentOpen, setCommentOpen] = useState(false);
+  const [comment, setComment] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function vote(r: Rating) {
+    setBusy(true);
+    setErr(null);
+    try {
+      await rate(logId, r);
+      onRated(r);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveComment() {
+    if (!rating) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await rate(logId, rating, comment.trim() || undefined);
+      setSaved(true);
+      setCommentOpen(false);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="rating">
+      <div className="rating-row">
+        <span className="rating-label">Оцените ответ:</span>
+        <button
+          className={`rate-btn ${rating === "correct" ? "active-good" : ""}`}
+          disabled={busy}
+          onClick={() => vote("correct")}
+        >
+          👍 Верно
+        </button>
+        <button
+          className={`rate-btn ${rating === "incorrect" ? "active-bad" : ""}`}
+          disabled={busy}
+          onClick={() => vote("incorrect")}
+        >
+          👎 Неверно
+        </button>
+        {rating && !saved && !commentOpen && (
+          <button className="link-btn" onClick={() => setCommentOpen(true)}>
+            Добавить комментарий
+          </button>
+        )}
+        {saved && <span className="rating-saved">Комментарий сохранён</span>}
+        {err && <span className="rating-error">{err}</span>}
+      </div>
+      {commentOpen && (
+        <div className="rating-comment">
+          <textarea
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder="Необязательный комментарий…"
+            rows={2}
+          />
+          <div className="rating-comment-actions">
+            <button className="btn btn-small" disabled={busy} onClick={saveComment}>
+              Сохранить
+            </button>
+            <button className="link-btn" onClick={() => setCommentOpen(false)}>
+              Отмена
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
