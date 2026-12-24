@@ -1,0 +1,14 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: sherpa
+      POSTGRES_PASSWORD: sherpa
+      POSTGRES_DB: sherpa
+    ports:
+      - "5433:5432"   # 5433, чтобы не конфликтовать с локальным PostgreSQL
+    volumes:
+      - sherpa_pg:/var/lib/postgresql/data
+
+volumes:
+  sherpa_pg:
