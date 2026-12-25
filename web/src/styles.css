@@ -410,6 +410,11 @@ button.cite-unknown:hover {
   color: var(--bad);
 }
 
+.trace-notice {
+  opacity: 0.75;
+  font-style: italic;
+}
+
 /* --- Оценка --- */
 
 .rating {

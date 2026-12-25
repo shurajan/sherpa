@@ -47,6 +47,12 @@ export default function StepsTrace({ trace, defaultOpen }: { trace: TraceItem[];
                   ошибка: {item.message}
                 </div>
               );
+            case "notice":
+              return (
+                <div key={i} className="trace-line trace-notice">
+                  {item.message}
+                </div>
+              );
           }
         })}
       </div>

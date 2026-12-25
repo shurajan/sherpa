@@ -59,7 +59,7 @@ export default function Message({
   onCite: (id: number) => void;
   onRated: (r: Rating) => void;
 }) {
-  const hasError = turn.trace.some((t) => t.kind === "error");
+  const hasImportant = turn.trace.some((t) => t.kind === "error" || t.kind === "notice");
   return (
     <div className="turn">
       <div className="user-msg">{turn.question}</div>
@@ -74,7 +74,7 @@ export default function Message({
             </span>
           </div>
         )}
-        {(showSteps || hasError) && <StepsTrace trace={turn.trace} defaultOpen={showSteps} />}
+        {(showSteps || hasImportant) && <StepsTrace trace={turn.trace} defaultOpen={showSteps} />}
         {turn.status === "error" && <div className="error-box">Ошибка: {turn.error}</div>}
         {turn.answer && (
           <div className="answer-card">

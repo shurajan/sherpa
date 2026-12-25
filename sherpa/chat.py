@@ -25,6 +25,8 @@ def print_event(kind: str, data: dict) -> None:
         print(f"         найдено документов: {len(data['docs'])}")
     elif kind == "error":
         print(f"         ошибка: {data['message']}")
+    elif kind == "notice":
+        print(f"         {data['message']}")
 
 
 def main() -> None:
@@ -45,7 +47,7 @@ def main() -> None:
     quiet = True
 
     def event(kind: str, data: dict) -> None:
-        if not quiet or kind == "error":
+        if not quiet or kind in ("error", "notice"):
             print_event(kind, data)
     while True:
         try:

@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable
 
-from . import config, search
+from . import config, db, search
 
 SYSTEM_PROMPT = """Ты — Sherpa, ассистент бизнес-аналитика по нормативным документам компании: \
 законам, актам регуляторов и внутренним политикам.
@@ -134,8 +134,10 @@ def run(conn, llm, embed_client, question: str, history: list[dict] | None = Non
 
     answer = ""
     for step in range(1, config.MAX_STEPS + 1):
-        resp = llm.chat.completions.create(
+        resp = db.rate_limit_retry(
+            llm.chat.completions.create,
             model=config.LLM_MODEL, messages=messages, tools=TOOLS, temperature=0,
+            on_wait=lambda s: emit("notice", {"message": f"Лимит запросов к API: пауза {s} с, затем повтор…"}),
         )
         msg = resp.choices[0].message
         if not msg.tool_calls:
@@ -168,7 +170,11 @@ def run(conn, llm, embed_client, question: str, history: list[dict] | None = Non
         messages.append({"role": "user", "content":
                          "Лимит шагов поиска исчерпан. Ответь по найденным фрагментам "
                          "или сообщи, что ответ в документах не найден."})
-        resp = llm.chat.completions.create(model=config.LLM_MODEL, messages=messages, temperature=0)
+        resp = db.rate_limit_retry(
+            llm.chat.completions.create,
+            model=config.LLM_MODEL, messages=messages, temperature=0,
+            on_wait=lambda s: emit("notice", {"message": f"Лимит запросов к API: пауза {s} с, затем повтор…"}),
+        )
         answer = _strip_thinking(resp.choices[0].message.content)
 
     # Детерминированная проверка ссылок: каждая [#N] должна быть среди найденных фрагментов

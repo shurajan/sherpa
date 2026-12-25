@@ -36,13 +36,15 @@ export type TraceItem =
   | { kind: "tool_call"; step: number; name: string; args: Record<string, unknown> }
   | { kind: "fragments"; rows: FragmentRow[] }
   | { kind: "documents"; count: number }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string }
+  | { kind: "notice"; message: string };
 
 export type ServerEvent =
   | { type: "tool_call"; step: number; name: string; args: Record<string, unknown> }
   | { type: "fragments"; rows: FragmentRow[] }
   | { type: "documents"; docs: unknown[] }
   | { type: "error"; message: string }
+  | { type: "notice"; message: string }
   | { type: "done"; answer: string; sources: Source[]; unknown_citations: number[]; log_id: number }
   | { type: "fatal"; message: string };
 
@@ -97,6 +99,8 @@ export function applyEvent(turn: Turn, ev: ServerEvent): Turn {
       return { ...turn, trace: [...turn.trace, { kind: "documents", count: ev.docs.length }] };
     case "error":
       return { ...turn, trace: [...turn.trace, { kind: "error", message: ev.message }] };
+    case "notice":
+      return { ...turn, trace: [...turn.trace, { kind: "notice", message: ev.message }] };
     case "done":
       return {
         ...turn,

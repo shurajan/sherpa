@@ -16,6 +16,7 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from openai import RateLimitError
 from pydantic import BaseModel, Field
 
 from . import agent, config, db
@@ -132,6 +133,10 @@ def chat(req: ChatRequest, request: Request):
                 "unknown_citations": result.unknown_citations,
                 "log_id": log_id,
             }))
+        except RateLimitError:
+            conn.rollback()
+            events.put(("fatal", {"message": "Облачный API ограничил частоту запросов (429). "
+                                             "Подождите около минуты и повторите вопрос."}))
         except Exception as e:
             conn.rollback()
             events.put(("fatal", {"message": str(e)}))
