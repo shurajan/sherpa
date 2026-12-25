@@ -5,3 +5,5 @@ __pycache__/
 node_modules/
 web/dist/
 .qwen/
+.web.pid
+.web.log
