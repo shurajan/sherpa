@@ -1,8 +1,8 @@
-"""Приведение MD, TXT, DOCX и PDF к одному промежуточному виду: Markdown с заголовками."""
+"""Приведение MD, TXT, DOCX, PDF и RTF к одному промежуточному виду: Markdown с заголовками."""
 import re
 from pathlib import Path
 
-SUPPORTED = {".md", ".txt", ".docx", ".pdf"}
+SUPPORTED = {".md", ".txt", ".docx", ".pdf", ".rtf"}
 
 
 def to_markdown(path: Path) -> str:
@@ -13,6 +13,8 @@ def to_markdown(path: Path) -> str:
         return _docx_to_markdown(path)
     if suffix == ".pdf":
         return _pdf_to_markdown(path)
+    if suffix == ".rtf":
+        return _rtf_to_markdown(path)
     raise ValueError(f"Неподдерживаемый формат: {path.name}")
 
 
@@ -53,6 +55,19 @@ def _heading_level(style_name: str) -> int:
         return 1
     m = re.match(r"(heading|заголовок)\s*(\d)", style_name)
     return int(m.group(2)) if m else 0
+
+
+def _rtf_to_markdown(path: Path) -> str:
+    """RTF → простой текст: стилей заголовков нет, структуру пунктов («1.1. …»,
+    «Глава 2. …») распознаёт нарезчик, как и в TXT."""
+    from striprtf.striprtf import rtf_to_text
+
+    raw = path.read_bytes()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1251", errors="replace")
+    return rtf_to_text(text)
 
 
 def _pdf_to_markdown(path: Path) -> str:

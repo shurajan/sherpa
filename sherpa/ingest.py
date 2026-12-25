@@ -35,7 +35,7 @@ def main() -> None:
     corpus = config.CORPUS_DIR
     files = sorted(p for p in corpus.iterdir() if p.suffix.lower() in convert.SUPPORTED)
     if not files:
-        raise SystemExit(f"В папке {corpus} нет файлов .md, .docx или .pdf")
+        raise SystemExit(f"В папке {corpus} нет файлов .md, .txt, .docx, .pdf или .rtf")
     registry = read_registry(corpus)
 
     parsed = []
