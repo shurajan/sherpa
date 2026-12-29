@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Статус | реализовано |
-| Код | `sherpa/web.py` (`chat`, `rate`), `sherpa/schema.sql` (`query_log`), `web/src/components/RatingBar.tsx` |
+| Код | `backend/sherpa/api/chat.py` (`chat`, `rate`), `backend/sherpa/storage/query_log.py`, `backend/sherpa/storage/schema.sql` (`query_log`), `frontend/src/features/chat/RatingBar.tsx` |
 | Зависит от | [08](08-web-chat.md) |
 
 ## Зачем

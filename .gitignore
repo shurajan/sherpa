@@ -3,7 +3,8 @@
 __pycache__/
 .DS_Store
 node_modules/
-web/dist/
+frontend/dist/
 .qwen/
 .web.pid
 .web.log
+*.egg-info/

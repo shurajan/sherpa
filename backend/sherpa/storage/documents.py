@@ -1,0 +1,95 @@
+"""Документы и их фрагменты в базе. Эмбеддинг хранится в строке фрагмента."""
+import re
+
+from .connection import to_pgvector
+
+
+def list_for_project(conn, project_id: int) -> list[dict]:
+    return conn.execute(
+        """SELECT d.id, d.title, d.doc_type, d.issuer, d.number, d.edition_date, d.source_file,
+                  (SELECT count(*) FROM chunks c WHERE c.doc_id = d.id) AS chunks
+           FROM documents d WHERE d.project_id = %s ORDER BY d.title, d.id""",
+        (project_id,),
+    ).fetchall()
+
+
+def delete(conn, doc_id: str) -> bool:
+    """Удаляет документ; каскадом — его фрагменты с эмбеддингами."""
+    return conn.execute("DELETE FROM documents WHERE id = %s", (doc_id,)).rowcount > 0
+
+
+def slug(name: str) -> str:
+    return re.sub(r"[^\w]+", "-", name.lower()).strip("-") or "doc"
+
+
+def _new_id(conn, project_id: int, name: str) -> str:
+    """Идентификатор документа, уникальный во всей базе: в разных проектах бывают одинаковые файлы."""
+    base = f"p{project_id}-{slug(name)}"
+    candidate, n = base, 2
+    while conn.execute("SELECT 1 FROM documents WHERE id = %s", (candidate,)).fetchone():
+        candidate, n = f"{base}-{n}", n + 1
+    return candidate
+
+
+def save(conn, project_id: int, doc: dict, chunks: list, vectors: list[list[float]]) -> bool:
+    """Записывает документ с фрагментами одной транзакцией: поиск не видит его наполовину загруженным.
+
+    doc — реквизиты из ingest.registry.describe, chunks — фрагменты из ingest.chunker.split,
+    vectors — их эмбеддинги в том же порядке. Документ проекта с тем же именем файла заменяется.
+    Возвращает True, если это была замена. conn должен быть в режиме autocommit.
+    """
+    with conn.transaction():
+        old = conn.execute(
+            "DELETE FROM documents WHERE project_id = %s AND normalize(source_file, NFC) = %s RETURNING id",
+            (project_id, doc["source_file"]),
+        ).fetchall()
+        doc_id = _new_id(conn, project_id, doc["source_file"])
+        conn.execute(
+            """INSERT INTO documents (id, project_id, title, doc_type, issuer, number, edition_date, source_file)
+               VALUES (%(id)s, %(project_id)s, %(title)s, %(doc_type)s, %(issuer)s, %(number)s,
+                       %(edition_date)s, %(source_file)s)""",
+            {**doc, "id": doc_id, "project_id": project_id},
+        )
+        with conn.cursor() as cur:
+            cur.executemany(
+                """INSERT INTO chunks (doc_id, seq, section, path, text, doc_type, embedding)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s::vector)""",
+                [(doc_id, seq, c.section, c.path, c.text, doc["doc_type"], to_pgvector(v))
+                 for seq, (c, v) in enumerate(zip(chunks, vectors, strict=True))],
+            )
+    return bool(old)
+
+
+def update_metadata(conn, project_id: int, source_file: str, meta: dict) -> int:
+    """Обновляет реквизиты уже загруженного документа по строке реестра. Возвращает число документов."""
+    with conn.transaction():
+        rows = conn.execute(
+            """UPDATE documents
+               SET title = coalesce(%(title)s, title), doc_type = %(doc_type)s, issuer = %(issuer)s,
+                   number = %(number)s, edition_date = %(edition_date)s
+               WHERE project_id = %(project_id)s AND normalize(source_file, NFC) = %(name)s
+               RETURNING id""",
+            {**meta, "project_id": project_id, "name": source_file},
+        ).fetchall()
+        for row in rows:
+            # Тип дублируется во фрагментах для фильтра поиска без join
+            conn.execute("UPDATE chunks SET doc_type = %s WHERE doc_id = %s", (meta["doc_type"], row["id"]))
+    return len(rows)
+
+
+def chunks(conn, doc_id: str) -> list[dict]:
+    """Оглавление документа: его фрагменты по порядку, без текста."""
+    return conn.execute(
+        "SELECT id, seq, path, section FROM chunks WHERE doc_id = %s ORDER BY seq",
+        (doc_id,),
+    ).fetchall()
+
+
+def chunk(conn, chunk_id: int) -> dict | None:
+    """Фрагмент с текстом и реквизитами документа."""
+    return conn.execute(
+        """SELECT c.id, c.path, c.section, c.text,
+                  d.title, d.doc_type, d.number, d.edition_date
+           FROM chunks c JOIN documents d ON d.id = c.doc_id WHERE c.id = %s""",
+        (chunk_id,),
+    ).fetchone()

@@ -1,0 +1,189 @@
+import { useState } from "react";
+import { useInfo } from "./api/info";
+import Composer from "./features/chat/Composer";
+import Dialog from "./features/chat/Dialog";
+import SourcesView from "./features/chat/SourcesView";
+import { useChat } from "./features/chat/useChat";
+import AddDocuments from "./features/documents/AddDocuments";
+import DocumentsView from "./features/documents/DocumentsView";
+import { useDocuments } from "./features/documents/useDocuments";
+import { useFileDrop } from "./features/documents/useFileDrop";
+import ProjectsBar from "./features/projects/ProjectsBar";
+import { useProjects } from "./features/projects/useProjects";
+
+type Tab = "sources" | "documents";
+
+/** Раскладка: проекты слева, диалог в центре, источники и документы справа. Связывает три части между собой. */
+export default function App() {
+  const { info, error: infoError } = useInfo();
+  const projects = useProjects();
+  const project = projects.active;
+  const formats = info?.formats ?? [];
+  const chat = useChat(project);
+  const documents = useDocuments(project, formats, projects.reload);
+  const [tab, setTab] = useState<Tab>("documents");
+  const [showSteps, setShowSteps] = useState(false);
+
+  const loadError = infoError ?? projects.error;
+
+  function openProject(id: number | null) {
+    projects.select(id);
+    chat.closeSources();
+    documents.clearNotice();
+    setTab("documents");
+  }
+
+  async function createProject(name: string) {
+    const created = await projects.create(name);
+    openProject(created.id);
+  }
+
+  async function deleteProject(id: number) {
+    const rest = await projects.remove(id);
+    chat.forgetProject(id);
+    documents.forgetProject(id);
+    if (projects.activeId === id) openProject(rest[0]?.id ?? null);
+  }
+
+  function addFiles(files: File[]) {
+    if (documents.add(files)) setTab("documents");
+  }
+
+  function ask(question: string) {
+    if (chat.send(question)) setTab("sources");
+  }
+
+  const dragging = useFileDrop(addFiles);
+
+  const embedMismatch = !!info && !!project && project.embed_model !== info.embed_model;
+  const empty = !!project && project.documents === 0;
+  const fresh = chat.turns.length === 0;
+  const hint = !project
+    ? "Сначала создайте проект"
+    : empty
+      ? "Добавьте в проект документы — и можно спрашивать"
+      : null;
+
+  return (
+    <div className="app">
+      <header className="header">
+        <div className="brand">
+          <span className="brand-name">Sherpa</span>
+          <span className="brand-sub">ассистент по нормативным документам</span>
+        </div>
+        <div className="header-meta" title={loadError ?? undefined}>
+          {info ? info.model : loadError ? "сервер недоступен" : "загрузка…"}
+        </div>
+        <div className="header-actions">
+          <label className="steps-toggle">
+            <input type="checkbox" checked={showSteps} onChange={(e) => setShowSteps(e.target.checked)} />
+            Шаги поиска
+          </label>
+          <button className="btn" onClick={chat.reset} disabled={chat.running || fresh}>
+            Новый диалог
+          </button>
+        </div>
+      </header>
+      <div className="layout">
+        <ProjectsBar
+          projects={projects.projects}
+          activeId={projects.activeId}
+          uploadingId={documents.uploadingId}
+          locked={chat.running}
+          onSelect={openProject}
+          onCreate={createProject}
+          onRename={projects.rename}
+          onDelete={deleteProject}
+        />
+        <main className="chat">
+          <div className="chat-scroll">
+            <div className="chat-inner" key={projects.activeId ?? 0}>
+              {loadError && <div className="error-box">Сервер недоступен: {loadError}</div>}
+              {embedMismatch && project && info && (
+                <div className="warn-box">
+                  Проект создан с моделью эмбеддингов «{project.embed_model}», а сейчас задана «{info.embed_model}».
+                  Поиск по смыслу с разными моделями не работает: создайте новый проект и добавьте документы заново.
+                </div>
+              )}
+              {info && !project && !loadError && (
+                <div className="welcome">
+                  <h1>Создайте проект</h1>
+                  <p>
+                    Проект — набор документов по одной теме: законы, акты регуляторов, внутренние политики. Агент
+                    отвечает на вопросы только по документам выбранного проекта. Нажмите «+» в списке слева и дайте
+                    проекту название.
+                  </p>
+                </div>
+              )}
+              {project && fresh && empty && (
+                <div className="welcome">
+                  <h1>Добавьте документы в проект «{project.name}»</h1>
+                  <p>
+                    Перетащите файлы или целую папку в это окно — загрузка начнётся сразу, документы появятся справа
+                    по мере готовности. Файл с именем уже загруженного документа заменит его.
+                  </p>
+                  <AddDocuments formats={formats} disabled={documents.busy} primary onFiles={addFiles} />
+                </div>
+              )}
+              {project && fresh && !empty && (
+                <div className="welcome">
+                  <h1>Спросите про документы проекта «{project.name}»</h1>
+                  <p>
+                    Агент сам ищет в документах проекта (их {project.documents}) и отвечает со ссылками на пункты.
+                    Если ответа в документах нет — так и скажет.
+                  </p>
+                </div>
+              )}
+              <Dialog
+                turns={chat.turns}
+                showSteps={showSteps}
+                onCite={(turn, id) => {
+                  setTab("sources");
+                  chat.openSource(turn, id);
+                }}
+                onRated={chat.rate}
+              />
+            </div>
+          </div>
+          <Composer onSend={ask} disabled={chat.running || !project || empty} busy={chat.running} hint={hint} />
+        </main>
+        <aside className="side" key={projects.activeId ?? 0}>
+          <div className="tabs">
+            <button className={`tab ${tab === "sources" ? "active" : ""}`} onClick={() => setTab("sources")}>
+              Источники
+            </button>
+            <button className={`tab ${tab === "documents" ? "active" : ""}`} onClick={() => setTab("documents")}>
+              Документы{project && project.documents > 0 ? ` (${project.documents})` : ""}
+            </button>
+          </div>
+          <div className="side-body">
+            {tab === "sources" ? (
+              <SourcesView turn={chat.sourcesTurn} selected={chat.selectedSource} onSelect={chat.selectSource} />
+            ) : (
+              <DocumentsView
+                project={project}
+                docs={documents.docs}
+                formats={formats}
+                upload={documents.upload}
+                uploadBusy={documents.busy}
+                notice={documents.notice}
+                onFiles={addFiles}
+                onDeleteDoc={documents.remove}
+                onDismissUpload={documents.dismissUpload}
+              />
+            )}
+          </div>
+        </aside>
+      </div>
+      {dragging && (
+        <div className="drop-overlay">
+          <div className="drop-card">
+            {project
+              ? `Отпустите, чтобы добавить документы в проект «${project.name}»`
+              : "Сначала создайте проект — документы добавляются в него"}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

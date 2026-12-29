@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sherpa"
+version = "0.1.0"
+description = "Ассистент по нормативным документам: агентный RAG с проверяемыми ссылками"
+requires-python = ">=3.10"
+dependencies = [
+    "openai>=1.40",
+    "psycopg[binary]>=3.1",
+    "python-docx>=1.1",
+    "pymupdf4llm>=0.0.17,<2",   # 2.0 — пустая заглушка: код перенесён в pymupdf 2.x
+    "striprtf>=0.0.35",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "python-multipart>=0.0.9",  # разбор загружаемых файлов (multipart/form-data)
+]
+
+[project.scripts]
+sherpa = "sherpa.main:main"
+
+[tool.setuptools.packages.find]
+include = ["sherpa*"]
+
+[tool.setuptools.package-data]
+"sherpa.storage" = ["schema.sql"]

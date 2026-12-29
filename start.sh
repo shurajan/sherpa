@@ -8,15 +8,19 @@ cd "$(dirname "$0")"
 PID_FILE=".web.pid"
 LOG_FILE=".web.log"
 
-# Порт: переменная окружения важнее .env — как в sherpa/config.py
+# Порт: переменная окружения важнее .env — как в backend/sherpa/config.py
 env_port="$(sed -n 's/^WEB_PORT=//p' .env 2>/dev/null | tail -1)"
 PORT="${WEB_PORT:-${env_port:-8000}}"
 
-# 1. Зависимости Python
+# 1. Зависимости Python: пакет backend/ ставится в .venv в режиме разработки,
+#    список зависимостей — в backend/pyproject.toml
 if [ ! -x .venv/bin/python ]; then
-  echo "==> Создаю .venv и ставлю зависимости"
+  echo "==> Создаю .venv"
   python3 -m venv .venv
-  .venv/bin/pip install -q -r requirements.txt
+fi
+if ! .venv/bin/python -c "import sherpa.main" 2>/dev/null; then
+  echo "==> Ставлю зависимости"
+  .venv/bin/pip install -q -e backend
 fi
 
 # 2. База
@@ -29,10 +33,10 @@ done
 docker compose exec -T db pg_isready -U sherpa -q || { echo "База не готова за 30 с"; exit 1; }
 
 # 3. Фронтенд: сборка, если dist нет или исходники свежее сборки
-if [ ! -f web/dist/index.html ] || [ -n "$(find web/src web/index.html web/vite.config.ts web/package.json -newer web/dist/index.html 2>/dev/null | head -1)" ]; then
+if [ ! -f frontend/dist/index.html ] || [ -n "$(find frontend/src frontend/index.html frontend/vite.config.ts frontend/package.json -newer frontend/dist/index.html 2>/dev/null | head -1)" ]; then
   echo "==> Сборка фронтенда"
   command -v npm >/dev/null 2>&1 || { echo "Нужен Node.js 20.19+ / 22.12+ с npm: https://nodejs.org"; exit 1; }
-  (cd web && { [ -d node_modules ] || npm install --no-fund --no-audit; } && npm run build)
+  (cd frontend && { [ -d node_modules ] || npm install --no-fund --no-audit; } && npm run build)
 fi
 
 # 4. Сервер
@@ -41,7 +45,7 @@ if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
   exit 0
 fi
 echo "==> Веб-сервер"
-nohup .venv/bin/python -m sherpa.web >"$LOG_FILE" 2>&1 &
+nohup .venv/bin/python -m sherpa.main >"$LOG_FILE" 2>&1 &
 echo $! >"$PID_FILE"
 
 for _ in $(seq 1 30); do

@@ -1,0 +1,24 @@
+import { useEffect, useState } from "react";
+import { errorText, jsonOrThrow } from "./http";
+
+export interface Info {
+  model: string;
+  embed_model: string;
+  formats: string[];
+}
+
+export async function fetchInfo(): Promise<Info> {
+  return (await jsonOrThrow(await fetch("/api/info"))) as Info;
+}
+
+/** Сведения о сервере: модели и поддерживаемые форматы. Запрашиваются один раз при открытии. */
+export function useInfo(): { info: Info | null; error: string | null } {
+  const [info, setInfo] = useState<Info | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    fetchInfo()
+      .then(setInfo)
+      .catch((e) => setError(errorText(e)));
+  }, []);
+  return { info, error };
+}

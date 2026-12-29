@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Статус | реализовано |
-| Код | `docker-compose.yml`, `sherpa/config.py`, `sherpa/db.py`, `sherpa/schema.sql`, `start.sh`, `stop.sh`, `requirements.txt` |
+| Код | `docker-compose.yml`, `backend/pyproject.toml`, `backend/sherpa/config.py`, `backend/sherpa/storage/connection.py`, `backend/sherpa/storage/schema.sql`, `start.sh`, `stop.sh` |
 | Зависит от | — |
 
 ## Зачем
@@ -35,9 +35,9 @@ cp .env.example .env    # настройте модели, см. 02
 
 Что делает `start.sh`:
 
-1. Создаёт `.venv` и ставит зависимости из `requirements.txt`, если окружения ещё нет.
+1. Создаёт `.venv`, если его нет, и ставит в него пакет `backend/` в режиме разработки (`pip install -e backend`), если он ещё не установлен. Зависимости перечислены в `backend/pyproject.toml`.
 2. Поднимает PostgreSQL (`docker compose up -d`) и ждёт готовности до 30 секунд.
-3. Собирает фронтенд, если `web/dist` нет или исходники в `web/` свежее сборки.
+3. Собирает фронтенд, если `frontend/dist` нет или исходники в `frontend/` свежее сборки.
 4. Запускает веб-сервер в фоне и ждёт ответа `/api/info` до 30 секунд.
 
 Лог сервера — `.web.log`, PID — `.web.pid` (оба в `.gitignore`).
@@ -46,18 +46,18 @@ cp .env.example .env    # настройте модели, см. 02
 
 ```bash
 docker compose up -d
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-(cd web && npm install && npm run build)
-.venv/bin/python -m sherpa.web      # http://127.0.0.1:8000
+python3 -m venv .venv && .venv/bin/pip install -e backend
+(cd frontend && npm install && npm run build)
+.venv/bin/python -m sherpa.main     # http://127.0.0.1:8000
 ```
 
 ## Как устроено
 
 **База.** Образ `pgvector/pgvector:pg17`, порт 5433 на хосте (чтобы не конфликтовать с локальным PostgreSQL), данные в томе `sherpa_pg` — переживают `docker compose down`.
 
-**Схема** (`sherpa/schema.sql`): таблицы `projects`, `documents`, `chunks`, `query_log`. Все команды идемпотентны (`IF NOT EXISTS`), `db.init_schema` выполняет файл при каждом старте сервера. Для баз, созданных до появления проектов, схема добавляет недостающие колонки, а `init_schema` оформляет уже загруженные документы как проект «Корпус» — эмбеддинги пересчитывать не нужно.
+**Схема** (`backend/sherpa/storage/schema.sql`): таблицы `projects`, `documents`, `chunks`, `query_log`. Все команды идемпотентны (`IF NOT EXISTS`), `storage.connection.init_schema` выполняет файл при каждом старте сервера. Для баз, созданных до появления проектов, схема добавляет недостающие колонки, а `init_schema` оформляет уже загруженные документы как проект «Корпус» — эмбеддинги пересчитывать не нужно.
 
-**Настройки** (`sherpa/config.py`). Файл `.env` разбирается построчно как `КЛЮЧ=значение`; кавычки и комментарии в конце строки не поддерживаются.
+**Настройки** (`backend/sherpa/config.py`). Файл `.env` разбирается построчно как `КЛЮЧ=значение`; кавычки и комментарии в конце строки не поддерживаются.
 
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
@@ -73,8 +73,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ## Проверка
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -v   # юнит-тесты: база и модели не нужны
-(cd web && npm run typecheck)                        # типы фронтенда
+.venv/bin/python -m unittest discover -s backend/tests -t backend -v   # юнит-тесты: база и модели не нужны
+(cd frontend && npm run typecheck)                                      # типы фронтенда
 ```
 
 Посмотреть данные в базе:
@@ -91,7 +91,7 @@ docker compose exec db psql -U sherpa -c "SELECT id, path, left(text, 60) FROM c
 | «Не удалось запустить Docker» | Не запущен Docker Desktop |
 | «База недоступна» в интерфейсе | Не запущен контейнер: `docker compose up -d` |
 | Сервер не поднялся | Смотрите `.web.log`: занят порт, не установлены зависимости |
-| «Фронтенд не собран» на главной странице | `cd web && npm install && npm run build`, затем перезапуск сервера |
+| «Фронтенд не собран» на главной странице | `cd frontend && npm install && npm run build`, затем перезапуск сервера |
 
 ## Ограничения
 

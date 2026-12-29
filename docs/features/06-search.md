@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Статус | реализовано |
-| Код | `sherpa/search.py` |
+| Код | `backend/sherpa/rag/search.py` |
 | Зависит от | [02](02-models.md), [05](05-project.md) |
 
 ## Зачем
