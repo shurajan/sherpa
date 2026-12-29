@@ -296,6 +296,10 @@ button:disabled {
   vertical-align: baseline;
 }
 
+.cite-group {
+  white-space: nowrap;
+}
+
 button.cite:hover {
   background: var(--accent);
   color: #fff;

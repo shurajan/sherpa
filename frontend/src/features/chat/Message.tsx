@@ -3,6 +3,13 @@ import type { Rating, Turn } from "./turn";
 import RatingBar from "./RatingBar";
 import StepsTrace from "./StepsTrace";
 
+// Группа ссылок — квадратные скобки с номером внутри: [#12], [#12, #13]. Тот же шаблон, что в проверке
+// ссылок на сервере (rag/agent.py), иначе сервер и интерфейс разошлись бы в том, что считать ссылкой.
+const CITATION_GROUP = /(\[[^\]]*#\d+[^\]]*\])/g;
+const CITATION_NUMBER = /(#\d+)/g;
+// Группа из одних номеров не переносится между строк; группу со словами переносить можно, она бывает длинной
+const ONLY_NUMBERS = /^\[#\d+(,\s*#\d+)*\]$/;
+
 function AnswerText({
   text,
   sources,
@@ -15,33 +22,30 @@ function AnswerText({
   onCite: (id: number) => void;
 }) {
   const known = new Map(sources.map((s) => [s.id, s]));
-  const parts = text.split(/(\[#[^\]]*\])/g);
+  // split с захватывающей группой кладёт найденное на нечётные места: сначала группы ссылок, внутри них — номера
+  const parts = text.split(CITATION_GROUP);
   return (
     <div className="answer-text">
       {parts.map((part, i) => {
-        const m = part.match(/^\[#([^\]]*)\]$/);
-        if (!m) return <span key={i}>{part}</span>;
-        const nums = [...m[1].matchAll(/#(\d+)/g)].map((x) => Number(x[1]));
+        if (i % 2 === 0) return <span key={i}>{part}</span>;
         return (
-          <span key={i}>
-            [
-            {nums.map((n, j) => {
+          <span key={i} className={ONLY_NUMBERS.test(part) ? "cite-group" : undefined}>
+            {part.split(CITATION_NUMBER).map((piece, j) => {
+              if (j % 2 === 0) return piece; // скобки, запятые и слова между номерами остаются как в ответе
+              const n = Number(piece.slice(1));
               const src = known.get(n);
               const isUnknown = unknown.includes(n) || !src;
               return (
-                <span key={n}>
-                  {j > 0 && ", "}
-                  <button
-                    className={`cite ${isUnknown ? "cite-unknown" : ""}`}
-                    title={src ? `${src.title} — ${src.path}` : "Фрагмент не встречался в результатах поиска"}
-                    onClick={() => onCite(n)}
-                  >
-                    #{n}
-                  </button>
-                </span>
+                <button
+                  key={j}
+                  className={`cite ${isUnknown ? "cite-unknown" : ""}`}
+                  title={src ? `${src.title} — ${src.path}` : "Фрагмент не встречался в результатах поиска"}
+                  onClick={() => onCite(n)}
+                >
+                  #{n}
+                </button>
               );
             })}
-            ]
           </span>
         );
       })}
