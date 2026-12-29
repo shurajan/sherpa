@@ -41,6 +41,12 @@ class TestTurnJson(unittest.TestCase):
         self.assertEqual(out["unknown_citations"], [9])
         self.assertTrue(out["commented"])
         self.assertNotIn("comment", out)          # текст комментария интерфейсу не нужен
+        self.assertEqual(out["context"], {"note": False, "terms": []})
+
+    def test_team_context_used_for_the_answer(self):
+        used = {"note": "Мы — оператор обмена.", "terms": [{"term": "ОЦВ", "synonyms": [], "definition": "оператор"}]}
+        out = turn_json({**self.ROW, "context": used}, alive=set())
+        self.assertEqual(out["context"], {"note": True, "terms": ["ОЦВ"]})   # сами тексты интерфейсу не нужны
 
     def test_turn_saved_before_dialogs(self):
         row = {**self.ROW, "tool_calls": None, "sources": None, "unknown_citations": None, "rating": None,

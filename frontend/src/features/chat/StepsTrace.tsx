@@ -20,6 +20,18 @@ export default function StepsTrace({ trace, defaultOpen }: { trace: TraceItem[];
                   шаг {item.step}: {item.name}({formatArgs(item.args)})
                 </div>
               );
+            case "context":
+              return (
+                <div key={i} className="trace-line">
+                  контекст команды:{" "}
+                  {[
+                    item.note ? "справка о проекте" : "",
+                    item.terms.length > 0 ? `термины словаря — ${item.terms.join(", ")}` : "",
+                  ]
+                    .filter(Boolean)
+                    .join("; ")}
+                </div>
+              );
             case "recalled":
               return (
                 <div key={i}>

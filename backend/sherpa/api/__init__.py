@@ -3,11 +3,12 @@ from fastapi import APIRouter
 
 from .. import config
 from ..ingest import convert
-from . import chat, conversations, documents, projects
+from . import chat, context, conversations, documents, projects
 
 router = APIRouter(prefix="/api")
 router.include_router(projects.router)
 router.include_router(documents.router)
+router.include_router(context.router)
 router.include_router(conversations.router)
 router.include_router(chat.router)
 

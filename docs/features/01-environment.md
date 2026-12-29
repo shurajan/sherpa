@@ -55,7 +55,7 @@ python3 -m venv .venv && .venv/bin/pip install -e backend
 
 **База.** Образ `pgvector/pgvector:pg17`, порт 5433 на хосте (чтобы не конфликтовать с локальным PostgreSQL), данные в томе `sherpa_pg` — переживают `docker compose down`.
 
-**Схема** (`backend/sherpa/storage/schema.sql`): таблицы `projects`, `documents`, `chunks`, `conversations`, `query_log`. Все команды идемпотентны (`IF NOT EXISTS`), `storage.connection.init_schema` выполняет файл при каждом старте сервера. Для баз, созданных до появления проектов, схема добавляет недостающие колонки, а `init_schema` оформляет уже загруженные документы как проект «Корпус» — эмбеддинги пересчитывать не нужно.
+**Схема** (`backend/sherpa/storage/schema.sql`): таблицы `projects`, `glossary`, `documents`, `chunks`, `conversations`, `query_log`. Все команды идемпотентны (`IF NOT EXISTS`), `storage.connection.init_schema` выполняет файл при каждом старте сервера. Для баз, созданных до появления проектов, схема добавляет недостающие колонки, а `init_schema` оформляет уже загруженные документы как проект «Корпус» — эмбеддинги пересчитывать не нужно.
 
 **Настройки** (`backend/sherpa/config.py`). Файл `.env` разбирается построчно как `КЛЮЧ=значение`; кавычки и комментарии в конце строки не поддерживаются.
 

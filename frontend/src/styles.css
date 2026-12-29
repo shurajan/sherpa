@@ -948,6 +948,101 @@ button.cite-unknown:hover {
   color: #fff;
 }
 
+/* --- Контекст команды: справка и словарь --- */
+
+.context-lead {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+
+.context-error {
+  margin-bottom: 12px;
+}
+
+.context-section {
+  border-top: 1px solid var(--border);
+  padding: 14px 0 16px;
+}
+
+.context-title {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.context-hint {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.context-confirm {
+  padding: 8px 0 0;
+}
+
+.context-note {
+  margin-top: 10px;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fafbfc;
+  padding: 10px 12px;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.context-format {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.context-format summary {
+  cursor: pointer;
+  color: var(--accent-dark);
+}
+
+.context-format pre {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.terms {
+  margin-top: 10px;
+}
+
+.term-item {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.term-item:last-child {
+  border-bottom: none;
+}
+
+.term-name {
+  font-weight: 600;
+}
+
+.term-synonyms {
+  color: var(--muted);
+}
+
+.term-definition {
+  margin-top: 2px;
+}
+
 /* --- Добавление документов --- */
 
 .add-docs {

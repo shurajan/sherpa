@@ -67,6 +67,13 @@ class ParseArgsTests(unittest.TestCase):
             agent.parse_args('["ключи"]')
 
 
+class FormatTermTests(unittest.TestCase):
+    def test_forms(self):
+        self.assertEqual(agent.format_term({"term": "ОЦВ", "synonyms": [], "definition": "оператор"}), "ОЦВ — оператор")
+        self.assertEqual(agent.format_term({"term": "Крипта", "synonyms": ["ЦВ", "крипто"], "definition": ""}),
+                         "Крипта (также: ЦВ, крипто)")
+
+
 class RunTests(unittest.TestCase):
     def run_agent(self, llm, **kwargs):
         events = []
@@ -145,6 +152,27 @@ class RunTests(unittest.TestCase):
             result, _ = self.run_agent(llm, recall=ids)
         self.assertEqual(result.seen_ids, ids[:agent.RECALL_LIMIT])
         self.assertNotIn("недоступны", llm.requests[0][-1]["content"])   # лишние не названы удалёнными
+
+    def test_team_context_goes_to_system_prompt_and_is_not_a_source(self):
+        llm = FakeLLM(reply("В загруженных документах ответ не найден."))
+        terms = [{"term": "ОЦВ", "synonyms": ["обменник"], "definition": "оператор обмена цифровых валют"}]
+        with patch.object(search, "fragments", return_value=[]):
+            result, events = self.run_agent(llm, note="Мы — оператор обмена.", terms=terms)
+        system, user = llm.requests[0][0], llm.requests[0][-1]
+        self.assertTrue(system["content"].startswith(agent.SYSTEM_PROMPT))
+        self.assertIn("Мы — оператор обмена.", system["content"])
+        self.assertIn("- ОЦВ (также: обменник) — оператор обмена цифровых валют", system["content"])
+        self.assertIn("не источник", system["content"])
+        self.assertEqual(user["content"], "вопрос")          # вопрос пользователя контекстом не дополняется
+        self.assertEqual([data for kind, data in events if kind == "context"], [{"note": True, "terms": ["ОЦВ"]}])
+        self.assertEqual((result.sources, result.seen_ids), ([], []))
+
+    def test_without_team_context_prompt_is_unchanged(self):
+        llm = FakeLLM(reply("Ответ."))
+        with patch.object(search, "fragments", return_value=[]):
+            _, events = self.run_agent(llm, note=None, terms=[])
+        self.assertEqual(llm.requests[0][0], {"role": "system", "content": agent.SYSTEM_PROMPT})
+        self.assertNotIn("context", [kind for kind, _ in events])
 
     def test_broken_arguments_are_reported_not_searched(self):
         llm = FakeLLM(reply(tool_calls=[call("search", '{"query": "ключи')]), reply("В загруженных документах ответ не найден."))

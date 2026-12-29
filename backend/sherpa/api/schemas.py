@@ -52,6 +52,7 @@ def conversation_json(row: dict) -> dict:
 def turn_json(row: dict, alive: set[int]) -> dict:
     """Сохранённый ход диалога. alive — номера фрагментов, которые ещё есть в проекте: источник
     вне этого набора помечается stale — документ с тех пор изменён или удалён."""
+    used = row.get("context") or {}
     return {
         "log_id": row["id"],
         "created_at": row["created_at"].isoformat(),
@@ -60,6 +61,8 @@ def turn_json(row: dict, alive: set[int]) -> dict:
         "tool_calls": row["tool_calls"] or [],
         "sources": [{**s, "stale": s["id"] not in alive} for s in row["sources"] or []],
         "unknown_citations": row["unknown_citations"] or [],
+        # Что из контекста команды учла модель: была ли справка и какие термины словаря
+        "context": {"note": bool(used.get("note")), "terms": [t["term"] for t in used.get("terms") or []]},
         "rating": row["rating"],
         "commented": bool(row["comment"]),
     }

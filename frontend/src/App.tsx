@@ -5,6 +5,8 @@ import ConversationsList from "./features/chat/ConversationsList";
 import Dialog from "./features/chat/Dialog";
 import SourcesView from "./features/chat/SourcesView";
 import { useChat } from "./features/chat/useChat";
+import ContextView from "./features/context/ContextView";
+import { useProjectContext } from "./features/context/useProjectContext";
 import AddDocuments from "./features/documents/AddDocuments";
 import DocumentsView from "./features/documents/DocumentsView";
 import { useDocuments } from "./features/documents/useDocuments";
@@ -12,7 +14,7 @@ import { useFileDrop } from "./features/documents/useFileDrop";
 import ProjectsBar from "./features/projects/ProjectsBar";
 import { useProjects } from "./features/projects/useProjects";
 
-type Tab = "sources" | "documents";
+type Tab = "sources" | "documents" | "context";
 
 /** Раскладка: проекты и их диалоги слева, диалог в центре, источники и документы справа. Связывает части между собой. */
 export default function App() {
@@ -22,6 +24,7 @@ export default function App() {
   const formats = info?.formats ?? [];
   const chat = useChat(project);
   const documents = useDocuments(project, formats, projects.reload);
+  const context = useProjectContext(projects.activeId);
   const [tab, setTab] = useState<Tab>("documents");
   const [showSteps, setShowSteps] = useState(false);
 
@@ -172,9 +175,25 @@ export default function App() {
             <button className={`tab ${tab === "documents" ? "active" : ""}`} onClick={() => setTab("documents")}>
               Документы{project && project.documents > 0 ? ` (${project.documents})` : ""}
             </button>
+            <button className={`tab ${tab === "context" ? "active" : ""}`} onClick={() => setTab("context")}>
+              Контекст{context.note !== null || context.terms.length > 0 ? " •" : ""}
+            </button>
           </div>
           <div className="side-body">
-            {tab === "sources" ? (
+            {tab === "context" ? (
+              <ContextView
+                project={project}
+                formats={formats}
+                note={context.note}
+                terms={context.terms}
+                busy={context.busy}
+                error={context.error}
+                onNote={context.uploadNote}
+                onDeleteNote={context.removeNote}
+                onGlossary={context.uploadGlossary}
+                onDeleteGlossary={context.removeGlossary}
+              />
+            ) : tab === "sources" ? (
               <SourcesView turn={chat.sourcesTurn} selected={chat.selectedSource} onSelect={chat.selectSource} />
             ) : (
               <DocumentsView

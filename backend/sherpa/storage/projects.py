@@ -38,5 +38,5 @@ def rename(conn, project_id: int, name: str) -> dict | None:
 
 
 def delete(conn, project_id: int) -> bool:
-    """Удаляет проект; каскадом — его документы и фрагменты."""
+    """Удаляет проект; каскадом — его документы с фрагментами, диалоги и словарь."""
     return conn.execute("DELETE FROM projects WHERE id = %s", (project_id,)).rowcount > 0

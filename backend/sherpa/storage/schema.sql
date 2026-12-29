@@ -6,8 +6,21 @@ CREATE TABLE IF NOT EXISTS projects (
   id          bigserial PRIMARY KEY,
   name        text NOT NULL,
   created_at  timestamptz NOT NULL DEFAULT now(),
-  embed_model text NOT NULL        -- какой моделью посчитаны эмбеддинги проекта
+  embed_model text NOT NULL,       -- какой моделью посчитаны эмбеддинги проекта
+  note        text                 -- справка о проекте: кто команда и что ей важно; не источник ответа
 );
+
+-- Словарь команды: термины, которыми пользуются аналитики, и их определения.
+-- Помогает модели понять вопрос и подобрать слова для поиска; источником ответа не служит.
+CREATE TABLE IF NOT EXISTS glossary (
+  id          bigserial PRIMARY KEY,
+  project_id  bigint NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  term        text NOT NULL,
+  synonyms    text[] NOT NULL DEFAULT '{}',   -- сокращения и разговорные названия
+  definition  text NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS glossary_project_idx ON glossary (project_id);
 
 -- Реестр документов проекта
 CREATE TABLE IF NOT EXISTS documents (
@@ -66,6 +79,8 @@ CREATE TABLE IF NOT EXISTS query_log (
   -- Источники ответа с текстом на момент ответа: сохранённый диалог читается и после замены документа
   sources     jsonb,
   unknown_citations bigint[],      -- ссылки ответа, которые не прошли проверку
+  -- Что из контекста команды получила модель с этим вопросом: справка и термины словаря
+  context     jsonb,
   rating      text,                -- correct / incorrect
   comment     text
 );
@@ -81,3 +96,7 @@ ALTER TABLE query_log ADD COLUMN IF NOT EXISTS sources jsonb;
 ALTER TABLE query_log ADD COLUMN IF NOT EXISTS unknown_citations bigint[];
 
 CREATE INDEX IF NOT EXISTS query_log_conversation_idx ON query_log (conversation_id, id);
+
+-- Базы, созданные до появления словаря и справки проекта.
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS note text;
+ALTER TABLE query_log ADD COLUMN IF NOT EXISTS context jsonb;

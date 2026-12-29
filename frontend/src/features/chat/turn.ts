@@ -11,6 +11,7 @@ export interface FragmentRow {
 
 export type TraceItem =
   | { kind: "tool_call"; step: number; name: string; args: Record<string, unknown> }
+  | { kind: "context"; note: boolean; terms: string[] }
   | { kind: "recalled"; rows: FragmentRow[] }
   | { kind: "fragments"; rows: FragmentRow[] }
   | { kind: "documents"; count: number }
@@ -19,6 +20,7 @@ export type TraceItem =
 
 export type ServerEvent =
   | { type: "tool_call"; step: number; name: string; args: Record<string, unknown> }
+  | { type: "context"; note: boolean; terms: string[] }
   | { type: "recalled"; rows: FragmentRow[] }
   | { type: "fragments"; rows: FragmentRow[] }
   | { type: "documents"; docs: unknown[] }
@@ -56,6 +58,8 @@ export interface StoredTurn {
   tool_calls: { step: number; name: string; args: Record<string, unknown> }[];
   sources: Source[];
   unknown_citations: number[];
+  /** Что из контекста команды получила модель: была ли справка и какие термины словаря. */
+  context: { note: boolean; terms: string[] };
   rating: Rating | null;
   commented: boolean;
 }
@@ -99,7 +103,10 @@ export function storedTurn(t: StoredTurn): Turn {
   return {
     uid: `log-${t.log_id}`,
     question: t.question,
-    trace: t.tool_calls.map((c) => ({ kind: "tool_call", step: c.step, name: c.name, args: c.args })),
+    trace: [
+      ...(t.context.note || t.context.terms.length > 0 ? [{ kind: "context" as const, ...t.context }] : []),
+      ...t.tool_calls.map((c) => ({ kind: "tool_call" as const, step: c.step, name: c.name, args: c.args })),
+    ],
     status: "done",
     answer: t.answer,
     sources: t.sources,
@@ -115,6 +122,8 @@ export function applyEvent(turn: Turn, ev: ServerEvent): Turn {
   switch (ev.type) {
     case "tool_call":
       return { ...turn, trace: [...turn.trace, { kind: "tool_call", step: ev.step, name: ev.name, args: ev.args }] };
+    case "context":
+      return { ...turn, trace: [...turn.trace, { kind: "context", note: ev.note, terms: ev.terms }] };
     case "recalled":
       return { ...turn, trace: [...turn.trace, { kind: "recalled", rows: ev.rows }] };
     case "fragments":
