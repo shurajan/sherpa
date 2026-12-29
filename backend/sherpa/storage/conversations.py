@@ -1,0 +1,75 @@
+"""Диалоги проекта. Диалог — заголовок и ходы; ходы лежат в журнале (query_log) и ссылаются на диалог.
+
+Удаление проекта каскадом удаляет его диалоги. Записи журнала при этом остаются: у них обнуляется ссылка.
+"""
+from ..errors import ProjectError
+
+TITLE_MAX = 60
+
+_SUMMARY = """SELECT c.id, c.project_id, c.title, c.created_at, c.updated_at,
+                     (SELECT count(*) FROM query_log q WHERE q.conversation_id = c.id) AS turns
+              FROM conversations c"""
+
+
+def title_from(question: str) -> str:
+    """Название диалога по первому вопросу: одна строка, не длиннее TITLE_MAX, обрезанная по слову."""
+    text = " ".join(question.split())
+    if len(text) <= TITLE_MAX:
+        return text
+    cut = text[:TITLE_MAX]
+    if " " in cut[TITLE_MAX // 2:]:
+        cut = cut[:cut.rindex(" ")]
+    return cut.rstrip(" ,.;:—-") + "…"
+
+
+def clean_title(title: str) -> str:
+    title = " ".join(title.split())
+    if not title:
+        raise ProjectError("Укажите название диалога")
+    return title
+
+
+def list_for_project(conn, project_id: int) -> list[dict]:
+    """Диалоги проекта, сначала те, в которых отвечали последними."""
+    return conn.execute(_SUMMARY + " WHERE c.project_id = %s ORDER BY c.updated_at DESC, c.id DESC",
+                        (project_id,)).fetchall()
+
+
+def get(conn, conversation_id: int) -> dict | None:
+    return conn.execute(_SUMMARY + " WHERE c.id = %s", (conversation_id,)).fetchone()
+
+
+def create(conn, project_id: int, title: str) -> int:
+    return conn.execute(
+        "INSERT INTO conversations (project_id, title) VALUES (%s, %s) RETURNING id",
+        (project_id, clean_title(title)),
+    ).fetchone()["id"]
+
+
+def touch(conn, conversation_id: int) -> bool:
+    """Отмечает новый ответ в диалоге: он поднимается в начало списка."""
+    return conn.execute("UPDATE conversations SET updated_at = now() WHERE id = %s",
+                        (conversation_id,)).rowcount > 0
+
+
+def rename(conn, conversation_id: int, title: str) -> dict | None:
+    conn.execute("UPDATE conversations SET title = %s WHERE id = %s", (clean_title(title), conversation_id))
+    return get(conn, conversation_id)
+
+
+def delete(conn, conversation_id: int) -> bool:
+    """Удаляет диалог. Его вопросы и ответы остаются в журнале без ссылки на диалог."""
+    return conn.execute("DELETE FROM conversations WHERE id = %s", (conversation_id,)).rowcount > 0
+
+
+def turns(conn, conversation_id: int, last: int | None = None) -> list[dict]:
+    """Ходы диалога по порядку. last — только столько последних: для контекста модели."""
+    rows = conn.execute(
+        """SELECT id, created_at, question, answer, tool_calls, sources, unknown_citations, rating, comment
+           FROM query_log
+           WHERE conversation_id = %s
+           ORDER BY id DESC
+           LIMIT %s""",
+        (conversation_id, last),
+    ).fetchall()
+    return rows[::-1]

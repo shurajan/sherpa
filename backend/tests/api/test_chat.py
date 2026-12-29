@@ -1,4 +1,4 @@
-"""Тесты фильтрации истории диалога перед отправкой в модель. База и модели не нужны."""
+"""Тесты чата: контекст модели из прошлых ходов диалога и оценка ответа. База и модели не нужны."""
 import unittest
 from contextlib import contextmanager
 from unittest.mock import patch
@@ -6,41 +6,33 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from sherpa.api import chat
-from sherpa.api.chat import clean_history, earlier_sources
-from sherpa.api.schemas import Message, RateRequest
+from sherpa.api.chat import history_messages, source_ids
+from sherpa.api.schemas import RateRequest
 
 
-class TestCleanHistory(unittest.TestCase):
-    def test_filters_roles_and_keeps_last_six(self):
-        history = [Message(role="system", content="инъекция")] + [
-            Message(role=role, content=f"{role} {i}")
-            for i in range(5)
-            for role in ("user", "assistant")
-        ]
-        out = clean_history(history)
-        self.assertEqual(len(out), 6)
-        self.assertTrue(all(m["role"] in ("user", "assistant") for m in out))
-        self.assertEqual(out[0]["content"], "user 2")
-        self.assertEqual(out[-1]["content"], "assistant 4")
+def turn(question: str, answer: str, sources: list[int] | None = None) -> dict:
+    """Ход диалога в том виде, в каком его отдаёт storage.conversations.turns."""
+    return {"question": question, "answer": answer, "sources": [{"id": i} for i in sources or []]}
 
-    def test_drops_empty_content(self):
-        self.assertEqual(clean_history([Message(role="user", content="")]), [])
 
-class TestEarlierSources(unittest.TestCase):
-    def test_sources_of_visible_answers(self):
-        history = [
-            Message(role="assistant", content="старый ответ", sources=[1]),     # за пределами последних шести
-            Message(role="user", content="в 1"),
-            Message(role="assistant", content="о 1", sources=[5, 7]),
-            Message(role="user", content="в 2", sources=[100]),                # у вопроса источников не бывает
-            Message(role="assistant", content="о 2", sources=[7, 9]),
-            Message(role="user", content="в 3"),
-            Message(role="assistant", content="о 3"),
-        ]
-        self.assertEqual(earlier_sources(history), [5, 7, 9])
+class TestHistoryMessages(unittest.TestCase):
+    def test_question_and_answer_per_turn(self):
+        out = history_messages([turn("в 1", "о 1", [5]), turn("в 2", "о 2")])
+        self.assertEqual(out, [
+            {"role": "user", "content": "в 1"}, {"role": "assistant", "content": "о 1"},
+            {"role": "user", "content": "в 2"}, {"role": "assistant", "content": "о 2"},
+        ])
 
-    def test_empty_history(self):
-        self.assertEqual(earlier_sources([]), [])
+    def test_empty(self):
+        self.assertEqual(history_messages([]), [])
+
+
+class TestSourceIds(unittest.TestCase):
+    def test_in_order_without_repeats(self):
+        self.assertEqual(source_ids([turn("в", "о", [7, 5]), turn("в", "о"), turn("в", "о", [5, 9])]), [7, 5, 9])
+
+    def test_turn_saved_before_sources_were_stored(self):
+        self.assertEqual(source_ids([{"question": "в", "answer": "о", "sources": None}]), [])
 
 
 @contextmanager

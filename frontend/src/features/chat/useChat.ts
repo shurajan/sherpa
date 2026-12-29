@@ -1,52 +1,131 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { errorText } from "../../api/http";
 import type { ProjectInfo } from "../projects/api";
-import { streamChat, type ChatMsg } from "./api";
-import { applyEvent, newTurn, type Rating, type Turn } from "./turn";
+import { deleteConversation, fetchConversation, fetchConversations, renameConversation, streamChat } from "./api";
+import { applyEvent, newTurn, storedTurn, type ConversationInfo, type Rating, type Turn } from "./turn";
 
 const NO_TURNS: Turn[] = [];
+const NO_CONVERSATIONS: ConversationInfo[] = [];
 
-/** Диалог с агентом. У каждого проекта свой диалог: при переключении он не теряется. */
+/** Где в браузере запоминается открытый диалог проекта: номер диалога или NEW — новый, ещё без ответов. */
+const openKey = (projectId: number) => `sherpa.conversation.${projectId}`;
+const NEW = "new";
+
+/** Ключи ходов: сохранённый диалог и новый диалог проекта, которого на сервере ещё нет. */
+const savedKey = (conversationId: number) => `c${conversationId}`;
+const draftKey = (projectId: number) => `new${projectId}`;
+
+/** Какой диалог открыть при входе в проект: тот, что был открыт в прошлый раз, иначе самый свежий. */
+function remembered(projectId: number, list: ConversationInfo[]): number | null {
+  const saved = localStorage.getItem(openKey(projectId));
+  if (saved === NEW) return null;
+  return (list.find((c) => c.id === Number(saved)) ?? list[0])?.id ?? null;
+}
+
+/**
+ * Диалоги проекта с агентом. Диалоги хранятся на сервере: после перезагрузки страницы открывается тот же
+ * диалог. Память модели — последние ходы открытого диалога; их выбирает сервер.
+ */
 export function useChat(project: ProjectInfo | null) {
-  const [dialogs, setDialogs] = useState<Record<number, Turn[]>>({});
+  const [lists, setLists] = useState<Record<number, ConversationInfo[]>>({});
+  // Открытый диалог каждого проекта: номер или null — новый. Проекта нет в записи — список ещё не загружен.
+  const [open, setOpen] = useState<Record<number, number | null>>({});
+  const [turnsBy, setTurnsBy] = useState<Record<string, Turn[]>>({});
   const [running, setRunning] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   // Какой ответ и какой его источник открыты в панели «Источники»
   const [panel, setPanel] = useState<{ turn: number; selected: number | null } | null>(null);
 
   const projectId = project?.id ?? null;
-  const turns = projectId !== null ? (dialogs[projectId] ?? NO_TURNS) : NO_TURNS;
+  const decided = projectId !== null && projectId in open;
+  const activeId = projectId !== null ? (open[projectId] ?? null) : null;
+  const key = projectId === null ? null : activeId !== null ? savedKey(activeId) : draftKey(projectId);
+  const loaded = key !== null ? turnsBy[key] : undefined;
+  const turns = loaded ?? NO_TURNS;
+  const loading = projectId !== null && !loadError && (!decided || (activeId !== null && loaded === undefined));
 
-  // В контекст модели идут только вопросы и ответы, последние 6 сообщений (сервер обрезает так же)
-  const history: ChatMsg[] = turns
-    .flatMap((t) =>
-      t.status === "done" && t.answer
-        ? [
-            { role: "user" as const, content: t.question },
-            { role: "assistant" as const, content: t.answer, sources: t.sources.map((s) => s.id) },
-          ]
-        : [],
-    )
-    .slice(-6);
+  const shown = panel ?? (turns.length > 0 ? { turn: turns.length - 1, selected: null } : null);
 
-  function setTurns(id: number, change: (ts: Turn[]) => Turn[]) {
-    setDialogs((all) => ({ ...all, [id]: change(all[id] ?? []) }));
+  function setTurns(k: string, change: (ts: Turn[]) => Turn[]) {
+    setTurnsBy((all) => ({ ...all, [k]: change(all[k] ?? []) }));
   }
 
-  async function ask(target: number, idx: number, question: string) {
-    setTurns(target, (ts) => [...ts, newTurn(question)]);
+  function remember(pid: number, id: number | null) {
+    setOpen((all) => ({ ...all, [pid]: id }));
+    localStorage.setItem(openKey(pid), id === null ? NEW : String(id));
+  }
+
+  // Список диалогов проекта перечитывается при каждом входе в проект
+  useEffect(() => {
+    if (projectId === null) return;
+    let cancelled = false;
+    setLoadError(null);
+    fetchConversations(projectId)
+      .then((list) => {
+        if (cancelled) return;
+        setLists((all) => ({ ...all, [projectId]: list }));
+        setOpen((all) => (projectId in all ? all : { ...all, [projectId]: remembered(projectId, list) }));
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setLoadError(errorText(e));
+        setOpen((all) => (projectId in all ? all : { ...all, [projectId]: null }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
+  // Ходы открытого диалога загружаются один раз; дальше он пополняется ответами на вопросы
+  useEffect(() => {
+    if (projectId === null || activeId === null || turnsBy[savedKey(activeId)] !== undefined) return;
+    let cancelled = false;
+    fetchConversation(activeId)
+      .then((c) => {
+        if (cancelled) return;
+        setTurnsBy((all) => (savedKey(c.id) in all ? all : { ...all, [savedKey(c.id)]: c.turns.map(storedTurn) }));
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        // Диалог мог быть удалён в другой вкладке: открываем новый и перечитываем список
+        setLoadError(errorText(e));
+        remember(projectId, null);
+        fetchConversations(projectId)
+          .then((list) => setLists((all) => ({ ...all, [projectId]: list })))
+          .catch(() => undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, activeId]);
+
+  async function ask(pid: number, conversationId: number | null, startKey: string, idx: number, question: string) {
+    let k = startKey;
+    setTurns(k, (ts) => [...ts, newTurn(question)]);
     setRunning(true);
     setPanel(null);
+    setLoadError(null);
     let finished = false;
     try {
-      await streamChat(target, question, history, (ev) => {
+      await streamChat(pid, conversationId, question, (ev) => {
         if (ev.type === "done" || ev.type === "fatal") finished = true;
-        if (ev.type === "done") setPanel({ turn: idx, selected: null });
-        setTurns(target, (ts) => ts.map((t, i) => (i === idx ? applyEvent(t, ev) : t)));
+        setTurns(k, (ts) => ts.map((t, i) => (i === idx ? applyEvent(t, ev) : t)));
+        if (ev.type !== "done") return;
+        const saved = ev.conversation;
+        if (conversationId === null) {
+          // Первый ответ создал диалог на сервере: ходы нового диалога становятся его ходами
+          const from = k;
+          k = savedKey(saved.id);
+          setTurnsBy(({ [from]: moved = [], ...rest }) => ({ ...rest, [savedKey(saved.id)]: moved }));
+          remember(pid, saved.id);
+        }
+        setLists((all) => ({ ...all, [pid]: [saved, ...(all[pid] ?? []).filter((c) => c.id !== saved.id)] }));
+        setPanel({ turn: idx, selected: null });
       });
       if (!finished) throw new Error("соединение с сервером прервалось, ответ не получен");
     } catch (e) {
       const text = errorText(e);
-      setTurns(target, (ts) => ts.map((t, i) => (i === idx ? { ...t, status: "error", error: text } : t)));
+      setTurns(k, (ts) => ts.map((t, i) => (i === idx ? { ...t, status: "error", error: text } : t)));
     } finally {
       setRunning(false);
     }
@@ -54,30 +133,66 @@ export function useChat(project: ProjectInfo | null) {
 
   /** Отправляет вопрос. Возвращает true, если он принят: пока агент отвечает, второй вопрос не уходит. */
   function send(question: string): boolean {
-    if (running || !project) return false;
-    void ask(project.id, turns.length, question);
+    if (running || loading || projectId === null || key === null) return false;
+    void ask(projectId, activeId, key, turns.length, question);
     return true;
+  }
+
+  /** Открывает диалог проекта; null — новый. */
+  function select(id: number | null) {
+    if (running || projectId === null) return;
+    remember(projectId, id);
+    setPanel(null);
+    setLoadError(null);
   }
 
   return {
     turns,
     running,
-    /** Ответ, источники которого показаны в панели. */
-    sourcesTurn: panel ? (turns[panel.turn] ?? null) : null,
-    selectedSource: panel?.selected ?? null,
+    /** Список диалогов или ходы открытого диалога ещё загружаются. */
+    loading,
+    loadError,
+    conversations: projectId !== null ? (lists[projectId] ?? NO_CONVERSATIONS) : NO_CONVERSATIONS,
+    /** Открытый диалог; null — новый, он появится в списке после первого ответа. */
+    activeId,
+    select,
+    /** Новый диалог в открытом проекте. Прежние остаются в списке. */
+    startNew: () => {
+      if (running || projectId === null) return;
+      setTurns(draftKey(projectId), () => []);
+      select(null);
+    },
+    renameConversation: async (id: number, title: string) => {
+      const renamed = await renameConversation(id, title);
+      setLists((all) => ({
+        ...all,
+        [renamed.project_id]: (all[renamed.project_id] ?? []).map((c) => (c.id === id ? renamed : c)),
+      }));
+    },
+    removeConversation: async (id: number) => {
+      if (projectId === null) return;
+      await deleteConversation(id);
+      setLists((all) => ({ ...all, [projectId]: (all[projectId] ?? []).filter((c) => c.id !== id) }));
+      setTurnsBy(({ [savedKey(id)]: _, ...rest }) => rest);
+      if (activeId === id) select(null);
+    },
+    /** Ответ, источники которого показаны в панели: выбранный, а пока не выбран — последний в диалоге. */
+    sourcesTurn: turns[shown?.turn ?? -1] ?? null,
+    selectedSource: shown?.selected ?? null,
     send,
     openSource: (turn: number, id: number) => setPanel({ turn, selected: id }),
-    selectSource: (id: number | null) => setPanel((p) => (p ? { ...p, selected: id } : p)),
+    selectSource: (id: number | null) => setPanel(shown ? { ...shown, selected: id } : null),
     closeSources: () => setPanel(null),
     rate: (idx: number, r: Rating) => {
-      if (projectId !== null) setTurns(projectId, (ts) => ts.map((t, i) => (i === idx ? { ...t, rating: r } : t)));
+      if (key !== null) setTurns(key, (ts) => ts.map((t, i) => (i === idx ? { ...t, rating: r } : t)));
     },
-    /** Новый диалог в открытом проекте. */
-    reset: () => {
-      if (projectId !== null) setTurns(projectId, () => []);
-      setPanel(null);
+    /** Проект удалён: сервер удалил и его диалоги, здесь они больше не нужны. */
+    forgetProject: (id: number) => {
+      const gone = new Set([draftKey(id), ...(lists[id] ?? []).map((c) => savedKey(c.id))]);
+      setTurnsBy((all) => Object.fromEntries(Object.entries(all).filter(([k]) => !gone.has(k))));
+      setLists(({ [id]: _, ...rest }) => rest);
+      setOpen(({ [id]: _, ...rest }) => rest);
+      localStorage.removeItem(openKey(id));
     },
-    /** Проект удалён: его диалог больше не нужен. */
-    forgetProject: (id: number) => setDialogs(({ [id]: _, ...others }) => others),
   };
 }

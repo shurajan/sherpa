@@ -16,12 +16,15 @@ SYSTEM_PROMPT = """Ты — Sherpa, ассистент бизнес-аналит
 законам, актам регуляторов и внутренним политикам.
 
 Правила:
-1. Отвечай только по фрагментам, которые вернули инструменты. Ничего не добавляй из общих знаний.
+1. Отвечай только по фрагментам, которые вернули инструменты или которые даны в сообщении пользователя \
+как источники предыдущего ответа. Ничего не добавляй из общих знаний.
 2. Сначала ищи. Для поиска формулируй короткий запрос из ключевых терминов, а не весь вопрос целиком. \
 Если результатов мало или они не по теме, переформулируй запрос и поищи ещё раз. \
-Если нужен контекст пункта, открой раздел целиком.
+Если нужен контекст пункта, открой раздел целиком. \
+На уточняющий вопрос можно ответить без поиска, если ответ есть в источниках предыдущего ответа; \
+если вопрос о другом или их недостаточно, ищи.
 3. Каждое утверждение в ответе сопровождай ссылкой на фрагмент в виде [#номер], например [#12]. \
-Используй только номера фрагментов, которые ты получил от инструментов.
+Используй только номера фрагментов, которые ты получил от инструментов или в источниках предыдущего ответа.
 4. Если в найденных фрагментах нет ответа, так и скажи: «В загруженных документах ответ не найден». \
 Не формулируй ответ по существу без источника.
 5. Иерархия источников: закон выше акта регулятора, акт регулятора выше внутренней политики. \
@@ -85,6 +88,10 @@ TOOLS = [
 ]
 
 
+# Сколько источников прошлого ответа отдаётся модели с текстом. Остальные можно процитировать по номеру.
+RECALL_LIMIT = 6
+
+
 @dataclass
 class Result:
     answer: str
@@ -115,17 +122,40 @@ def parse_args(raw: str | None) -> dict:
     return args
 
 
+def with_recalled(question: str, rows: list[dict], missing: list[int]) -> str:
+    """Вопрос вместе с источниками предыдущего ответа: уточнение можно дать по ним, не повторяя поиск.
+
+    Источники идут в сообщении пользователя, а не отдельной ролью: так их принимает любой
+    OpenAI-совместимый API. missing — источники, которых в проекте уже нет.
+    """
+    if not rows and not missing:
+        return question
+    parts = []
+    if rows:
+        parts.append("Источники предыдущего ответа — их можно цитировать по номерам без повторного поиска. "
+                     "Если вопрос о другом или их недостаточно, ищи.")
+        parts += [search.format_fragment(r) for r in rows]
+    if missing:
+        parts.append("Источники предыдущего ответа " + ", ".join(f"#{i}" for i in missing) + " больше недоступны: "
+                     "документ изменён или удалён. Не опирайся на них и не ссылайся — найди актуальный текст.")
+    parts.append(f"Вопрос: {question}")
+    return "\n\n".join(parts)
+
+
 def _strip_thinking(text: str) -> str:
     """Некоторые локальные модели отдают рассуждения в тегах <think> — убираем их."""
     return re.sub(r"<think>.*?</think>", "", text or "", flags=re.DOTALL).strip()
 
 
 def run(conn, llm, embed_client, project_id: int, question: str, history: list[dict] | None = None,
-        on_event: Emit | None = None, earlier_sources: list[int] | None = None) -> Result:
+        on_event: Emit | None = None, earlier_sources: list[int] | None = None,
+        recall: list[int] | None = None) -> Result:
     """Отвечает на вопрос по документам проекта project_id.
 
     earlier_sources — номера фрагментов, которые были проверенными источниками прошлых ответов диалога:
     на них модель вправе сослаться снова, не находя их заново.
+    recall — источники последнего ответа: их текст модель получает вместе с вопросом. Текст берётся
+    из базы заново, поэтому модель видит только то, что есть в проекте сейчас.
     """
     emit = on_event or (lambda kind, data: None)
     seen: dict[int, dict] = {}
@@ -160,9 +190,18 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
             return "Ничего не найдено."
         return "\n\n".join(search.format_fragment(r) for r in rows)
 
+    wanted = list(dict.fromkeys(recall or ()))
+    found = {row["id"]: row for row in search.fragments(conn, project_id, wanted)}
+    recalled = [found[i] for i in wanted if i in found][:RECALL_LIMIT]
+    for row in recalled:
+        seen[row["id"]] = row
+    if recalled:
+        emit("recalled", {"rows": recalled})
+
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     messages += history or []
-    messages.append({"role": "user", "content": question})
+    messages.append({"role": "user", "content":
+                     with_recalled(question, recalled, [i for i in wanted if i not in found])})
 
     answer = ""
     for step in range(1, config.MAX_STEPS + 1):
@@ -216,8 +255,8 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
         answer = _strip_thinking(resp.choices[0].message.content)
 
     # Детерминированная проверка ссылок: каждая [#N] должна быть среди найденных фрагментов.
-    # В уточняющем вопросе модель вправе сослаться на источник своего прошлого ответа. Его текста в истории
-    # нет, поэтому такой номер сверяется с базой: фрагмент должен по-прежнему существовать в этом проекте.
+    # Модель вправе сослаться и на источник более раннего ответа, текста которого перед ней уже нет.
+    # Такой номер сверяется с базой: фрагмент должен по-прежнему существовать в этом проекте.
     cited = cited_ids(answer)
     earlier = set(earlier_sources or ())
     recalled = [i for i in cited if i not in seen and i in earlier]

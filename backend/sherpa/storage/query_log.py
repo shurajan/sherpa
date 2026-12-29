@@ -1,13 +1,20 @@
-"""Журнал вопросов и оценок. Хранит название проекта текстом, поэтому переживает его удаление."""
+"""Журнал вопросов и оценок. Хранит название проекта текстом, поэтому переживает его удаление.
+
+Запись журнала — она же ход диалога: по conversation_id диалог собирается обратно (storage.conversations).
+"""
 import json
 
 
 def add(conn, llm_model: str, project_name: str, question: str, tool_calls: list[dict],
-        chunk_ids: list[int], answer: str) -> int:
+        chunk_ids: list[int], answer: str, conversation_id: int | None = None,
+        sources: list[dict] | None = None, unknown_citations: list[int] | None = None) -> int:
+    """sources — источники ответа в том виде, в каком их получил интерфейс: с текстом на момент ответа."""
     return conn.execute(
-        """INSERT INTO query_log (llm_model, project_name, question, tool_calls, chunk_ids, answer)
-           VALUES (%s, %s, %s, %s::jsonb, %s, %s) RETURNING id""",
-        (llm_model, project_name, question, json.dumps(tool_calls, ensure_ascii=False), chunk_ids, answer),
+        """INSERT INTO query_log (llm_model, project_name, conversation_id, question, tool_calls, chunk_ids,
+                                  answer, sources, unknown_citations)
+           VALUES (%s, %s, %s, %s, %s::jsonb, %s, %s, %s::jsonb, %s) RETURNING id""",
+        (llm_model, project_name, conversation_id, question, json.dumps(tool_calls, ensure_ascii=False),
+         chunk_ids, answer, json.dumps(sources or [], ensure_ascii=False), unknown_citations or []),
     ).fetchone()["id"]
 
 

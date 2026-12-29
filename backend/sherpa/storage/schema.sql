@@ -39,16 +39,33 @@ CREATE TABLE IF NOT EXISTS chunks (
 CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin (tsv);
 CREATE INDEX IF NOT EXISTS chunks_doc_idx ON chunks (doc_id, seq);
 
--- Журнал запросов
+-- Диалог: вопросы и ответы по одному проекту, к которым можно вернуться.
+-- Сами вопросы и ответы лежат в журнале (query_log) и ссылаются на диалог.
+CREATE TABLE IF NOT EXISTS conversations (
+  id          bigserial PRIMARY KEY,
+  project_id  bigint NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  title       text NOT NULL,       -- по первому вопросу; пользователь может переименовать
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now()   -- время последнего ответа: по нему сортируется список
+);
+
+CREATE INDEX IF NOT EXISTS conversations_project_idx ON conversations (project_id, updated_at DESC);
+
+-- Журнал запросов. Запись журнала — она же ход диалога.
 CREATE TABLE IF NOT EXISTS query_log (
   id          bigserial PRIMARY KEY,
   created_at  timestamptz NOT NULL DEFAULT now(),
   llm_model   text,
   project_name text,               -- название проекта на момент вопроса: журнал переживает удаление проекта
+  -- Диалог, в котором задан вопрос. Журнал переживает и удаление диалога: ссылка обнуляется.
+  conversation_id bigint REFERENCES conversations(id) ON DELETE SET NULL,
   question    text NOT NULL,
   tool_calls  jsonb,
   chunk_ids   bigint[],            -- фрагменты, которые видела модель; после удаления документа их уже нет
   answer      text,
+  -- Источники ответа с текстом на момент ответа: сохранённый диалог читается и после замены документа
+  sources     jsonb,
+  unknown_citations bigint[],      -- ссылки ответа, которые не прошли проверку
   rating      text,                -- correct / incorrect
   comment     text
 );
@@ -57,3 +74,10 @@ CREATE TABLE IF NOT EXISTS query_log (
 -- Сами документы привязывает к проекту storage.connection.init_schema.
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS project_id bigint REFERENCES projects(id) ON DELETE CASCADE;
 ALTER TABLE query_log ADD COLUMN IF NOT EXISTS project_name text;
+
+-- Базы, созданные до появления диалогов.
+ALTER TABLE query_log ADD COLUMN IF NOT EXISTS conversation_id bigint REFERENCES conversations(id) ON DELETE SET NULL;
+ALTER TABLE query_log ADD COLUMN IF NOT EXISTS sources jsonb;
+ALTER TABLE query_log ADD COLUMN IF NOT EXISTS unknown_citations bigint[];
+
+CREATE INDEX IF NOT EXISTS query_log_conversation_idx ON query_log (conversation_id, id);

@@ -5,15 +5,18 @@ import type { Rating } from "./turn";
 export default function RatingBar({
   logId,
   rating,
+  commented,
   onRated,
 }: {
   logId: number;
   rating: Rating | null;
+  /** Комментарий к этому ответу уже сохранён раньше. */
+  commented: boolean;
   onRated: (r: Rating) => void;
 }) {
   const [commentOpen, setCommentOpen] = useState(false);
   const [comment, setComment] = useState("");
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(commented);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 

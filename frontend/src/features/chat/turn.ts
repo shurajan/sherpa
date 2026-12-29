@@ -11,6 +11,7 @@ export interface FragmentRow {
 
 export type TraceItem =
   | { kind: "tool_call"; step: number; name: string; args: Record<string, unknown> }
+  | { kind: "recalled"; rows: FragmentRow[] }
   | { kind: "fragments"; rows: FragmentRow[] }
   | { kind: "documents"; count: number }
   | { kind: "error"; message: string }
@@ -18,17 +19,50 @@ export type TraceItem =
 
 export type ServerEvent =
   | { type: "tool_call"; step: number; name: string; args: Record<string, unknown> }
+  | { type: "recalled"; rows: FragmentRow[] }
   | { type: "fragments"; rows: FragmentRow[] }
   | { type: "documents"; docs: unknown[] }
   | { type: "error"; message: string }
   | { type: "notice"; message: string }
-  | { type: "done"; answer: string; sources: Source[]; unknown_citations: number[]; log_id: number }
+  | {
+      type: "done";
+      answer: string;
+      sources: Source[];
+      unknown_citations: number[];
+      log_id: number;
+      conversation: ConversationInfo;
+    }
   | { type: "fatal"; message: string };
 
 export type TurnStatus = "running" | "done" | "error";
 export type Rating = "correct" | "incorrect";
 
+/** Диалог проекта в списке: заголовок и число ответов. */
+export interface ConversationInfo {
+  id: number;
+  project_id: number;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  turns: number;
+}
+
+/** Ход диалога, сохранённый на сервере. */
+export interface StoredTurn {
+  log_id: number;
+  created_at: string;
+  question: string;
+  answer: string;
+  tool_calls: { step: number; name: string; args: Record<string, unknown> }[];
+  sources: Source[];
+  unknown_citations: number[];
+  rating: Rating | null;
+  commented: boolean;
+}
+
 export interface Turn {
+  /** Постоянный ключ хода в списке: не меняется, когда диалог сохраняется или перечитывается. */
+  uid: string;
   question: string;
   trace: TraceItem[];
   status: TurnStatus;
@@ -38,10 +72,15 @@ export interface Turn {
   logId: number | null;
   error: string | null;
   rating: Rating | null;
+  /** К оценке уже сохранён комментарий. */
+  commented: boolean;
 }
+
+let counter = 0;
 
 export function newTurn(question: string): Turn {
   return {
+    uid: `new-${++counter}`,
     question,
     trace: [],
     status: "running",
@@ -51,6 +90,24 @@ export function newTurn(question: string): Turn {
     logId: null,
     error: null,
     rating: null,
+    commented: false,
+  };
+}
+
+/** Сохранённый ход: из шагов поиска известны только вызовы инструментов, найденные фрагменты не хранятся. */
+export function storedTurn(t: StoredTurn): Turn {
+  return {
+    uid: `log-${t.log_id}`,
+    question: t.question,
+    trace: t.tool_calls.map((c) => ({ kind: "tool_call", step: c.step, name: c.name, args: c.args })),
+    status: "done",
+    answer: t.answer,
+    sources: t.sources,
+    unknown: t.unknown_citations,
+    logId: t.log_id,
+    error: null,
+    rating: t.rating,
+    commented: t.commented,
   };
 }
 
@@ -58,6 +115,8 @@ export function applyEvent(turn: Turn, ev: ServerEvent): Turn {
   switch (ev.type) {
     case "tool_call":
       return { ...turn, trace: [...turn.trace, { kind: "tool_call", step: ev.step, name: ev.name, args: ev.args }] };
+    case "recalled":
+      return { ...turn, trace: [...turn.trace, { kind: "recalled", rows: ev.rows }] };
     case "fragments":
       return { ...turn, trace: [...turn.trace, { kind: "fragments", rows: ev.rows }] };
     case "documents":

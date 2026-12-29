@@ -20,6 +20,17 @@ export default function StepsTrace({ trace, defaultOpen }: { trace: TraceItem[];
                   шаг {item.step}: {item.name}({formatArgs(item.args)})
                 </div>
               );
+            case "recalled":
+              return (
+                <div key={i}>
+                  <div className="trace-line">источники прошлого ответа: {item.rows.length}</div>
+                  {item.rows.map((r) => (
+                    <div key={r.id} className="trace-line trace-fragment">
+                      #{r.id} {r.title} — {r.path}
+                    </div>
+                  ))}
+                </div>
+              );
             case "fragments":
               return (
                 <div key={i}>

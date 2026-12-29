@@ -5,28 +5,29 @@ from .. import config
 from ..errors import ProjectError
 from ..events import Emit
 from ..rag import agent
-from ..storage import query_log
+from ..storage import conversations, query_log
 from .deps import connect, db, project_or_404
-from .schemas import ChatRequest, Message, RateRequest, source_json
+from .schemas import ChatRequest, RateRequest, conversation_json, source_json
 from .sse import stream
 
 router = APIRouter()
 
-
-def _visible(history: list[Message]) -> list[Message]:
-    """Сообщения, которые увидит модель: только вопросы и ответы, последние 6."""
-    return [m for m in history if m.role in ("user", "assistant") and m.content][-6:]
+# Сколько прошлых ходов диалога видит модель. Больше — и она чаще отвечает «по памяти», а не по найденному.
+HISTORY_TURNS = 3
 
 
-def clean_history(history: list[Message]) -> list[dict]:
-    """В контекст модели идут только вопросы и ответы, последние 6 сообщений: без результатов поиска
-    контекст не разрастается."""
-    return [{"role": m.role, "content": m.content} for m in _visible(history)]
+def history_messages(turns: list[dict]) -> list[dict]:
+    """Прошлые ходы в виде сообщений для модели: только вопросы и ответы, без результатов поиска."""
+    messages = []
+    for turn in turns:
+        messages.append({"role": "user", "content": turn["question"]})
+        messages.append({"role": "assistant", "content": turn["answer"] or ""})
+    return messages
 
 
-def earlier_sources(history: list[Message]) -> list[int]:
-    """Источники прошлых ответов, которые модель ещё видит в истории: на них можно сослаться снова."""
-    return sorted({i for m in _visible(history) if m.role == "assistant" for i in m.sources})
+def source_ids(turns: list[dict]) -> list[int]:
+    """Номера источников этих ходов, по порядку и без повторов."""
+    return list(dict.fromkeys(s["id"] for turn in turns for s in turn["sources"] or []))
 
 
 @router.post("/chat")
@@ -34,8 +35,6 @@ def chat(req: ChatRequest, request: Request):
     question = req.question.strip()
     if not question:
         raise HTTPException(400, "Пустой вопрос")
-    history = clean_history(req.history)
-    recalled = earlier_sources(req.history)
     llm, embedder = request.app.state.llm, request.app.state.embedder
 
     def work(emit: Emit) -> None:
@@ -49,16 +48,37 @@ def chat(req: ChatRequest, request: Request):
                     f"Проект создан с моделью эмбеддингов «{current['embed_model']}», а сейчас задана "
                     f"«{config.EMBED_MODEL}». Создайте новый проект и добавьте документы заново."
                 )
-            result = agent.run(conn, llm, embedder, current["id"], question, history, emit,
-                               earlier_sources=recalled)
-            log_id = query_log.add(conn, config.LLM_MODEL, current["name"], question,
-                                   result.tool_calls, result.seen_ids, result.answer)
+            conversation_id = req.conversation_id
+            past: list[dict] = []
+            if conversation_id is not None:
+                found = conversations.get(conn, conversation_id)
+                if found is None or found["project_id"] != current["id"]:
+                    raise ProjectError("Диалог не найден: возможно, он удалён. Начните новый диалог.")
+                past = conversations.turns(conn, conversation_id, last=HISTORY_TURNS)
+
+            result = agent.run(
+                conn, llm, embedder, current["id"], question, history_messages(past), emit,
+                # Сослаться можно на источники всех ходов, которые модель видит; текст получает только последний
+                earlier_sources=source_ids(past), recall=source_ids(past[-1:]),
+            )
+
+            # Диалог появляется вместе с первым ответом: вопрос, на который ответить не удалось, его не создаёт
+            if conversation_id is None:
+                conversation_id = conversations.create(conn, current["id"], conversations.title_from(question))
+            elif not conversations.touch(conn, conversation_id):
+                raise ProjectError("Диалог удалён, пока готовился ответ. Задайте вопрос в новом диалоге.")
+            sources = [source_json(r) for r in result.sources]
+            log_id = query_log.add(conn, config.LLM_MODEL, current["name"], question, result.tool_calls,
+                                   result.seen_ids, result.answer, conversation_id, sources,
+                                   result.unknown_citations)
+            saved = conversations.get(conn, conversation_id)
             conn.commit()
             emit("done", {
                 "answer": result.answer,
-                "sources": [source_json(r) for r in result.sources],
+                "sources": sources,
                 "unknown_citations": result.unknown_citations,
                 "log_id": log_id,
+                "conversation": conversation_json(saved),
             })
         finally:
             conn.close()

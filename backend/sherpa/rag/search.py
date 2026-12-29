@@ -109,6 +109,19 @@ def fragments(conn, project_id: int, ids: list[int]) -> list[dict]:
     ).fetchall()
 
 
+def existing_ids(conn, project_id: int, ids: list[int]) -> set[int]:
+    """Какие из номеров фрагментов по-прежнему есть в проекте. Номера не переиспользуются,
+    поэтому существующий номер — это тот же самый фрагмент с тем же текстом."""
+    if not ids:
+        return set()
+    rows = conn.execute(
+        """SELECT c.id FROM chunks c JOIN documents d ON d.id = c.doc_id
+           WHERE d.project_id = %s AND c.id = ANY(%s)""",
+        (project_id, ids),
+    ).fetchall()
+    return {row["id"] for row in rows}
+
+
 def format_source(row: dict) -> str:
     """Строка-ссылка на источник: название, тип, номер, редакция, путь до пункта."""
     parts = [TYPE_LABELS.get(row["doc_type"], row["doc_type"])]

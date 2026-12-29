@@ -7,6 +7,8 @@ export interface Source {
   edition_date: string | null;
   path: string;
   text: string;
+  /** В сохранённом диалоге: фрагмента уже нет в проекте — документ изменён или удалён после ответа. */
+  stale?: boolean;
 }
 
 export const TYPE_LABELS: Record<string, string> = {

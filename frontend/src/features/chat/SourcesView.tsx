@@ -22,7 +22,7 @@ export default function SourcesView({
   return (
     <div className="sources">
       {turn.sources.map((s) => (
-        <div key={s.id} className={`source-item ${selected === s.id ? "open" : ""}`}>
+        <div key={s.id} className={`source-item ${selected === s.id ? "open" : ""} ${s.stale ? "stale" : ""}`}>
           <button className="source-head" onClick={() => onSelect(selected === s.id ? null : s.id)}>
             <span className="cite">#{s.id}</span>
             <span className="source-head-text">
@@ -30,9 +30,15 @@ export default function SourcesView({
               <span className="source-meta">
                 {sourceMeta(s)} — {s.path}
               </span>
+              {s.stale && <span className="source-stale">документ изменён или удалён после ответа</span>}
             </span>
           </button>
-          {selected === s.id && <div className="source-text">{s.text}</div>}
+          {selected === s.id && (
+            <div className="source-text">
+              {s.stale && <div className="source-stale-note">Текст на момент ответа. В проекте этого фрагмента уже нет.</div>}
+              {s.text}
+            </div>
+          )}
         </div>
       ))}
     </div>

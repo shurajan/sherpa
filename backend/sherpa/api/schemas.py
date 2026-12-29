@@ -5,17 +5,11 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-class Message(BaseModel):
-    role: str
-    content: str
-    # Для ответов ассистента: номера фрагментов, которые были проверенными источниками этого ответа
-    sources: list[int] = []
-
-
 class ChatRequest(BaseModel):
     project_id: int
+    # Диалог, который продолжает вопрос. Не задан — вопрос начинает новый диалог.
+    conversation_id: int | None = None
     question: str = Field(min_length=1, max_length=4000)
-    history: list[Message] = []
 
 
 class RateRequest(BaseModel):
@@ -27,6 +21,10 @@ class RateRequest(BaseModel):
 
 class ProjectRequest(BaseModel):
     name: str = Field(max_length=200)
+
+
+class ConversationRequest(BaseModel):
+    title: str = Field(max_length=200)
 
 
 def source_json(row: dict) -> dict:
@@ -45,6 +43,26 @@ def source_json(row: dict) -> dict:
 
 def project_json(row: dict) -> dict:
     return {**row, "created_at": row["created_at"].isoformat()}
+
+
+def conversation_json(row: dict) -> dict:
+    return {**row, "created_at": row["created_at"].isoformat(), "updated_at": row["updated_at"].isoformat()}
+
+
+def turn_json(row: dict, alive: set[int]) -> dict:
+    """Сохранённый ход диалога. alive — номера фрагментов, которые ещё есть в проекте: источник
+    вне этого набора помечается stale — документ с тех пор изменён или удалён."""
+    return {
+        "log_id": row["id"],
+        "created_at": row["created_at"].isoformat(),
+        "question": row["question"],
+        "answer": row["answer"] or "",
+        "tool_calls": row["tool_calls"] or [],
+        "sources": [{**s, "stale": s["id"] not in alive} for s in row["sources"] or []],
+        "unknown_citations": row["unknown_citations"] or [],
+        "rating": row["rating"],
+        "commented": bool(row["comment"]),
+    }
 
 
 def document_json(row: dict) -> dict:

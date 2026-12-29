@@ -9,6 +9,7 @@ const CITATION_GROUP = /(\[[^\]]*#\d+[^\]]*\])/g;
 const CITATION_NUMBER = /(#\d+)/g;
 // Группа из одних номеров не переносится между строк; группу со словами переносить можно, она бывает длинной
 const ONLY_NUMBERS = /^\[#\d+(,\s*#\d+)*\]$/;
+const STALE_HINT = " (документ изменён или удалён после ответа)";
 
 function AnswerText({
   text,
@@ -39,7 +40,11 @@ function AnswerText({
                 <button
                   key={j}
                   className={`cite ${isUnknown ? "cite-unknown" : ""}`}
-                  title={src ? `${src.title} — ${src.path}` : "Фрагмент не встречался в результатах поиска"}
+                  title={
+                    src
+                      ? `${src.title} — ${src.path}${src.stale ? STALE_HINT : ""}`
+                      : "Фрагмент не встречался в результатах поиска"
+                  }
                   onClick={() => onCite(n)}
                 >
                   #{n}
@@ -95,9 +100,9 @@ export default function Message({
                 {turn.sources.map((s) => (
                   <button
                     key={s.id}
-                    className="source-chip"
+                    className={`source-chip ${s.stale ? "source-chip-stale" : ""}`}
                     onClick={() => onCite(s.id)}
-                    title={`${s.title} — ${s.path}`}
+                    title={`${s.title} — ${s.path}${s.stale ? STALE_HINT : ""}`}
                   >
                     <span className="cite">#{s.id}</span>
                     <span className="source-chip-path">{s.path}</span>
@@ -105,10 +110,16 @@ export default function Message({
                 ))}
               </div>
             )}
+            {turn.sources.some((s) => s.stale) && (
+              <div className="muted-note">
+                Зачёркнутые источники изменены или удалены из проекта после этого ответа: их текст показан на момент
+                ответа. Чтобы свериться с действующей редакцией, задайте вопрос заново.
+              </div>
+            )}
             {turn.status === "done" && turn.sources.length === 0 && turn.unknown.length === 0 && (
               <div className="muted-note">(ответ без ссылок на источники)</div>
             )}
-            {turn.logId !== null && <RatingBar logId={turn.logId} rating={turn.rating} onRated={onRated} />}
+            {turn.logId !== null && <RatingBar logId={turn.logId} rating={turn.rating} commented={turn.commented} onRated={onRated} />}
           </div>
         )}
       </div>

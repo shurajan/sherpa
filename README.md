@@ -69,7 +69,7 @@ frontend/                интерфейс: React, Vite
     api/                 запросы к серверу
     features/projects/   панель проектов
     features/documents/  документы и их загрузка
-    features/chat/       диалог, источники, оценка ответа
+    features/chat/       диалоги, источники, оценка ответа
 examples/corpus/         тестовый пример: 9 документов с реестром
 docs/                    документация: один документ на feature
 start.sh, stop.sh        запуск и остановка всего приложения
@@ -89,6 +89,7 @@ start.sh, stop.sh        запуск и остановка всего прил�
 | `rag/agent.py` | Системный промпт, инструменты, цикл агента, проверка ссылок | 07 |
 | `api/`, `main.py` | Веб-сервер: проекты, документы, чат, оценка | 05, 08, 09 |
 | `storage/query_log.py` | Журнал вопросов и оценок | 09 |
+| `storage/conversations.py`, `api/conversations.py` | Сохранённые диалоги проекта | 10 |
 
 Начать чтение кода удобнее всего с `rag/agent.py` (функция `run`) и `rag/search.py` (запрос `HYBRID_SQL`).
 

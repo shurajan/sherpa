@@ -1,20 +1,31 @@
 import { json, jsonOrThrow, readEvents } from "../../api/http";
-import type { Rating, ServerEvent } from "./turn";
+import type { ConversationInfo, Rating, ServerEvent, StoredTurn } from "./turn";
 
-export interface ChatMsg {
-  role: "user" | "assistant";
-  content: string;
-  /** Для ответа: номера его проверенных источников — на них модель может сослаться в уточнении. */
-  sources?: number[];
-}
-
+/** Задаёт вопрос. conversationId === null — вопрос начинает новый диалог; историю сервер берёт из базы. */
 export async function streamChat(
   projectId: number,
+  conversationId: number | null,
   question: string,
-  history: ChatMsg[],
   onEvent: (ev: ServerEvent) => void,
 ): Promise<void> {
-  await readEvents(await fetch("/api/chat", json("POST", { project_id: projectId, question, history })), onEvent);
+  const body = { project_id: projectId, conversation_id: conversationId, question };
+  await readEvents(await fetch("/api/chat", json("POST", body)), onEvent);
+}
+
+export async function fetchConversations(projectId: number): Promise<ConversationInfo[]> {
+  return (await jsonOrThrow(await fetch(`/api/projects/${projectId}/conversations`))) as ConversationInfo[];
+}
+
+export async function fetchConversation(id: number): Promise<ConversationInfo & { turns: StoredTurn[] }> {
+  return (await jsonOrThrow(await fetch(`/api/conversations/${id}`))) as ConversationInfo & { turns: StoredTurn[] };
+}
+
+export async function renameConversation(id: number, title: string): Promise<ConversationInfo> {
+  return (await jsonOrThrow(await fetch(`/api/conversations/${id}`, json("PATCH", { title })))) as ConversationInfo;
+}
+
+export async function deleteConversation(id: number): Promise<void> {
+  await jsonOrThrow(await fetch(`/api/conversations/${id}`, { method: "DELETE" }));
 }
 
 /** Ставит оценку. Без comment сохранённый комментарий остаётся прежним: поле в запросе не передаётся. */

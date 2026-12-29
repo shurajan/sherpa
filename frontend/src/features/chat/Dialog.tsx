@@ -24,7 +24,7 @@ export default function Dialog({
     <>
       {turns.map((t, i) => (
         <Message
-          key={i}
+          key={t.uid}
           turn={t}
           showSteps={showSteps}
           onCite={(id) => onCite(i, id)}

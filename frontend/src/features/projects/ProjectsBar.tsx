@@ -1,60 +1,6 @@
-import { useRef, useState } from "react";
+import { useState, type ReactNode } from "react";
+import NameInput from "../../shared/NameInput";
 import type { ProjectInfo } from "./api";
-
-function NameInput({
-  initial,
-  placeholder,
-  onSubmit,
-  onCancel,
-}: {
-  initial: string;
-  placeholder: string;
-  onSubmit: (name: string) => Promise<void>;
-  onCancel: () => void;
-}) {
-  const [value, setValue] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // Enter и потеря фокуса приходят подряд: без флажка проект создался бы дважды
-  const sent = useRef(false);
-
-  async function submit() {
-    const name = value.trim();
-    if (sent.current) return;
-    if (!name || name === initial) return onCancel();
-    sent.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      await onSubmit(name);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setBusy(false);
-      sent.current = false;
-    }
-  }
-
-  return (
-    <div className="project-edit">
-      <input
-        autoFocus
-        value={value}
-        maxLength={200}
-        disabled={busy}
-        placeholder={placeholder}
-        aria-label={placeholder}
-        onChange={(e) => setValue(e.target.value)}
-        onFocus={(e) => e.target.select()}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") submit();
-          if (e.key === "Escape") onCancel();
-        }}
-        onBlur={() => !sent.current && !error && submit()}
-      />
-      {error && <div className="project-error">{error}</div>}
-    </div>
-  );
-}
 
 export default function ProjectsBar({
   projects,
@@ -65,6 +11,7 @@ export default function ProjectsBar({
   onCreate,
   onRename,
   onDelete,
+  children,
 }: {
   projects: ProjectInfo[];
   activeId: number | null;
@@ -76,6 +23,8 @@ export default function ProjectsBar({
   onCreate: (name: string) => Promise<void>;
   onRename: (id: number, name: string) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
+  /** Показывается под выбранным проектом: список его диалогов. */
+  children?: ReactNode;
 }) {
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<number | null>(null);
@@ -178,7 +127,7 @@ export default function ProjectsBar({
               {deleting === p.id && (
                 <div className="confirm">
                   <div>
-                    Удалить проект{p.documents > 0 ? ` и его документы (${p.documents})` : ""}? Вернуть будет нельзя.
+                    Удалить проект{p.documents > 0 ? `, его документы (${p.documents})` : ""} и диалоги? Вернуть будет нельзя.
                   </div>
                   {error && <div className="project-error">{error}</div>}
                   <div className="confirm-actions">
@@ -191,6 +140,7 @@ export default function ProjectsBar({
                   </div>
                 </div>
               )}
+              {active && children}
             </div>
           );
         })}

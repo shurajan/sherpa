@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useInfo } from "./api/info";
 import Composer from "./features/chat/Composer";
+import ConversationsList from "./features/chat/ConversationsList";
 import Dialog from "./features/chat/Dialog";
 import SourcesView from "./features/chat/SourcesView";
 import { useChat } from "./features/chat/useChat";
@@ -13,7 +14,7 @@ import { useProjects } from "./features/projects/useProjects";
 
 type Tab = "sources" | "documents";
 
-/** Раскладка: проекты слева, диалог в центре, источники и документы справа. Связывает три части между собой. */
+/** Раскладка: проекты и их диалоги слева, диалог в центре, источники и документы справа. Связывает части между собой. */
 export default function App() {
   const { info, error: infoError } = useInfo();
   const projects = useProjects();
@@ -57,7 +58,7 @@ export default function App() {
 
   const embedMismatch = !!info && !!project && project.embed_model !== info.embed_model;
   const empty = !!project && project.documents === 0;
-  const fresh = chat.turns.length === 0;
+  const fresh = chat.turns.length === 0 && !chat.loading;
   const hint = !project
     ? "Сначала создайте проект"
     : empty
@@ -79,7 +80,11 @@ export default function App() {
             <input type="checkbox" checked={showSteps} onChange={(e) => setShowSteps(e.target.checked)} />
             Шаги поиска
           </label>
-          <button className="btn" onClick={chat.reset} disabled={chat.running || fresh}>
+          <button
+            className="btn"
+            onClick={chat.startNew}
+            disabled={chat.running || !project || (chat.activeId === null && chat.turns.length === 0)}
+          >
             Новый диалог
           </button>
         </div>
@@ -94,7 +99,17 @@ export default function App() {
           onCreate={createProject}
           onRename={projects.rename}
           onDelete={deleteProject}
-        />
+        >
+          <ConversationsList
+            conversations={chat.conversations}
+            activeId={chat.activeId}
+            locked={chat.running}
+            onSelect={chat.select}
+            onNew={chat.startNew}
+            onRename={chat.renameConversation}
+            onDelete={chat.removeConversation}
+          />
+        </ProjectsBar>
         <main className="chat">
           <div className="chat-scroll">
             <div className="chat-inner" key={projects.activeId ?? 0}>
@@ -134,6 +149,8 @@ export default function App() {
                   </p>
                 </div>
               )}
+              {chat.loadError && <div className="error-box">Не удалось загрузить диалог: {chat.loadError}</div>}
+              {project && chat.loading && <div className="muted-note">Загружаю диалог…</div>}
               <Dialog
                 turns={chat.turns}
                 showSteps={showSteps}
@@ -145,7 +162,7 @@ export default function App() {
               />
             </div>
           </div>
-          <Composer onSend={ask} disabled={chat.running || !project || empty} busy={chat.running} hint={hint} />
+          <Composer onSend={ask} disabled={chat.running || chat.loading || !project || empty} busy={chat.running} hint={hint} />
         </main>
         <aside className="side" key={projects.activeId ?? 0}>
           <div className="tabs">

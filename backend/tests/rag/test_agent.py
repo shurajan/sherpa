@@ -106,6 +106,46 @@ class RunTests(unittest.TestCase):
             result, _ = self.run_agent(llm, earlier_sources=[5])
         self.assertEqual(result.unknown_citations, [5])
 
+    def test_sources_of_last_answer_go_to_model_with_text(self):
+        llm = FakeLLM(reply("Уточнение [#5]."))
+        by_id = lambda conn, project_id, ids: [row(i) for i in (7, 5) if i in ids]   # порядок базы произвольный
+        with patch.object(search, "fragments", side_effect=by_id), patch.object(search, "hybrid_search") as found:
+            result, events = self.run_agent(llm, earlier_sources=[5, 7], recall=[5, 7, 5])
+        found.assert_not_called()                           # уточнение дано без поиска
+        sent = llm.requests[0][-1]
+        self.assertEqual(sent["role"], "user")
+        self.assertLess(sent["content"].index("[#5]"), sent["content"].index("[#7]"))   # в порядке прошлого ответа
+        self.assertTrue(sent["content"].endswith("Вопрос: вопрос"))
+        self.assertEqual([s["id"] for s in result.sources], [5])
+        self.assertEqual(result.unknown_citations, [])
+        self.assertEqual(result.seen_ids, [5, 7])           # модель видела текст обоих
+        self.assertEqual([[r["id"] for r in data["rows"]] for kind, data in events if kind == "recalled"], [[5, 7]])
+
+    def test_deleted_source_of_last_answer_is_named_as_unavailable(self):
+        llm = FakeLLM(reply("Как и раньше [#6]."))
+        by_id = lambda conn, project_id, ids: [row(i) for i in ids if i == 5]
+        with patch.object(search, "fragments", side_effect=by_id):
+            result, _ = self.run_agent(llm, earlier_sources=[5, 6], recall=[5, 6])
+        sent = llm.requests[0][-1]["content"]
+        self.assertIn("#6 больше недоступны", sent)
+        self.assertNotIn("[#6]", sent)                      # текста удалённого фрагмента модель не получает
+        self.assertEqual(result.unknown_citations, [6])
+
+    def test_no_recall_sends_plain_question(self):
+        llm = FakeLLM(reply("В загруженных документах ответ не найден."))
+        with patch.object(search, "fragments", return_value=[]):
+            _, events = self.run_agent(llm)
+        self.assertEqual(llm.requests[0][-1], {"role": "user", "content": "вопрос"})
+        self.assertNotIn("recalled", [kind for kind, _ in events])
+
+    def test_recall_is_capped(self):
+        llm = FakeLLM(reply("Ответ."))
+        ids = list(range(1, agent.RECALL_LIMIT + 4))
+        with patch.object(search, "fragments", side_effect=lambda conn, project_id, wanted: [row(i) for i in wanted]):
+            result, _ = self.run_agent(llm, recall=ids)
+        self.assertEqual(result.seen_ids, ids[:agent.RECALL_LIMIT])
+        self.assertNotIn("недоступны", llm.requests[0][-1]["content"])   # лишние не названы удалёнными
+
     def test_broken_arguments_are_reported_not_searched(self):
         llm = FakeLLM(reply(tool_calls=[call("search", '{"query": "ключи')]), reply("В загруженных документах ответ не найден."))
         with patch.object(search, "hybrid_search") as found, patch.object(search, "fragments", return_value=[]):
