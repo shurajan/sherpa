@@ -13,11 +13,20 @@ from .sse import stream
 router = APIRouter()
 
 
+def _visible(history: list[Message]) -> list[Message]:
+    """Сообщения, которые увидит модель: только вопросы и ответы, последние 6."""
+    return [m for m in history if m.role in ("user", "assistant") and m.content][-6:]
+
+
 def clean_history(history: list[Message]) -> list[dict]:
     """В контекст модели идут только вопросы и ответы, последние 6 сообщений: без результатов поиска
     контекст не разрастается."""
-    return [{"role": m.role, "content": m.content}
-            for m in history if m.role in ("user", "assistant") and m.content][-6:]
+    return [{"role": m.role, "content": m.content} for m in _visible(history)]
+
+
+def earlier_sources(history: list[Message]) -> list[int]:
+    """Источники прошлых ответов, которые модель ещё видит в истории: на них можно сослаться снова."""
+    return sorted({i for m in _visible(history) if m.role == "assistant" for i in m.sources})
 
 
 @router.post("/chat")
@@ -26,6 +35,7 @@ def chat(req: ChatRequest, request: Request):
     if not question:
         raise HTTPException(400, "Пустой вопрос")
     history = clean_history(req.history)
+    recalled = earlier_sources(req.history)
     llm, embedder = request.app.state.llm, request.app.state.embedder
 
     def work(emit: Emit) -> None:
@@ -39,7 +49,8 @@ def chat(req: ChatRequest, request: Request):
                     f"Проект создан с моделью эмбеддингов «{current['embed_model']}», а сейчас задана "
                     f"«{config.EMBED_MODEL}». Создайте новый проект и добавьте документы заново."
                 )
-            result = agent.run(conn, llm, embedder, current["id"], question, history, emit)
+            result = agent.run(conn, llm, embedder, current["id"], question, history, emit,
+                               earlier_sources=recalled)
             log_id = query_log.add(conn, config.LLM_MODEL, current["name"], question,
                                    result.tool_calls, result.seen_ids, result.answer)
             conn.commit()
@@ -58,6 +69,9 @@ def chat(req: ChatRequest, request: Request):
 @router.post("/rate")
 def rate(req: RateRequest):
     with db() as conn:
-        if not query_log.rate(conn, req.log_id, req.rating, req.comment):
+        if not query_log.rate(conn, req.log_id, req.rating):
             raise HTTPException(404, "Запись журнала не найдена")
+        # Повторная оценка приходит без комментария и не должна его стирать
+        if "comment" in req.model_fields_set:
+            query_log.set_comment(conn, req.log_id, (req.comment or "").strip() or None)
     return {"ok": True}

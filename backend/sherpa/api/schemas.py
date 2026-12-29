@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 class Message(BaseModel):
     role: str
     content: str
+    # Для ответов ассистента: номера фрагментов, которые были проверенными источниками этого ответа
+    sources: list[int] = []
 
 
 class ChatRequest(BaseModel):
@@ -19,6 +21,7 @@ class ChatRequest(BaseModel):
 class RateRequest(BaseModel):
     log_id: int
     rating: Literal["correct", "incorrect"]
+    # Поле не передано — комментарий в журнале остаётся прежним; передано пустым — стирается
     comment: str | None = Field(default=None, max_length=2000)
 
 

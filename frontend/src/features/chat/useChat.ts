@@ -22,7 +22,7 @@ export function useChat(project: ProjectInfo | null) {
       t.status === "done" && t.answer
         ? [
             { role: "user" as const, content: t.question },
-            { role: "assistant" as const, content: t.answer },
+            { role: "assistant" as const, content: t.answer, sources: t.sources.map((s) => s.id) },
           ]
         : [],
     )

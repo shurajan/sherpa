@@ -11,9 +11,10 @@ def add(conn, llm_model: str, project_name: str, question: str, tool_calls: list
     ).fetchone()["id"]
 
 
-def rate(conn, log_id: int, rating: str, comment: str | None) -> bool:
-    cur = conn.execute(
-        "UPDATE query_log SET rating = %s, comment = %s WHERE id = %s",
-        (rating, comment, log_id),
-    )
-    return cur.rowcount > 0
+def rate(conn, log_id: int, rating: str) -> bool:
+    """Ставит оценку. Комментарий не трогает: оценку можно поменять, не потеряв его."""
+    return conn.execute("UPDATE query_log SET rating = %s WHERE id = %s", (rating, log_id)).rowcount > 0
+
+
+def set_comment(conn, log_id: int, comment: str | None) -> bool:
+    return conn.execute("UPDATE query_log SET comment = %s WHERE id = %s", (comment, log_id)).rowcount > 0

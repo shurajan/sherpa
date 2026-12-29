@@ -95,6 +95,20 @@ def find_document(conn, project_id: int, text: str) -> list[dict]:
     ).fetchall()
 
 
+def fragments(conn, project_id: int, ids: list[int]) -> list[dict]:
+    """Фрагменты проекта по номерам, в том же виде, что и результаты поиска. Чужие и удалённые не возвращаются."""
+    if not ids:
+        return []
+    return conn.execute(
+        """SELECT c.id, c.doc_id, c.path, c.section, c.text,
+                  d.title, d.doc_type, d.number, d.edition_date
+           FROM chunks c
+           JOIN documents d ON d.id = c.doc_id
+           WHERE d.project_id = %s AND c.id = ANY(%s)""",
+        (project_id, ids),
+    ).fetchall()
+
+
 def format_source(row: dict) -> str:
     """Строка-ссылка на источник: название, тип, номер, редакция, путь до пункта."""
     parts = [TYPE_LABELS.get(row["doc_type"], row["doc_type"])]

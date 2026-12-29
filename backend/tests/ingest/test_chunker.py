@@ -106,6 +106,58 @@ class SplitTests(unittest.TestCase):
         self.assertEqual(chunks[1].section, "Заголовок")
 
 
+class AppendixTests(unittest.TestCase):
+    def test_appendix_closes_main_sections(self):
+        _, chunks = chunker.split(
+            "Глава 6. Заключительные положения\n\n1. Положение вступает в силу.\n\n"
+            "**Приложение 1**\n**к** Положению **Банка России**\n\n1. Требования к лицам.\n2. Порядок оценки.\n"
+        )
+        self.assertEqual([c.path for c in chunks], [
+            "Глава 6. Заключительные положения > п. 1",
+            "Приложение 1",
+            "Приложение 1 > п. 1",
+            "Приложение 1 > п. 2",
+        ])
+        self.assertEqual(chunks[1].text, "к Положению Банка России")
+        self.assertEqual(chunks[2].section, "Приложение 1")
+
+    def test_next_appendix_replaces_previous(self):
+        _, chunks = chunker.split("Приложение 1\n\n1. Первый.\n\nПриложение 2\n\n1. Второй.\n")
+        self.assertEqual([c.path for c in chunks], ["Приложение 1 > п. 1", "Приложение 2 > п. 1"])
+
+    def test_headings_inside_appendix_are_nested(self):
+        _, chunks = chunker.split("Приложение\n\nГлава 1. Общие требования\n\n1. Текст.\n")
+        self.assertEqual(chunks[0].path, "Приложение > Глава 1. Общие требования > п. 1")
+
+    def test_heading_forms(self):
+        for line, title in [
+            ("Приложение", "Приложение"),
+            ("Приложение № 2", "Приложение № 2"),
+            ("Приложение N 3", "Приложение N 3"),
+            ("ПРИЛОЖЕНИЕ 4", "ПРИЛОЖЕНИЕ 4"),
+            ("Приложение А", "Приложение А"),
+        ]:
+            with self.subTest(line=line):
+                _, chunks = chunker.split(f"{line}\n\n1. Текст.\n")
+                self.assertEqual(chunks[0].path, f"{title} > п. 1")
+
+    def test_rest_of_heading_line_stays_in_text(self):
+        _, chunks = chunker.split("Приложение 1 к Положению о хранении ключей\n\n1. Текст.\n")
+        self.assertEqual(chunks[0].path, "Приложение 1")
+        self.assertEqual(chunks[0].text, "к Положению о хранении ключей")
+        self.assertEqual(chunks[1].path, "Приложение 1 > п. 1")
+
+    def test_sentence_about_appendix_is_not_heading(self):
+        for line in [
+            "Приложение 1 к настоящему Положению применяется с 1 января.",
+            "Приложения 1 и 2 являются неотъемлемой частью Положения",
+            "Приложение к договору подписывается сторонами:",
+        ]:
+            with self.subTest(line=line):
+                _, chunks = chunker.split(f"Глава 1. Общие положения\n\n1. Пункт.\n{line}\n")
+                self.assertEqual([c.path for c in chunks], ["Глава 1. Общие положения > п. 1"])
+
+
 class LongTextTests(unittest.TestCase):
     def test_long_clause_split_into_parts(self):
         paragraphs = [f"Абзац {i}. " + "текст " * 100 for i in range(6)]

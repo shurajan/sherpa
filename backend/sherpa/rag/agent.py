@@ -94,22 +94,50 @@ class Result:
     seen_ids: list[int] = field(default_factory=list)       # всё, что видела модель
 
 
+def cited_ids(text: str) -> list[int]:
+    """Номера фрагментов из ссылок вида [#12] и [#12, #13], по порядку и без повторов."""
+    ids: list[int] = []
+    for group in re.findall(r"\[([^\]]*#\d+[^\]]*)\]", text or ""):
+        for number in re.findall(r"#(\d+)", group):
+            if int(number) not in ids:
+                ids.append(int(number))
+    return ids
+
+
+def parse_args(raw: str | None) -> dict:
+    """Аргументы вызова инструмента. Модель иногда присылает не JSON или не объект — это ошибка вызова."""
+    try:
+        args = json.loads(raw or "{}")
+    except json.JSONDecodeError:
+        raise ValueError("аргументы не являются корректным JSON") from None
+    if not isinstance(args, dict):
+        raise ValueError("аргументы должны быть JSON-объектом")
+    return args
+
+
 def _strip_thinking(text: str) -> str:
     """Некоторые локальные модели отдают рассуждения в тегах <think> — убираем их."""
     return re.sub(r"<think>.*?</think>", "", text or "", flags=re.DOTALL).strip()
 
 
 def run(conn, llm, embed_client, project_id: int, question: str, history: list[dict] | None = None,
-        on_event: Emit | None = None) -> Result:
-    """Отвечает на вопрос по документам проекта project_id."""
+        on_event: Emit | None = None, earlier_sources: list[int] | None = None) -> Result:
+    """Отвечает на вопрос по документам проекта project_id.
+
+    earlier_sources — номера фрагментов, которые были проверенными источниками прошлых ответов диалога:
+    на них модель вправе сослаться снова, не находя их заново.
+    """
     emit = on_event or (lambda kind, data: None)
     seen: dict[int, dict] = {}
     calls: list[dict] = []
 
     def execute(name: str, args: dict) -> str:
         if name == "search":
-            rows = search.hybrid_search(conn, embed_client, project_id, str(args.get("query", "")),
-                                        args.get("doc_type"))
+            query = str(args.get("query") or "").strip()
+            if not query:
+                # Пустой запрос вернул бы случайные фрагменты: полнотекстовой части не по чему искать
+                raise ValueError("не задан запрос (query)")
+            rows = search.hybrid_search(conn, embed_client, project_id, query, args.get("doc_type"))
         elif name == "open_section":
             rows = search.open_section(conn, project_id, int(args.get("fragment_id", 0)))
         elif name == "find_document":
@@ -157,11 +185,17 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
         for tc in tool_calls:
             name = tc["function"]["name"]
             try:
-                args = json.loads(tc["function"]["arguments"])
-            except json.JSONDecodeError:
-                args = {}
+                args, problem = parse_args(tc["function"]["arguments"]), None
+            except ValueError as e:
+                args, problem = {}, str(e)
             emit("tool_call", {"step": step, "name": name, "args": args})
             calls.append({"step": step, "name": name, "args": args})
+            if problem:
+                # Инструмент не выполняем: модель получает ошибку и может повторить вызов правильно
+                output = f"Ошибка вызова: {problem}. Повтори вызов {name} с аргументами по описанию инструмента."
+                emit("error", {"message": f"{name}: {problem}"})
+                messages.append({"role": "tool", "tool_call_id": tc["id"], "content": output})
+                continue
             try:
                 output = execute(name, args)
             except Exception as e:  # ошибку инструмента отдаём модели, чтобы она могла исправиться
@@ -181,17 +215,18 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
         )
         answer = _strip_thinking(resp.choices[0].message.content)
 
-    # Детерминированная проверка ссылок: каждая [#N] должна быть среди найденных фрагментов
-    cited: list[int] = []
-    for group in re.findall(r"\[([^\]]*#\d+[^\]]*)\]", answer):
-        for number in re.findall(r"#(\d+)", group):
-            if int(number) not in cited:
-                cited.append(int(number))
+    # Детерминированная проверка ссылок: каждая [#N] должна быть среди найденных фрагментов.
+    # В уточняющем вопросе модель вправе сослаться на источник своего прошлого ответа. Его текста в истории
+    # нет, поэтому такой номер сверяется с базой: фрагмент должен по-прежнему существовать в этом проекте.
+    cited = cited_ids(answer)
+    earlier = set(earlier_sources or ())
+    recalled = [i for i in cited if i not in seen and i in earlier]
+    known = {**seen, **{row["id"]: row for row in search.fragments(conn, project_id, recalled)}}
 
     return Result(
         answer=answer,
-        sources=[seen[i] for i in cited if i in seen],
-        unknown_citations=[i for i in cited if i not in seen],
+        sources=[known[i] for i in cited if i in known],
+        unknown_citations=[i for i in cited if i not in known],
         tool_calls=calls,
         seen_ids=list(seen),
     )

@@ -2,6 +2,8 @@
 
 Правила:
 - заголовки Markdown и строки «Раздел …», «Глава …», «Статья …» задают иерархию;
+- строка «Приложение», «Приложение 1», «Приложение № 2» начинает приложение: разделы основного
+  текста на ней заканчиваются, пункты приложения получают путь «Приложение 1 > п. 3»;
 - строка вида «3.2. Текст» начинает новый пункт;
 - к каждому фрагменту сохраняется путь: «Раздел 3. Хранение > п. 3.2»;
 - слишком длинный пункт делится по абзацам на части.
@@ -16,6 +18,11 @@ _MD_HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*$")
 # длина заголовка не ограничена: в реальных законах названия статей бывают длиннее 200 символов
 _KEYWORD_HEADING = re.compile(r"^(Раздел|Глава|Статья)\s+\d+\.", re.IGNORECASE)
 _KEYWORD_LEVEL = {"раздел": 2, "глава": 3, "статья": 4}
+# «Приложение», «Приложение 1», «Приложение № 2», «Приложение N 3», «Приложение А»; в той же строке может идти
+# «к Положению …». Буква-обозначение — только заглавная, иначе ею стал бы предлог из «Приложение к …».
+_APPENDIX = re.compile(r"^((?i:приложение)(?:\s+(?:(?:№|N)\s*)?\d+|\s+[А-ЯA-Z])?)(?:\s+(к\s+\S.*))?$")
+_APPENDIX_LEVEL = 1    # выше «Раздела»: приложение закрывает все разделы основного текста
+_APPENDIX_MAX_CHARS = 200
 _CLAUSE = re.compile(r"^(\d+(?:\.\d+)*)\.\s+(\S.*)$")
 _RULE = re.compile(r"^[-_*\s]{3,}$")
 
@@ -81,6 +88,14 @@ def split(markdown: str) -> tuple[str | None, list[Chunk]]:
             push_heading(level, title)
             continue
 
+        ap = _appendix(line)
+        if ap:
+            title, rest = ap
+            push_heading(_APPENDIX_LEVEL, title)
+            if rest:
+                buffer.append(rest)        # «к Положению …» из той же строки остаётся в тексте приложения
+            continue
+
         kw = _KEYWORD_HEADING.match(line)
         if kw:
             push_heading(_KEYWORD_LEVEL[kw.group(1).lower()], line)
@@ -102,6 +117,18 @@ def split(markdown: str) -> tuple[str | None, list[Chunk]]:
 
     flush()
     return doc_title, chunks
+
+
+def _appendix(line: str) -> tuple[str, str | None] | None:
+    """Если строка — заголовок приложения, возвращает (название, остаток строки).
+
+    Предложение, которое начинается со слова «Приложение» («Приложение 1 к настоящему Положению
+    применяется с…»), заголовком не считается: оно длиннее или заканчивается знаком препинания.
+    """
+    m = _APPENDIX.match(line)
+    if not m or len(line) > _APPENDIX_MAX_CHARS or line.endswith((".", ",", ";", ":")):
+        return None
+    return m.group(1), m.group(2)
 
 
 def _is_numbered_heading(number: str, rest: str, lines: list[str], index: int) -> bool:

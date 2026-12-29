@@ -32,10 +32,15 @@ export default function RatingBar({
 
   async function saveComment() {
     if (!rating) return;
+    const text = comment.trim();
+    if (!text) {
+      setCommentOpen(false); // сохранять нечего: пустое поле не должно стирать комментарий, оставленный раньше
+      return;
+    }
     setBusy(true);
     setErr(null);
     try {
-      await rate(logId, rating, comment.trim() || undefined);
+      await rate(logId, rating, text);
       setSaved(true);
       setCommentOpen(false);
     } catch (e) {
