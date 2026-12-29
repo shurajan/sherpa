@@ -97,19 +97,21 @@ def _strip_thinking(text: str) -> str:
     return re.sub(r"<think>.*?</think>", "", text or "", flags=re.DOTALL).strip()
 
 
-def run(conn, llm, embed_client, question: str, history: list[dict] | None = None,
+def run(conn, llm, embed_client, project_id: int, question: str, history: list[dict] | None = None,
         on_event: Callable[[str, dict], None] | None = None) -> Result:
+    """Отвечает на вопрос по документам проекта project_id."""
     emit = on_event or (lambda kind, data: None)
     seen: dict[int, dict] = {}
     calls: list[dict] = []
 
     def execute(name: str, args: dict) -> str:
         if name == "search":
-            rows = search.hybrid_search(conn, embed_client, str(args.get("query", "")), args.get("doc_type"))
+            rows = search.hybrid_search(conn, embed_client, project_id, str(args.get("query", "")),
+                                        args.get("doc_type"))
         elif name == "open_section":
-            rows = search.open_section(conn, int(args.get("fragment_id", 0)))
+            rows = search.open_section(conn, project_id, int(args.get("fragment_id", 0)))
         elif name == "find_document":
-            docs = search.find_document(conn, str(args.get("text", "")))
+            docs = search.find_document(conn, project_id, str(args.get("text", "")))
             emit("documents", {"docs": docs})
             if not docs:
                 return "Документ не найден."

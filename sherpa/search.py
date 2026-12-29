@@ -1,4 +1,7 @@
-"""Инструменты поиска: гибридный поиск, открытие раздела, поиск документа в реестре."""
+"""Инструменты поиска: гибридный поиск, открытие раздела, поиск документа в реестре.
+
+Все три работают в пределах одного проекта: чужие документы агент не видит.
+"""
 from . import config, db
 
 TYPE_LABELS = {
@@ -16,10 +19,14 @@ HYBRID_SQL = """
 WITH q AS (
   SELECT replace(plainto_tsquery('russian', %(query)s)::text, '&', '|') AS t
 ),
+scope AS (
+  SELECT id FROM documents WHERE project_id = %(project_id)s
+),
 fts AS (
   SELECT c.id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q.t::tsquery) DESC) AS r
   FROM chunks c, q
   WHERE q.t <> '' AND c.tsv @@ q.t::tsquery
+    AND c.doc_id IN (SELECT id FROM scope)
     AND (%(doc_type)s::text IS NULL OR c.doc_type = %(doc_type)s)
   ORDER BY ts_rank_cd(c.tsv, q.t::tsquery) DESC
   LIMIT %(pool)s
@@ -27,7 +34,8 @@ fts AS (
 vec AS (
   SELECT c.id, row_number() OVER (ORDER BY c.embedding <=> %(vector)s::vector) AS r
   FROM chunks c
-  WHERE (%(doc_type)s::text IS NULL OR c.doc_type = %(doc_type)s)
+  WHERE c.doc_id IN (SELECT id FROM scope)
+    AND (%(doc_type)s::text IS NULL OR c.doc_type = %(doc_type)s)
   ORDER BY c.embedding <=> %(vector)s::vector
   LIMIT %(pool)s
 )
@@ -44,10 +52,11 @@ LIMIT %(limit)s
 """
 
 
-def hybrid_search(conn, embed_client, query: str, doc_type: str | None = None,
+def hybrid_search(conn, embed_client, project_id: int, query: str, doc_type: str | None = None,
                   limit: int | None = None) -> list[dict]:
     vector = db.embed(embed_client, [query])[0]
     return conn.execute(HYBRID_SQL, {
+        "project_id": project_id,
         "query": query,
         "vector": db.to_pgvector(vector),
         "doc_type": doc_type or None,
@@ -56,7 +65,7 @@ def hybrid_search(conn, embed_client, query: str, doc_type: str | None = None,
     }).fetchall()
 
 
-def open_section(conn, chunk_id: int) -> list[dict]:
+def open_section(conn, project_id: int, chunk_id: int) -> list[dict]:
     """Все фрагменты того же раздела или статьи, что и указанный, по порядку."""
     return conn.execute(
         """SELECT c.id, c.doc_id, c.path, c.section, c.text,
@@ -64,13 +73,13 @@ def open_section(conn, chunk_id: int) -> list[dict]:
            FROM chunks c
            JOIN documents d ON d.id = c.doc_id
            JOIN chunks src ON src.id = %s
-           WHERE c.doc_id = src.doc_id AND c.section = src.section
+           WHERE c.doc_id = src.doc_id AND c.section = src.section AND d.project_id = %s
            ORDER BY c.seq""",
-        (chunk_id,),
+        (chunk_id, project_id),
     ).fetchall()
 
 
-def find_document(conn, text: str) -> list[dict]:
+def find_document(conn, project_id: int, text: str) -> list[dict]:
     """Поиск в реестре по номеру, названию или органу."""
     like = f"%{text}%"
     return conn.execute(
@@ -78,9 +87,10 @@ def find_document(conn, text: str) -> list[dict]:
                   (SELECT count(*) FROM chunks c WHERE c.doc_id = d.id) AS chunks,
                   (SELECT min(c.id) FROM chunks c WHERE c.doc_id = d.id) AS first_chunk_id
            FROM documents d
-           WHERE d.number ILIKE %(like)s OR d.title ILIKE %(like)s OR d.issuer ILIKE %(like)s
+           WHERE d.project_id = %(project_id)s
+             AND (d.number ILIKE %(like)s OR d.title ILIKE %(like)s OR d.issuer ILIKE %(like)s)
            ORDER BY d.title""",
-        {"like": like},
+        {"like": like, "project_id": project_id},
     ).fetchall()
 
 

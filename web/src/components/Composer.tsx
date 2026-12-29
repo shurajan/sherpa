@@ -1,6 +1,17 @@
 import { useRef, useState } from "react";
 
-export default function Composer({ onSend, disabled }: { onSend: (q: string) => void; disabled: boolean }) {
+export default function Composer({
+  onSend,
+  disabled,
+  busy,
+  hint,
+}: {
+  onSend: (q: string) => void;
+  disabled: boolean;
+  busy: boolean;
+  /** Почему поле недоступно: показывается вместо приглашения к вопросу. */
+  hint: string | null;
+}) {
   const [text, setText] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -18,7 +29,7 @@ export default function Composer({ onSend, disabled }: { onSend: (q: string) => 
         ref={ref}
         value={text}
         rows={1}
-        placeholder="Задайте вопрос по документам… (Enter — отправить, Shift+Enter — новая строка)"
+        placeholder={hint ?? "Задайте вопрос по документам… (Enter — отправить, Shift+Enter — новая строка)"}
         disabled={disabled}
         onChange={(e) => {
           setText(e.target.value);
@@ -34,7 +45,7 @@ export default function Composer({ onSend, disabled }: { onSend: (q: string) => 
         }}
       />
       <button className="btn btn-primary" onClick={submit} disabled={disabled || !text.trim()}>
-        {disabled ? "Идёт поиск…" : "Отправить"}
+        {busy ? "Идёт поиск…" : "Отправить"}
       </button>
     </div>
   );

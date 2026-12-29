@@ -1,8 +1,18 @@
 CREATE EXTENSION IF NOT EXISTS vector;
 
--- Реестр документов
+-- Проект: набор документов. Проектов несколько, поиск идёт по одному — выбранному.
+-- Удаление проекта каскадом удаляет его документы и фрагменты.
+CREATE TABLE IF NOT EXISTS projects (
+  id          bigserial PRIMARY KEY,
+  name        text NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  embed_model text NOT NULL        -- какой моделью посчитаны эмбеддинги проекта
+);
+
+-- Реестр документов проекта
 CREATE TABLE IF NOT EXISTS documents (
-  id           text PRIMARY KEY,
+  id           text PRIMARY KEY,   -- уникален во всей базе: p<проект>-<имя файла>
+  project_id   bigint REFERENCES projects(id) ON DELETE CASCADE,
   title        text NOT NULL,
   doc_type     text NOT NULL,      -- law / regulator_act / internal_policy / unknown
   issuer       text,
@@ -29,21 +39,21 @@ CREATE TABLE IF NOT EXISTS chunks (
 CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin (tsv);
 CREATE INDEX IF NOT EXISTS chunks_doc_idx ON chunks (doc_id, seq);
 
--- Служебные настройки: какой моделью посчитаны эмбеддинги
-CREATE TABLE IF NOT EXISTS settings (
-  key   text PRIMARY KEY,
-  value text NOT NULL
-);
-
 -- Журнал запросов
 CREATE TABLE IF NOT EXISTS query_log (
   id          bigserial PRIMARY KEY,
   created_at  timestamptz NOT NULL DEFAULT now(),
   llm_model   text,
+  project_name text,               -- название проекта на момент вопроса: журнал переживает удаление проекта
   question    text NOT NULL,
   tool_calls  jsonb,
-  chunk_ids   bigint[],
+  chunk_ids   bigint[],            -- фрагменты, которые видела модель; после удаления документа их уже нет
   answer      text,
   rating      text,                -- correct / incorrect
   comment     text
 );
+
+-- Базы, созданные до появления проектов: недостающие колонки.
+-- Сами документы привязывает к проекту db.init_schema.
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS project_id bigint REFERENCES projects(id) ON DELETE CASCADE;
+ALTER TABLE query_log ADD COLUMN IF NOT EXISTS project_name text;

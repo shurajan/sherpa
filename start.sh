@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Запуск Sherpa: PostgreSQL в Docker + веб-чат (http://127.0.0.1:8000).
+# Запуск Sherpa: PostgreSQL в Docker + веб-интерфейс (http://127.0.0.1:8000).
 # Повторный запуск не плодит процессы. Лог сервера: .web.log, PID: .web.pid.
 # Остановка: ./stop.sh
 set -euo pipefail
@@ -28,21 +28,14 @@ for _ in $(seq 1 30); do
 done
 docker compose exec -T db pg_isready -U sherpa -q || { echo "База не готова за 30 с"; exit 1; }
 
-# 3. Корпус
-chunks="$(docker compose exec -T db psql -U sherpa -tAc 'SELECT count(*) FROM chunks' 2>/dev/null || echo 0)"
-if [ "$chunks" -eq 0 ]; then
-  echo "В базе нет фрагментов. Сначала загрузите корпус: .venv/bin/python -m sherpa.ingest"
-  exit 1
-fi
-
-# 4. Фронтенд: сборка, если dist нет или исходники свежее сборки
+# 3. Фронтенд: сборка, если dist нет или исходники свежее сборки
 if [ ! -f web/dist/index.html ] || [ -n "$(find web/src web/index.html web/vite.config.ts web/package.json -newer web/dist/index.html 2>/dev/null | head -1)" ]; then
   echo "==> Сборка фронтенда"
   command -v npm >/dev/null 2>&1 || { echo "Нужен Node.js 20.19+ / 22.12+ с npm: https://nodejs.org"; exit 1; }
   (cd web && { [ -d node_modules ] || npm install --no-fund --no-audit; } && npm run build)
 fi
 
-# 5. Сервер
+# 4. Сервер
 if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
   echo "Уже запущен (PID $(cat "$PID_FILE")): http://127.0.0.1:$PORT"
   exit 0
@@ -53,7 +46,7 @@ echo $! >"$PID_FILE"
 
 for _ in $(seq 1 30); do
   if curl -sf "http://127.0.0.1:$PORT/api/info" >/dev/null 2>&1; then
-    echo "Готово: http://127.0.0.1:$PORT  (фрагментов: $chunks, лог: $LOG_FILE)"
+    echo "Готово: http://127.0.0.1:$PORT  (лог: $LOG_FILE). Проекты создаются в самом интерфейсе."
     exit 0
   fi
   if ! kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then

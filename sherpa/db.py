@@ -22,6 +22,14 @@ def connect() -> psycopg.Connection:
 def init_schema(conn: psycopg.Connection) -> None:
     sql = (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")
     conn.execute(sql)
+    # База, созданная до появления проектов: её документы становятся проектом «Корпус»,
+    # чтобы не пересчитывать эмбеддинги
+    if conn.execute("SELECT 1 FROM documents WHERE project_id IS NULL LIMIT 1").fetchone():
+        project_id = conn.execute(
+            "INSERT INTO projects (name, embed_model) VALUES (%s, %s) RETURNING id",
+            ("Корпус", config.EMBED_MODEL),
+        ).fetchone()["id"]
+        conn.execute("UPDATE documents SET project_id = %s WHERE project_id IS NULL", (project_id,))
     conn.commit()
 
 
@@ -53,12 +61,21 @@ def embed_client() -> OpenAI:
     return OpenAI(base_url=config.EMBED_BASE_URL, api_key=config.EMBED_API_KEY, max_retries=MAX_RETRIES)
 
 
-def embed(client: OpenAI, texts: list[str]) -> list[list[float]]:
-    """Эмбеддинги для списка текстов, пачками по 16."""
+def embed(client: OpenAI, texts: list[str], on_batch=None, on_wait=None) -> list[list[float]]:
+    """Эмбеддинги для списка текстов, пачками по 16.
+
+    on_batch(сколько текстов готово) вызывается после каждой пачки — для индикатора загрузки,
+    on_wait(секунды) — перед паузой из-за лимита частоты.
+    """
     vectors: list[list[float]] = []
     for i in range(0, len(texts), 16):
-        resp = rate_limit_retry(client.embeddings.create, model=config.EMBED_MODEL, input=texts[i:i + 16])
+        batch = texts[i:i + 16]
+        resp = rate_limit_retry(client.embeddings.create, model=config.EMBED_MODEL, input=batch, on_wait=on_wait)
+        if len(resp.data) != len(batch):
+            raise RuntimeError(f"Модель эмбеддингов вернула {len(resp.data)} векторов на {len(batch)} текстов")
         vectors.extend(item.embedding for item in resp.data)
+        if on_batch is not None:
+            on_batch(len(batch))
     return vectors
 
 

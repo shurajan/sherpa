@@ -29,7 +29,8 @@ EMBED_BASE_URL = os.environ.get("EMBED_BASE_URL", LLM_BASE_URL)
 EMBED_API_KEY = os.environ.get("EMBED_API_KEY", LLM_API_KEY)
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "bge-m3")
 
-CORPUS_DIR = ROOT / os.environ.get("CORPUS_DIR", "corpus")
+# Предел суммарного размера файлов одного проекта при загрузке
+MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "200"))
 MAX_STEPS = int(os.environ.get("MAX_STEPS", "8"))
 SEARCH_LIMIT = int(os.environ.get("SEARCH_LIMIT", "8"))
 SEARCH_POOL = int(os.environ.get("SEARCH_POOL", "50"))
