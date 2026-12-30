@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "sherpa"
 version = "0.1.0"
-description = "Ассистент по нормативным документам: агентный RAG с проверяемыми ссылками"
+description = "Ассистент по документам: агентный RAG с проверяемыми ссылками"
 requires-python = ">=3.10"
 dependencies = [
     "openai>=1.40",

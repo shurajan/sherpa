@@ -94,7 +94,7 @@ export default function App() {
       <header className="header">
         <div className="brand">
           <span className="brand-name">Sherpa</span>
-          <span className="brand-sub">ассистент по нормативным документам</span>
+          <span className="brand-sub">ассистент по документам</span>
         </div>
         {/* Общие настройки, не зависящие от проекта. Сюда же встанут тема, язык и пользователь. */}
         <div className="header-settings">

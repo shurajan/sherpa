@@ -12,7 +12,7 @@ from ..events import Emit
 from ..llm import rate_limit_retry
 from . import search
 
-SYSTEM_PROMPT = """Ты — Sherpa, ассистент бизнес-аналитика по нормативным документам компании: \
+SYSTEM_PROMPT = """Ты — Sherpa, ассистент бизнес-аналитика по документам компании: \
 законам, актам регуляторов и внутренним политикам.
 
 Правила:
