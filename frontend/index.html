@@ -3,6 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Тема применяется до первой отрисовки, иначе при загрузке мелькнёт не тот фон.
+      // Выбор хранит frontend/src/shared/theme.ts под тем же ключом; без выбора тема — как в системе.
+      try {
+        var theme = localStorage.getItem("sherpa.theme");
+        if (theme === "light" || theme === "dark") {
+          document.documentElement.dataset.theme = theme;
+          document.querySelector('meta[name="color-scheme"]').content = theme;
+        }
+      } catch (e) {}
+    </script>
     <title>Sherpa — ассистент по документам</title>
   </head>
   <body>

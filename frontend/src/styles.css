@@ -19,9 +19,22 @@ body {
   background: var(--color-bg);
 }
 
-button {
+/* Цвет текста кнопки и поля берут у окружения, а не у системы: иначе в тёмной теме он не из токенов */
+button,
+input,
+textarea {
   font: inherit;
+  color: inherit;
+}
+
+button {
   cursor: pointer;
+}
+
+/* Подсказка в поле объясняет, почему оно недоступно, — она обязана читаться */
+::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
 }
 
 button:disabled {
@@ -110,6 +123,53 @@ summary:focus-visible {
 
 .steps-toggle input {
   accent-color: var(--color-accent);
+}
+
+/* --- Переключатель из нескольких значений: тема, позже язык --- */
+
+.segmented {
+  display: flex;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  padding: var(--space-1);
+  gap: var(--space-1);
+}
+
+.segmented label {
+  cursor: pointer;
+  user-select: none;
+}
+
+/* Сам переключатель скрыт, но остаётся в порядке обхода: стрелки и фокус работают как у обычной группы */
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segmented span {
+  display: block;
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-5);
+  font-size: var(--font-size-small);
+  color: var(--color-text-muted);
+}
+
+.segmented label:hover span {
+  color: var(--color-text);
+}
+
+.segmented input:checked + span {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: var(--font-weight-strong);
+  box-shadow: 0 0 0 1px var(--color-border);
+}
+
+.segmented input:focus-visible + span {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
 }
 
 .btn {
@@ -362,8 +422,8 @@ button.cite:hover {
 }
 
 button.cite-unknown:hover {
-  background: var(--color-warning-border);
-  color: var(--color-warning);
+  background: var(--color-warning);
+  color: var(--color-on-accent);
 }
 
 /* --- Ошибка и предупреждение: один вид на всё приложение --- */
@@ -586,6 +646,7 @@ button.cite-unknown:hover {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: var(--space-4) var(--space-5);
+  background: var(--color-surface);
   resize: vertical;
 }
 
@@ -1034,6 +1095,7 @@ button.cite-unknown:hover {
   border: 1px solid var(--color-accent);
   border-radius: var(--radius-md);
   padding: var(--space-4) var(--space-5);
+  background: var(--color-surface);
 }
 
 .confirm {

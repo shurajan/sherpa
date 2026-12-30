@@ -15,6 +15,8 @@ import ProjectHeader from "./features/projects/ProjectHeader";
 import ProjectsBar from "./features/projects/ProjectsBar";
 import { useProjects } from "./features/projects/useProjects";
 import Notice from "./shared/Notice";
+import Segmented from "./shared/Segmented";
+import { useTheme, type ThemeChoice } from "./shared/theme";
 
 type Tab = "sources" | "documents" | "context";
 
@@ -22,6 +24,12 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "sources", label: "Источники" },
   { id: "documents", label: "Документы" },
   { id: "context", label: "Контекст" },
+];
+
+const THEMES: { value: ThemeChoice; label: string }[] = [
+  { value: "system", label: "Как в системе" },
+  { value: "light", label: "Светлая" },
+  { value: "dark", label: "Тёмная" },
 ];
 
 /** Шире этой границы правая панель — колонка и открыта сразу; уже — выезжает поверх диалога (та же граница в styles.css). */
@@ -41,6 +49,7 @@ export default function App() {
   const context = useProjectContext(projects.activeId);
   const [tab, setTab] = useState<Tab>("documents");
   const [showSteps, setShowSteps] = useState(false);
+  const [theme, setTheme] = useTheme();
   const [panelOpen, setPanelOpen] = useState(() => window.matchMedia(PANEL_AS_COLUMN).matches);
 
   const loadError = infoError ?? projects.error;
@@ -96,12 +105,13 @@ export default function App() {
           <span className="brand-name">Sherpa</span>
           <span className="brand-sub">ассистент по документам</span>
         </div>
-        {/* Общие настройки, не зависящие от проекта. Сюда же встанут тема, язык и пользователь. */}
+        {/* Общие настройки, не зависящие от проекта. Сюда же встанут язык и пользователь. */}
         <div className="header-settings">
           <label className="steps-toggle">
             <input type="checkbox" checked={showSteps} onChange={(e) => setShowSteps(e.target.checked)} />
             Шаги поиска
           </label>
+          <Segmented label="Тема" name="theme" options={THEMES} value={theme} onChange={setTheme} />
         </div>
       </header>
       {/* Единственное место для сообщений, не связанных с действием пользователя */}

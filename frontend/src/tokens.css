@@ -4,45 +4,62 @@
  * Что значит каждый токен и когда его брать, описано в docs/design.md.
  *
  * Правило: в остальных стилях нет цветов и размеров шрифта числом, только ссылки на токены.
- * Тема — это второй набор значений тех же имён; компоненты о теме не знают.
+ * Тема — это второе значение тех же имён: light-dark(светлое, тёмное). Компоненты о теме не знают.
  */
 
+/*
+ * Какая тема действует, решает color-scheme: по умолчанию — как в системе,
+ * атрибут data-theme на корневом элементе задаёт её явно. От него же зависят
+ * системные элементы: полосы прокрутки, флажки, поля ввода.
+ */
 :root {
-  /* --- Цвета: имя говорит о назначении, а не об оттенке --- */
+  color-scheme: light dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root {
+  /* --- Цвета: имя говорит о назначении, а не об оттенке. Значения: light-dark(светлая тема, тёмная тема) --- */
 
   /* Поверхности */
-  --color-bg: #f4f5f7; /* фон страницы и области диалога */
-  --color-surface: #ffffff; /* панели, карточки, поля ввода */
-  --color-surface-sunken: #fafbfc; /* приведённый текст: фрагмент документа, справка, шаги агента */
-  --color-border: #e3e6ea; /* линии между областями и рамки карточек */
+  --color-bg: light-dark(#f4f5f7, #0f1115); /* фон страницы и области диалога */
+  --color-surface: light-dark(#ffffff, #181b21); /* панели, карточки, поля ввода */
+  --color-surface-sunken: light-dark(#fafbfc, #13161b); /* приведённый текст: фрагмент документа, справка, шаги агента */
+  --color-border: light-dark(#e3e6ea, #2a2f38); /* линии между областями и рамки карточек */
 
   /* Текст */
-  --color-text: #1a1d21;
-  --color-text-muted: #646c7a; /* подписи, пояснения, метаданные; контраст с фоном страницы не ниже 4.5 */
+  --color-text: light-dark(#1a1d21, #e6e8eb);
+  --color-text-muted: light-dark(#646c7a, #9aa3b2); /* подписи, пояснения, метаданные; контраст с фоном страницы не ниже 4.5 */
 
   /* Акцент: то, на что можно нажать, и то, что выбрано */
-  --color-accent: #2563eb;
-  --color-accent-strong: #1d4ed8; /* наведение на основную кнопку, текст выбранного */
-  --color-accent-soft: #eff4ff; /* фон выбранного и наведения, вопрос пользователя */
-  --color-accent-border: #d7e3fb; /* рамка на мягком акцентном фоне */
-  --color-on-accent: #ffffff; /* текст на акцентном и опасном фоне */
+  --color-accent: light-dark(#2563eb, #7aa7ff);
+  --color-accent-strong: light-dark(#1d4ed8, #a8c4ff); /* наведение на основную кнопку, текст выбранного */
+  --color-accent-soft: light-dark(#eff4ff, #1b2740); /* фон выбранного и наведения, вопрос пользователя */
+  --color-accent-border: light-dark(#d7e3fb, #2c3f66); /* рамка на мягком акцентном фоне */
+  --color-on-accent: light-dark(#ffffff, #0b1220); /* текст на акцентном и опасном фоне */
 
   /* Состояния */
-  --color-success: #15803d;
-  --color-success-soft: #f0fdf4;
-  --color-danger: #b91c1c;
-  --color-danger-strong: #991b1b; /* наведение на опасную кнопку */
-  --color-danger-soft: #fef2f2;
-  --color-danger-border: #fecaca;
-  --color-warning: #9a3412;
-  --color-warning-soft: #fff7ed;
-  --color-warning-border: #fdba74;
+  --color-success: light-dark(#15803d, #4ade80);
+  --color-success-soft: light-dark(#f0fdf4, #12261a);
+  --color-danger: light-dark(#b91c1c, #f87171);
+  --color-danger-strong: light-dark(#991b1b, #fca5a5); /* наведение на опасную кнопку */
+  --color-danger-soft: light-dark(#fef2f2, #2a1517);
+  --color-danger-border: light-dark(#fecaca, #5c2326);
+  --color-warning: light-dark(#9a3412, #fdba74);
+  --color-warning-soft: light-dark(#fff7ed, #2a1c0e);
+  --color-warning-border: light-dark(#fdba74, #7c4a1b);
 
   /* Служебные */
   --color-focus: var(--color-accent); /* рамка фокуса с клавиатуры */
-  --color-hover-veil: rgba(255, 255, 255, 0.6); /* наведение на строку внутри выбранного блока */
-  --color-accent-veil: rgba(37, 99, 235, 0.12); /* подложка при перетаскивании файлов */
-  --color-backdrop: rgba(15, 23, 42, 0.32); /* затемнение под панелью, выехавшей поверх диалога */
+  --color-hover-veil: light-dark(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.06)); /* наведение на строку внутри выбранного блока */
+  --color-accent-veil: light-dark(rgba(37, 99, 235, 0.12), rgba(122, 167, 255, 0.16)); /* подложка при перетаскивании файлов */
+  --color-backdrop: light-dark(rgba(15, 23, 42, 0.32), rgba(0, 0, 0, 0.55)); /* затемнение под панелью, выехавшей поверх диалога */
 
   /* --- Шрифт --- */
 
@@ -94,7 +111,7 @@
 
   /* --- Тени, слои, движение --- */
 
-  --shadow-overlay: 0 12px 32px rgba(15, 23, 42, 0.18); /* то, что лежит поверх экрана */
+  --shadow-overlay: 0 12px 32px light-dark(rgba(15, 23, 42, 0.18), rgba(0, 0, 0, 0.5)); /* то, что лежит поверх экрана */
   --z-panel: 10; /* правая панель поверх диалога на узком экране */
   --z-overlay: 20; /* подложка перетаскивания */
   --duration-fast: 0.2s;
