@@ -9,12 +9,22 @@ const THEMES: { value: ThemeChoice; label: string }[] = [
   { value: "dark", label: "Тёмная" },
 ];
 
+/** Выбор темы. Читается при открытии настроек: кнопка «Настройки» есть у каждой вкладки проекта. */
+function ThemeSetting() {
+  const [theme, setTheme] = useTheme();
+  return (
+    <div className="settings">
+      <div className="settings-label">Тема</div>
+      <Segmented label="Тема" name="theme" options={THEMES} value={theme} onChange={setTheme} />
+    </div>
+  );
+}
+
 /**
  * Настройки, не зависящие от проекта, — внизу боковой панели: ими пользуются редко.
  * Сейчас это тема; сюда же встанут язык и пользователь с выходом.
  */
 export default function SettingsMenu() {
-  const [theme, setTheme] = useTheme();
   return (
     <Popover
       triggerClassName="nav-action"
@@ -26,12 +36,7 @@ export default function SettingsMenu() {
         </>
       }
     >
-      {() => (
-        <div className="settings">
-          <div className="settings-label">Тема</div>
-          <Segmented label="Тема" name="theme" options={THEMES} value={theme} onChange={setTheme} />
-        </div>
-      )}
+      {() => <ThemeSetting />}
     </Popover>
   );
 }

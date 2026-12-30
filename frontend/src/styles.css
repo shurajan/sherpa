@@ -65,13 +65,12 @@ button:disabled {
 }
 
 /* Строка на всю ширину блока, который обрезает содержимое: рамка рисуется внутрь, иначе её не видно */
-.tab:focus-visible,
+.ptab-main:focus-visible,
 .doc-head:focus-visible,
 .chunk-link:focus-visible,
 .nav-row-main:focus-visible,
 .nav-action:focus-visible,
 .menu-item:focus-visible,
-.switcher:focus-visible,
 summary:focus-visible {
   outline-offset: calc(-1 * var(--focus-width));
 }
@@ -81,13 +80,28 @@ summary:focus-visible {
   outline: none;
 }
 
-/* --- Раскладка: боковая панель, центр, источник по требованию --- */
+/* --- Раскладка: полоса вкладок, под ней рабочая область активной вкладки --- */
 
 .app {
-  position: relative;
   display: flex;
+  flex-direction: column;
   height: 100dvh;
-  overflow: hidden; /* выезжающая панель начинает движение за краем экрана */
+  overflow: hidden;
+}
+
+/* Рабочая область вкладки: боковая панель, центр, источник по требованию */
+.workspace {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden; /* выезжающая панель начинает движение за краем области */
+}
+
+/* Области скрытых вкладок остаются в документе: их ответы и загрузки продолжаются */
+.workspace[hidden],
+.chat-view[hidden] {
+  display: none;
 }
 
 .main {
@@ -96,6 +110,178 @@ summary:focus-visible {
   display: flex;
   flex-direction: column;
   background: var(--color-surface);
+}
+
+/* --- Полоса вкладок: открытые проекты --- */
+
+.tabbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 44px;
+  padding: 0 var(--space-4);
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tabbar-brand {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding-right: var(--space-4);
+}
+
+/* Пока боковая панель открыта, «+» и вкладки начинаются у её правого края */
+.tabbar.nav-open .tabbar-brand {
+  width: calc(var(--layout-nav-width) - var(--space-4));
+}
+
+.brand-name {
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
+  color: var(--color-accent);
+}
+
+/* Полоса на пиксель ниже строки и лежит поверх её нижней линии: активная вкладка линию закрывает */
+.ptabs {
+  flex: 0 1 auto;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-1);
+  margin-bottom: -1px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ptab {
+  flex: 0 1 220px;
+  min-width: 120px;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  color: var(--color-text-muted);
+}
+
+.ptab:hover {
+  background: var(--color-hover-veil);
+}
+
+/* Активная вкладка — того же фона, что рабочая область под ней, жирнее и в рамке: различима без цвета */
+.ptab.active {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.ptab-main {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border: none;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: none;
+  padding: 0 var(--space-2) 0 var(--space-6);
+  font-size: var(--font-size-small);
+  text-align: left;
+}
+
+.ptab.active .ptab-main {
+  font-weight: var(--font-weight-strong);
+}
+
+.ptab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Отметка на вкладке: точка — новый ответ; мигающее кольцо — проект отвечает или загружает документы */
+.ptab-mark {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin-right: var(--space-4);
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+}
+
+.ptab-mark-busy {
+  background: none;
+  animation: blink 1.4s infinite both;
+}
+
+.ptab-close {
+  margin-right: var(--space-2);
+  width: var(--space-10);
+  height: var(--space-10);
+}
+
+/* Поле названия нового проекта на месте будущей вкладки */
+.ptab-new {
+  position: relative;
+  flex: 0 0 220px;
+  align-self: flex-end;
+  margin-bottom: -1px;
+  padding: 0 var(--space-2);
+}
+
+.ptab-new .project-edit {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+
+.ptab-new .project-edit input {
+  padding: var(--space-1) var(--space-4);
+  font-size: var(--font-size-small);
+}
+
+.ptab-new .notice {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: var(--z-overlay);
+  width: max-content;
+  max-width: 320px;
+  margin-top: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  padding: var(--space-3) var(--space-5);
+  box-shadow: var(--shadow-overlay);
+}
+
+/* Меню «+»: проекты без вкладки и новый проект */
+.opener {
+  width: 280px;
+}
+
+.opener-search {
+  width: 100%;
+  margin-bottom: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--font-size-small);
+}
+
+.opener-empty {
+  padding: var(--space-4) var(--space-5);
+  font-size: var(--font-size-small);
+  color: var(--color-text-muted);
 }
 
 /* --- Кнопки --- */
@@ -336,7 +522,7 @@ summary:focus-visible {
   color: var(--color-text-muted);
 }
 
-/* --- Боковая панель: проект, диалоги, настройки --- */
+/* --- Боковая панель: диалоги проекта, настройки --- */
 
 .sidebar {
   flex: none;
@@ -344,6 +530,7 @@ summary:focus-visible {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  padding-top: var(--space-4);
   background: var(--color-bg);
   border-right: 1px solid var(--color-border);
 }
@@ -355,71 +542,6 @@ summary:focus-visible {
 .sidebar-backdrop,
 .source-backdrop {
   display: none;
-}
-
-.sidebar-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-5) var(--space-4) var(--space-4) var(--space-8);
-}
-
-.brand-name {
-  font-size: var(--font-size-title);
-  font-weight: var(--font-weight-strong);
-  color: var(--color-accent);
-}
-
-.sidebar-project {
-  padding: 0 var(--space-4) var(--space-4);
-}
-
-/* Открытый проект: кнопка со списком остальных */
-.switcher {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  width: 100%;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  text-align: left;
-  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
-  color: var(--color-text);
-}
-
-.switcher:hover:not(:disabled),
-.switcher[aria-expanded="true"] {
-  border-color: var(--color-accent);
-}
-
-.switcher .icon {
-  color: var(--color-text-muted);
-}
-
-.switcher-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.switcher-name {
-  font-size: var(--font-size-control);
-  font-weight: var(--font-weight-strong);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.switcher-meta {
-  font-size: var(--font-size-caption);
-  color: var(--color-text-muted);
-}
-
-.switcher-create {
-  width: 100%;
-  justify-content: center;
 }
 
 /* Действие боковой панели на всю её ширину: новый диалог, настройки */
@@ -552,42 +674,61 @@ summary:focus-visible {
   margin-top: var(--space-4);
 }
 
-/* --- Строка над диалогом и над страницей проекта --- */
+/* --- Строка проекта под вкладками: полное название и то, что открыто во вкладке --- */
 
-.topbar {
+.project-bar {
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-8);
+  gap: var(--space-3);
+  min-height: 40px;
+  padding: var(--space-2) var(--space-8);
   border-bottom: 1px solid var(--color-border);
+  font-size: var(--font-size-control);
 }
 
-.topbar-title {
-  flex: 1;
+.project-bar .icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.project-bar-name {
+  flex: 0 1 auto;
   min-width: 0;
   margin: 0;
-  font-size: var(--font-size-body);
+  font-size: inherit;
   font-weight: var(--font-weight-strong);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.topbar .project-edit {
-  flex: 1;
+.project-bar-where {
+  flex: 1 1 30%;
   min-width: 0;
-  padding: 0;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* --- Сообщения, не связанные с действием: сервер недоступен, проект несовместим с настройками --- */
 
 .banners {
+  flex: none;
+  background: var(--color-surface);
   padding: 0 var(--space-8) var(--space-6);
   border-bottom: 1px solid var(--color-border);
 }
 
 /* --- Диалог --- */
+
+.chat-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 
 .chat-scroll {
   flex: 1;
@@ -900,7 +1041,7 @@ button.cite:hover,
   margin-right: auto;
 }
 
-.chat-foot > .notice {
+.composer-area > .notice {
   margin-bottom: var(--space-4);
 }
 
@@ -962,11 +1103,55 @@ button.cite:hover,
   background: var(--color-accent-strong);
 }
 
-.composer-note {
+/* Строка под полем вопроса: проект и меню его настроек */
+.project-foot-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
   margin-top: var(--space-3);
+  padding: 0 var(--space-2);
   font-size: var(--font-size-caption);
   color: var(--color-text-muted);
-  text-align: center;
+}
+
+.project-menu {
+  min-width: 0;
+  max-width: 50%;
+}
+
+.project-menu .icon {
+  flex: none;
+}
+
+.project-menu-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.project-foot-meta {
+  flex: none;
+}
+
+.project-foot-note {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-foot-row .project-edit {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+
+.project-confirm {
+  margin-top: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
 }
 
 /* Ход загрузки документов одной строкой над полем вопроса */
@@ -1079,17 +1264,10 @@ button.cite:hover,
   margin: 0 auto;
 }
 
-.page-confirm {
-  margin-bottom: var(--space-8);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-sunken);
-}
-
 .page-meta {
   display: flex;
   flex-wrap: wrap;
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-8);
   font-size: var(--font-size-small);
   color: var(--color-text-muted);
 }
@@ -1097,37 +1275,6 @@ button.cite:hover,
 .page-meta span + span::before {
   content: "·";
   margin: 0 var(--space-4);
-}
-
-.tabs {
-  display: flex;
-  gap: var(--space-10);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.tab {
-  border: none;
-  background: none;
-  padding: var(--space-4) 0;
-  margin-bottom: -1px;
-  font-size: var(--font-size-control);
-  color: var(--color-text-muted);
-  border-bottom: 2px solid transparent;
-  white-space: nowrap;
-}
-
-.tab:hover {
-  color: var(--color-text);
-}
-
-.tab.active {
-  color: var(--color-accent);
-  border-bottom-color: var(--color-accent);
-  font-weight: var(--font-weight-strong);
-}
-
-.page-body {
-  padding-top: var(--space-8);
 }
 
 /* --- Документы проекта --- */
@@ -1510,7 +1657,7 @@ button.cite:hover,
   }
 }
 
-/* До 800 px боковая панель тоже выезжает поверх диалога (та же граница в App.tsx) */
+/* До 800 px боковая панель тоже выезжает поверх диалога (та же граница в shared/layout.ts) */
 @media (max-width: 800px) {
   .sidebar {
     position: absolute;
@@ -1544,9 +1691,18 @@ button.cite:hover,
     margin-top: 6vh;
   }
 
-  /* Подсказка о клавишах на телефоне не нужна */
-  .composer-note {
+  /* Подсказка о клавишах на телефоне не нужна; название продукта уступает место вкладкам */
+  .project-foot-note,
+  .brand-name {
     display: none;
+  }
+
+  .tabbar.nav-open .tabbar-brand {
+    width: auto;
+  }
+
+  .project-bar {
+    padding: var(--space-2) var(--space-6);
   }
 }
 

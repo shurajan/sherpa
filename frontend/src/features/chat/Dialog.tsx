@@ -2,15 +2,21 @@ import { useEffect, useRef } from "react";
 import Message from "./Message";
 import type { Rating, Turn } from "./turn";
 
-/** Вопросы и ответы диалога. При новом сообщении прокручивается к концу. */
+/**
+ * Вопросы и ответы диалога. При новом сообщении прокручивается к концу; если диалог в это время скрыт
+ * (открыта другая вкладка или страница проекта) — прокручивается, когда его снова покажут.
+ */
 export default function Dialog({
   turns,
+  visible,
   openTurn,
   openSource,
   onCite,
   onRated,
 }: {
   turns: Turn[];
+  /** Диалог на экране. Скрытый элемент прокрутить нельзя. */
+  visible: boolean;
   /** Ответ и его источник, открытые в панели источников. */
   openTurn: number | null;
   openSource: number | null;
@@ -19,9 +25,17 @@ export default function Dialog({
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  const behind = useRef(false);
+
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    if (visible) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    else behind.current = true;
   }, [turns]);
+  useEffect(() => {
+    if (!visible || !behind.current) return;
+    behind.current = false;
+    bottomRef.current?.scrollIntoView({ block: "end" });
+  }, [visible]);
 
   return (
     <>

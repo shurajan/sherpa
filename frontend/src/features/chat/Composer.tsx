@@ -8,6 +8,7 @@ function shortModel(model: string): string {
 
 /**
  * Поле вопроса внизу диалога. В нём же — добавление документов в проект и модель, которая ответит.
+ * Под полем — строка проекта с его настройками (ProjectMenu).
  */
 export default function Composer({
   onSend,
@@ -99,9 +100,6 @@ export default function Composer({
             <Icon name="send" />
           </button>
         </div>
-      </div>
-      <div className="composer-note">
-        Отвечает только по документам проекта и ссылается на пункты. Enter — отправить, Shift+Enter — новая строка.
       </div>
     </div>
   );

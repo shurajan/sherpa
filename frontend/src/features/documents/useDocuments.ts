@@ -8,18 +8,28 @@ import { applyUploadEvent, type UploadState } from "./upload";
 /**
  * Документы открытого проекта и загрузка новых.
  * reloadProjects перечитывает список проектов: счётчики в нём меняются после каждого документа.
+ * uploadingElsewhere — название проекта в другой вкладке, куда сейчас идёт загрузка: сервер принимает
+ * только одну загрузку за раз.
  */
 export function useDocuments(
   project: ProjectInfo | null,
   formats: string[],
   reloadProjects: () => Promise<ProjectInfo[]>,
+  uploadingElsewhere: string | null,
 ) {
   const projectId = project?.id ?? null;
   const [docs, setDocs] = useState<DocInfo[]>([]);
   const [upload, setUpload] = useState<UploadState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Файлы пытались добавить, пока шла загрузка в другой вкладке: сообщение об этом уходит вместе с той загрузкой
+  const [waiting, setWaiting] = useState(false);
   const openRef = useRef<number | null>(null);
   openRef.current = projectId;
+
+  // Та загрузка закончилась — ждать больше нечего; следующая загрузка в другой вкладке сообщение не вернёт
+  useEffect(() => {
+    if (uploadingElsewhere === null) setWaiting(false);
+  }, [uploadingElsewhere]);
 
   useEffect(() => {
     setDocs([]);
@@ -60,6 +70,11 @@ export function useDocuments(
   /** Отбирает документы из файлов и сразу начинает загрузку. Возвращает true, если она началась. */
   function add(files: File[]): boolean {
     if (!project || formats.length === 0) return false;
+    if (uploadingElsewhere !== null) {
+      setWaiting(true);
+      return false;
+    }
+    setWaiting(false);
     if (upload?.active) {
       setNotice("Дождитесь окончания текущей загрузки: документы добавляются по очереди.");
       return false;
@@ -97,16 +112,14 @@ export function useDocuments(
     docs,
     /** Загрузка в открытый проект: идущая или только что законченная. */
     upload: upload && upload.projectId === projectId ? upload : null,
-    /** Идёт какая-либо загрузка: вторую сервер не примет. */
-    busy: !!upload?.active,
-    /** Проект, в который сейчас идёт загрузка. */
-    uploadingId: upload?.active ? upload.projectId : null,
-    notice,
+    /** Идёт загрузка в этот проект. */
+    uploading: !!upload?.active,
+    notice:
+      waiting && uploadingElsewhere !== null
+        ? `Дождитесь окончания загрузки в проект «${uploadingElsewhere}»: документы добавляются по очереди.`
+        : notice,
     add,
     remove,
     dismissUpload: () => setUpload(null),
-    clearNotice: () => setNotice(null),
-    /** Проект удалён: его загрузку больше не показываем. */
-    forgetProject: (id: number) => setUpload((u) => (u?.projectId === id ? null : u)),
   };
 }

@@ -18,7 +18,7 @@ export interface MenuItem {
 }
 
 /** Стрелки, Home и End переводят фокус между доступными пунктами. */
-function moveFocus(e: KeyboardEvent<HTMLDivElement>) {
+export function moveFocus(e: KeyboardEvent<HTMLDivElement>) {
   const step = { ArrowDown: 1, ArrowUp: -1, Home: 0, End: 0 }[e.key];
   if (step === undefined) return;
   e.preventDefault();

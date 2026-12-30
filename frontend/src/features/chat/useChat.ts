@@ -22,9 +22,15 @@ function remembered(projectId: number, list: ConversationInfo[]): number | null 
   return (list.find((c) => c.id === Number(saved)) ?? list[0])?.id ?? null;
 }
 
+/** Проект удалён: какой его диалог был открыт, помнить незачем. */
+export function forgetOpenConversation(projectId: number) {
+  localStorage.removeItem(openKey(projectId));
+}
+
 /**
  * Диалоги проекта с агентом. Диалоги хранятся на сервере: после перезагрузки страницы открывается тот же
  * диалог. Память модели — последние ходы открытого диалога; их выбирает сервер.
+ * У каждой вкладки проекта своё состояние: ответ продолжает приходить, пока открыта другая вкладка.
  */
 export function useChat(project: ProjectInfo | null) {
   const [lists, setLists] = useState<Record<number, ConversationInfo[]>>({});
@@ -53,7 +59,7 @@ export function useChat(project: ProjectInfo | null) {
     localStorage.setItem(openKey(pid), id === null ? NEW : String(id));
   }
 
-  // Список диалогов проекта перечитывается при каждом входе в проект
+  // Список диалогов читается, когда проект открывают во вкладке
   useEffect(() => {
     if (projectId === null) return;
     let cancelled = false;
@@ -181,14 +187,6 @@ export function useChat(project: ProjectInfo | null) {
     closeSource: () => setPanel(null),
     rate: (idx: number, r: Rating) => {
       if (key !== null) setTurns(key, (ts) => ts.map((t, i) => (i === idx ? { ...t, rating: r } : t)));
-    },
-    /** Проект удалён: сервер удалил и его диалоги, здесь они больше не нужны. */
-    forgetProject: (id: number) => {
-      const gone = new Set([draftKey(id), ...(lists[id] ?? []).map((c) => savedKey(c.id))]);
-      setTurnsBy((all) => Object.fromEntries(Object.entries(all).filter(([k]) => !gone.has(k))));
-      setLists(({ [id]: _, ...rest }) => rest);
-      setOpen(({ [id]: _, ...rest }) => rest);
-      localStorage.removeItem(openKey(id));
     },
   };
 }

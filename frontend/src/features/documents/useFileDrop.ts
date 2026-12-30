@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { filesFromDrop } from "./files";
 
-/** Перетаскивание файлов и папок в любое место окна. Возвращает true, пока файлы держат над окном. */
-export function useFileDrop(onFiles: (files: File[]) => void): boolean {
+/**
+ * Перетаскивание файлов и папок в любое место окна. Возвращает true, пока файлы держат над окном.
+ * enabled — слушать ли окно: файлы принимает только активная вкладка проекта.
+ */
+export function useFileDrop(onFiles: (files: File[]) => void, enabled: boolean): boolean {
   const [dragging, setDragging] = useState(false);
   const onFilesRef = useRef(onFiles);
   onFilesRef.current = onFiles;
 
   useEffect(() => {
+    if (!enabled) return;
     let depth = 0;
     const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
     const enter = (e: DragEvent) => {
@@ -38,8 +42,9 @@ export function useFileDrop(onFiles: (files: File[]) => void): boolean {
       window.removeEventListener("dragover", over);
       window.removeEventListener("dragleave", leave);
       window.removeEventListener("drop", drop);
+      setDragging(false);
     };
-  }, []);
+  }, [enabled]);
 
   return dragging;
 }
