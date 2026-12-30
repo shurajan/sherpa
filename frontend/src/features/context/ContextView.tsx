@@ -1,7 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import Confirm from "../../shared/Confirm";
 import Notice from "../../shared/Notice";
-import type { ProjectInfo } from "../projects/api";
 import type { Term } from "./api";
 
 const GLOSSARY_EXAMPLE = `term,synonyms,definition
@@ -113,7 +112,6 @@ function Section({
 
 /** Вкладка «Контекст»: справка о проекте и словарь команды. Оба загружаются файлом и заменяются целиком. */
 export default function ContextView({
-  project,
   formats,
   note,
   terms,
@@ -124,7 +122,6 @@ export default function ContextView({
   onGlossary,
   onDeleteGlossary,
 }: {
-  project: ProjectInfo | null;
   formats: string[];
   note: string | null;
   terms: Term[];
@@ -135,7 +132,6 @@ export default function ContextView({
   onGlossary: (file: File) => void;
   onDeleteGlossary: () => Promise<boolean>;
 }) {
-  if (!project) return <div className="side-empty">Создайте проект — здесь появятся его справка и словарь.</div>;
   return (
     <div className="context">
       <div className="context-lead">

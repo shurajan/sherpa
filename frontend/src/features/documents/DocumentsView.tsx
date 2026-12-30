@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { errorText } from "../../api/http";
 import Confirm from "../../shared/Confirm";
+import Icon from "../../shared/Icon";
+import Menu from "../../shared/Menu";
 import Notice from "../../shared/Notice";
 import { sourceMeta, type Source } from "../../shared/source";
 import type { ProjectInfo } from "../projects/api";
@@ -13,7 +15,7 @@ function FragmentCard({ source }: { source: Source }) {
   return (
     <div className="fragment-card">
       <div className="fragment-title">
-        <span className="cite">#{source.id}</span> {source.title}
+        <span className="fragment-id">#{source.id}</span> {source.title}
       </div>
       <div className="fragment-meta">
         {sourceMeta(source)} — {source.path}
@@ -35,7 +37,7 @@ export default function DocumentsView({
   onDeleteDoc,
   onDismissUpload,
 }: {
-  project: ProjectInfo | null;
+  project: ProjectInfo;
   docs: DocInfo[];
   formats: string[];
   /** Загрузка в этот проект: идущая или только что законченная. */
@@ -97,12 +99,11 @@ export default function DocumentsView({
     if (openDoc === id) setOpenDoc(null);
   }
 
-  if (!project) return <div className="side-empty">Создайте проект — здесь появятся его документы.</div>;
   return (
     <div className="documents">
       <div className="docs-toolbar">
         <AddDocuments formats={formats} disabled={uploadBusy} onFiles={onFiles} />
-        <span className="docs-hint">или перетащите файлы и папки в окно</span>
+        <span className="docs-hint">или перетащите файлы и папки в окно. Файл с именем уже загруженного документа заменит его.</span>
       </div>
       {notice && (
         <Notice kind="warning" className="docs-notice">
@@ -113,7 +114,7 @@ export default function DocumentsView({
       {err && <Notice className="docs-notice">{err}</Notice>}
       {docs.length === 0 && !upload && (
         <div className="dropzone">
-          <strong>В проекте пока нет документов</strong>
+          <strong>В проекте «{project.name}» пока нет документов</strong>
           <span>
             Перетащите сюда файлы или целую папку: {formats.join(", ")}. Файл registry.csv в той же папке задаст
             тип, номер и редакцию документов.
@@ -130,14 +131,13 @@ export default function DocumentsView({
                 {d.issuer ? ` · ${d.issuer}` : ""} · фрагментов: {d.chunks}
               </span>
             </button>
-            <button
-              className="icon-btn"
-              title="Удалить документ из проекта"
-              aria-label={`Удалить документ ${d.title}`}
-              onClick={() => setDeleting(deleting === d.id ? null : d.id)}
-            >
-              ✕
-            </button>
+            <Menu
+              label={`Действия с документом «${d.title}»`}
+              triggerClassName="icon-btn"
+              trigger={<Icon name="dots" />}
+              placement="bottom-end"
+              items={[{ key: "delete", label: "Удалить из проекта", danger: true, onSelect: () => setDeleting(d.id) }]}
+            />
           </div>
           {deleting === d.id && (
             <Confirm onConfirm={() => remove(d.id)} onCancel={() => setDeleting(null)}>
@@ -153,7 +153,7 @@ export default function DocumentsView({
                   className={`chunk-link ${openChunk?.id === c.id ? "active" : ""}`}
                   onClick={() => showChunk(c.id)}
                 >
-                  <span className="cite">#{c.id}</span> {c.path}
+                  <span className="fragment-id">#{c.id}</span> {c.path}
                 </button>
               ))}
               {openChunk && <FragmentCard source={openChunk} />}

@@ -6,11 +6,11 @@ function formatArgs(args: Record<string, unknown>): string {
     .join(", ");
 }
 
-export default function StepsTrace({ trace, defaultOpen }: { trace: TraceItem[]; defaultOpen: boolean }) {
+/** Что агент искал и что нашёл. Открывается кнопкой «Шаги поиска» под ответом. */
+export default function StepsTrace({ id, trace }: { id: string; trace: TraceItem[] }) {
   if (trace.length === 0) return null;
   return (
-    <details className="trace" open={defaultOpen}>
-      <summary>Шаги агента ({trace.length})</summary>
+    <div className="trace" id={id} role="region" aria-label="Шаги поиска">
       <div className="trace-body">
         {trace.map((item, i) => {
           switch (item.kind) {
@@ -79,6 +79,6 @@ export default function StepsTrace({ trace, defaultOpen }: { trace: TraceItem[];
           }
         })}
       </div>
-    </details>
+    </div>
   );
 }

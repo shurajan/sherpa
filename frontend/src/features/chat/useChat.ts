@@ -33,8 +33,8 @@ export function useChat(project: ProjectInfo | null) {
   const [turnsBy, setTurnsBy] = useState<Record<string, Turn[]>>({});
   const [running, setRunning] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  // Какой ответ и какой его источник открыты в панели «Источники»
-  const [panel, setPanel] = useState<{ turn: number; selected: number | null } | null>(null);
+  // Какой ответ и какой его источник открыты в панели источника; null — панель закрыта
+  const [panel, setPanel] = useState<{ turn: number; source: number } | null>(null);
 
   const projectId = project?.id ?? null;
   const decided = projectId !== null && projectId in open;
@@ -43,8 +43,6 @@ export function useChat(project: ProjectInfo | null) {
   const loaded = key !== null ? turnsBy[key] : undefined;
   const turns = loaded ?? NO_TURNS;
   const loading = projectId !== null && !loadError && (!decided || (activeId !== null && loaded === undefined));
-
-  const shown = panel ?? (turns.length > 0 ? { turn: turns.length - 1, selected: null } : null);
 
   function setTurns(k: string, change: (ts: Turn[]) => Turn[]) {
     setTurnsBy((all) => ({ ...all, [k]: change(all[k] ?? []) }));
@@ -120,7 +118,6 @@ export function useChat(project: ProjectInfo | null) {
           remember(pid, saved.id);
         }
         setLists((all) => ({ ...all, [pid]: [saved, ...(all[pid] ?? []).filter((c) => c.id !== saved.id)] }));
-        setPanel({ turn: idx, selected: null });
       });
       if (!finished) throw new Error("соединение с сервером прервалось, ответ не получен");
     } catch (e) {
@@ -176,13 +173,12 @@ export function useChat(project: ProjectInfo | null) {
       setTurnsBy(({ [savedKey(id)]: _, ...rest }) => rest);
       if (activeId === id) select(null);
     },
-    /** Ответ, источники которого показаны в панели: выбранный, а пока не выбран — последний в диалоге. */
-    sourcesTurn: turns[shown?.turn ?? -1] ?? null,
-    selectedSource: shown?.selected ?? null,
+    /** Панель источника: номер ответа в диалоге и открытый источник; null — закрыта. */
+    openTurn: panel && turns[panel.turn] ? panel.turn : null,
+    openSource: panel && turns[panel.turn] ? panel.source : null,
     send,
-    openSource: (turn: number, id: number) => setPanel({ turn, selected: id }),
-    selectSource: (id: number | null) => setPanel(shown ? { ...shown, selected: id } : null),
-    closeSources: () => setPanel(null),
+    showSource: (turn: number, id: number) => setPanel({ turn, source: id }),
+    closeSource: () => setPanel(null),
     rate: (idx: number, r: Rating) => {
       if (key !== null) setTurns(key, (ts) => ts.map((t, i) => (i === idx ? { ...t, rating: r } : t)));
     },

@@ -5,12 +5,15 @@ import type { Rating, Turn } from "./turn";
 /** Вопросы и ответы диалога. При новом сообщении прокручивается к концу. */
 export default function Dialog({
   turns,
-  showSteps,
+  openTurn,
+  openSource,
   onCite,
   onRated,
 }: {
   turns: Turn[];
-  showSteps: boolean;
+  /** Ответ и его источник, открытые в панели источников. */
+  openTurn: number | null;
+  openSource: number | null;
   onCite: (turn: number, id: number) => void;
   onRated: (turn: number, r: Rating) => void;
 }) {
@@ -26,7 +29,7 @@ export default function Dialog({
         <Message
           key={t.uid}
           turn={t}
-          showSteps={showSteps}
+          openSource={openTurn === i ? openSource : null}
           onCite={(id) => onCite(i, id)}
           onRated={(r) => onRated(i, r)}
         />
