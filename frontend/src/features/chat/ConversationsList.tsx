@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Confirm from "../../shared/Confirm";
 import NameInput from "../../shared/NameInput";
 import type { ConversationInfo } from "./turn";
 
@@ -34,17 +35,6 @@ export default function ConversationsList({
 }) {
   const [renaming, setRenaming] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function remove(id: number) {
-    setError(null);
-    try {
-      await onDelete(id);
-      setDeleting(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
 
   return (
     <div className="conversations" aria-label="Диалоги проекта">
@@ -101,28 +91,22 @@ export default function ConversationsList({
                   title="Удалить диалог"
                   aria-label={`Удалить диалог ${c.title}`}
                   disabled={locked}
-                  onClick={() => {
-                    setError(null);
-                    setDeleting(c.id);
-                  }}
+                  onClick={() => setDeleting(c.id)}
                 >
                   ✕
                 </button>
               </span>
             )}
             {deleting === c.id && (
-              <div className="confirm">
-                <div>Удалить диалог? Вернуть будет нельзя.</div>
-                {error && <div className="project-error">{error}</div>}
-                <div className="confirm-actions">
-                  <button className="btn btn-small btn-danger" onClick={() => remove(c.id)}>
-                    Удалить
-                  </button>
-                  <button className="btn btn-small" onClick={() => setDeleting(null)}>
-                    Отмена
-                  </button>
-                </div>
-              </div>
+              <Confirm
+                onConfirm={async () => {
+                  await onDelete(c.id);
+                  setDeleting(null);
+                }}
+                onCancel={() => setDeleting(null)}
+              >
+                Удалить диалог? Вернуть будет нельзя.
+              </Confirm>
             )}
           </div>
         );

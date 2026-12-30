@@ -45,7 +45,11 @@ cp .env.example .env    # настройте модели: docs/features/02-mode
 | 07 | [Агент](docs/features/07-agent.md) |
 | 08 | [Веб-чат](docs/features/08-web-chat.md) |
 | 09 | [Журнал и оценка ответов](docs/features/09-log-and-rating.md) |
+| 10 | [Диалоги и память](docs/features/10-conversations.md) |
+| 11 | [Контекст команды](docs/features/11-team-context.md) |
+| 12 | [Дизайн-система и каркас](docs/features/12-design-system.md) |
 
+- [Дизайн интерфейса](docs/design.md) — принципы, токены, раскладка и компоненты; годится и для других интерфейсов.
 - [Последовательность реализации](docs/implementation-order.md) — порядок сборки, проверка каждого шага, что делать дальше.
 - [PRD](docs/prd.md) — продуктовые требования и [расхождения MVP с ними](docs/README.md#где-mvp-расходится-с-prd).
 
@@ -65,8 +69,11 @@ backend/                 серверная часть: Python, FastAPI
   tests/                 юнит-тесты, повторяют структуру пакета
 frontend/                интерфейс: React, Vite
   src/
-    App.tsx              раскладка трёх колонок
+    App.tsx              шапка и раскладка трёх колонок
+    tokens.css           значения оформления: цвета, шрифт, отступы
+    styles.css           стили компонентов, только через токены
     api/                 запросы к серверу
+    shared/              общие компоненты: сообщение, подтверждение, поле названия
     features/projects/   панель проектов
     features/documents/  документы и их загрузка
     features/context/    словарь команды и справка о проекте

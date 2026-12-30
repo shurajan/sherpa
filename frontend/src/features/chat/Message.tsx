@@ -1,3 +1,4 @@
+import Notice from "../../shared/Notice";
 import type { Source } from "../../shared/source";
 import type { Rating, Turn } from "./turn";
 import RatingBar from "./RatingBar";
@@ -85,15 +86,15 @@ export default function Message({
           </div>
         )}
         {(showSteps || hasImportant) && <StepsTrace trace={turn.trace} defaultOpen={showSteps} />}
-        {turn.status === "error" && <div className="error-box">Ошибка: {turn.error}</div>}
+        {turn.status === "error" && <Notice>Ошибка: {turn.error}</Notice>}
         {turn.answer && (
           <div className="answer-card">
             <AnswerText text={turn.answer} sources={turn.sources} unknown={turn.unknown} onCite={onCite} />
             {turn.unknown.length > 0 && (
-              <div className="warn-box">
+              <Notice kind="warning">
                 В ответе есть ссылки на фрагменты, которых не было в результатах поиска:{" "}
                 {turn.unknown.map((n) => `#${n}`).join(", ")}
-              </div>
+              </Notice>
             )}
             {turn.sources.length > 0 && (
               <div className="source-chips">

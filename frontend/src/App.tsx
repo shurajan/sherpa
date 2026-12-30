@@ -11,12 +11,26 @@ import AddDocuments from "./features/documents/AddDocuments";
 import DocumentsView from "./features/documents/DocumentsView";
 import { useDocuments } from "./features/documents/useDocuments";
 import { useFileDrop } from "./features/documents/useFileDrop";
+import ProjectHeader from "./features/projects/ProjectHeader";
 import ProjectsBar from "./features/projects/ProjectsBar";
 import { useProjects } from "./features/projects/useProjects";
+import Notice from "./shared/Notice";
 
 type Tab = "sources" | "documents" | "context";
 
-/** Раскладка: проекты и их диалоги слева, диалог в центре, источники и документы справа. Связывает части между собой. */
+const TABS: { id: Tab; label: string }[] = [
+  { id: "sources", label: "Источники" },
+  { id: "documents", label: "Документы" },
+  { id: "context", label: "Контекст" },
+];
+
+/** Шире этой границы правая панель — колонка и открыта сразу; уже — выезжает поверх диалога (та же граница в styles.css). */
+const PANEL_AS_COLUMN = "(min-width: 1101px)";
+
+/**
+ * Раскладка: шапка с общими настройками, проекты и их диалоги слева, диалог со строкой проекта в центре,
+ * панель источников, документов и контекста справа. Связывает части между собой.
+ */
 export default function App() {
   const { info, error: infoError } = useInfo();
   const projects = useProjects();
@@ -27,6 +41,7 @@ export default function App() {
   const context = useProjectContext(projects.activeId);
   const [tab, setTab] = useState<Tab>("documents");
   const [showSteps, setShowSteps] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(() => window.matchMedia(PANEL_AS_COLUMN).matches);
 
   const loadError = infoError ?? projects.error;
 
@@ -50,7 +65,13 @@ export default function App() {
   }
 
   function addFiles(files: File[]) {
-    if (documents.add(files)) setTab("documents");
+    if (documents.add(files)) showTab("documents"); // ход загрузки виден только в панели
+  }
+
+  /** Открывает вкладку панели; свёрнутую панель разворачивает. */
+  function showTab(next: Tab) {
+    setTab(next);
+    setPanelOpen(true);
   }
 
   function ask(question: string) {
@@ -75,24 +96,28 @@ export default function App() {
           <span className="brand-name">Sherpa</span>
           <span className="brand-sub">ассистент по нормативным документам</span>
         </div>
-        <div className="header-meta" title={loadError ?? undefined}>
-          {info ? info.model : loadError ? "сервер недоступен" : "загрузка…"}
-        </div>
-        <div className="header-actions">
+        {/* Общие настройки, не зависящие от проекта. Сюда же встанут тема, язык и пользователь. */}
+        <div className="header-settings">
           <label className="steps-toggle">
             <input type="checkbox" checked={showSteps} onChange={(e) => setShowSteps(e.target.checked)} />
             Шаги поиска
           </label>
-          <button
-            className="btn"
-            onClick={chat.startNew}
-            disabled={chat.running || !project || (chat.activeId === null && chat.turns.length === 0)}
-          >
-            Новый диалог
-          </button>
         </div>
       </header>
-      <div className="layout">
+      {/* Единственное место для сообщений, не связанных с действием пользователя */}
+      {(loadError || embedMismatch) && (
+        <div className="banners">
+          {loadError && <Notice>Сервер недоступен: {loadError}</Notice>}
+          {embedMismatch && project && info && (
+            <Notice kind="warning">
+              Проект «{project.name}» создан с моделью эмбеддингов «{project.embed_model}», а сейчас задана «
+              {info.embed_model}». Поиск по смыслу с разными моделями не работает: создайте новый проект и добавьте
+              документы заново.
+            </Notice>
+          )}
+        </div>
+      )}
+      <div className={`layout ${panelOpen ? "" : "panel-closed"}`}>
         <ProjectsBar
           projects={projects.projects}
           activeId={projects.activeId}
@@ -114,15 +139,21 @@ export default function App() {
           />
         </ProjectsBar>
         <main className="chat">
+          {project && (
+            <ProjectHeader
+              project={project}
+              model={info?.model ?? null}
+              hasNote={context.note !== null}
+              terms={context.terms.length}
+              canStartNew={!chat.running && !(chat.activeId === null && chat.turns.length === 0)}
+              panelOpen={panelOpen}
+              onNew={chat.startNew}
+              onOpenContext={() => showTab("context")}
+              onShowPanel={() => setPanelOpen(true)}
+            />
+          )}
           <div className="chat-scroll">
             <div className="chat-inner" key={projects.activeId ?? 0}>
-              {loadError && <div className="error-box">Сервер недоступен: {loadError}</div>}
-              {embedMismatch && project && info && (
-                <div className="warn-box">
-                  Проект создан с моделью эмбеддингов «{project.embed_model}», а сейчас задана «{info.embed_model}».
-                  Поиск по смыслу с разными моделями не работает: создайте новый проект и добавьте документы заново.
-                </div>
-              )}
               {info && !project && !loadError && (
                 <div className="welcome">
                   <h1>Создайте проект</h1>
@@ -135,7 +166,7 @@ export default function App() {
               )}
               {project && fresh && empty && (
                 <div className="welcome">
-                  <h1>Добавьте документы в проект «{project.name}»</h1>
+                  <h2>Добавьте документы в проект</h2>
                   <p>
                     Перетащите файлы или целую папку в это окно — загрузка начнётся сразу, документы появятся справа
                     по мере готовности. Файл с именем уже загруженного документа заменит его.
@@ -145,20 +176,20 @@ export default function App() {
               )}
               {project && fresh && !empty && (
                 <div className="welcome">
-                  <h1>Спросите про документы проекта «{project.name}»</h1>
+                  <h2>Спросите про документы проекта</h2>
                   <p>
                     Агент сам ищет в документах проекта (их {project.documents}) и отвечает со ссылками на пункты.
                     Если ответа в документах нет — так и скажет.
                   </p>
                 </div>
               )}
-              {chat.loadError && <div className="error-box">Не удалось загрузить диалог: {chat.loadError}</div>}
+              {chat.loadError && <Notice>Не удалось загрузить диалог: {chat.loadError}</Notice>}
               {project && chat.loading && <div className="muted-note">Загружаю диалог…</div>}
               <Dialog
                 turns={chat.turns}
                 showSteps={showSteps}
                 onCite={(turn, id) => {
-                  setTab("sources");
+                  showTab("sources");
                   chat.openSource(turn, id);
                 }}
                 onRated={chat.rate}
@@ -167,19 +198,30 @@ export default function App() {
           </div>
           <Composer onSend={ask} disabled={chat.running || chat.loading || !project || empty} busy={chat.running} hint={hint} />
         </main>
-        <aside className="side" key={projects.activeId ?? 0}>
-          <div className="tabs">
-            <button className={`tab ${tab === "sources" ? "active" : ""}`} onClick={() => setTab("sources")}>
-              Источники
-            </button>
-            <button className={`tab ${tab === "documents" ? "active" : ""}`} onClick={() => setTab("documents")}>
-              Документы{project && project.documents > 0 ? ` (${project.documents})` : ""}
-            </button>
-            <button className={`tab ${tab === "context" ? "active" : ""}`} onClick={() => setTab("context")}>
-              Контекст{context.note !== null || context.terms.length > 0 ? " •" : ""}
+        {/* На узком экране панель лежит поверх диалога: щелчок мимо неё закрывает */}
+        {panelOpen && <div className="side-backdrop" onClick={() => setPanelOpen(false)} />}
+        <aside className="side" id="side-panel" aria-label="Источники, документы и контекст" hidden={!panelOpen} key={projects.activeId ?? 0}>
+          <div className="side-head">
+            <div className="tabs" role="tablist">
+              {TABS.map((t) => (
+                <button
+                  key={t.id}
+                  role="tab"
+                  aria-selected={tab === t.id}
+                  className={`tab ${tab === t.id ? "active" : ""}`}
+                  onClick={() => setTab(t.id)}
+                >
+                  {t.label}
+                  {t.id === "documents" && project && project.documents > 0 ? ` (${project.documents})` : ""}
+                  {t.id === "context" && (context.note !== null || context.terms.length > 0) ? " •" : ""}
+                </button>
+              ))}
+            </div>
+            <button className="icon-btn" title="Скрыть панель" aria-label="Скрыть панель" onClick={() => setPanelOpen(false)}>
+              »
             </button>
           </div>
-          <div className="side-body">
+          <div className="side-body" role="tabpanel">
             {tab === "context" ? (
               <ContextView
                 project={project}

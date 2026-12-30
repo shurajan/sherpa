@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import Confirm from "../../shared/Confirm";
 import NameInput from "../../shared/NameInput";
 import type { ProjectInfo } from "./api";
 
@@ -29,17 +30,6 @@ export default function ProjectsBar({
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function remove(id: number) {
-    setError(null);
-    try {
-      await onDelete(id);
-      setDeleting(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
 
   return (
     <nav className="projects" aria-label="Проекты">
@@ -115,30 +105,22 @@ export default function ProjectsBar({
                     title="Удалить проект"
                     aria-label={`Удалить проект ${p.name}`}
                     disabled={locked || uploadingId === p.id}
-                    onClick={() => {
-                      setError(null);
-                      setDeleting(p.id);
-                    }}
+                    onClick={() => setDeleting(p.id)}
                   >
                     ✕
                   </button>
                 </span>
               )}
               {deleting === p.id && (
-                <div className="confirm">
-                  <div>
-                    Удалить проект{p.documents > 0 ? `, его документы (${p.documents})` : ""} и диалоги? Вернуть будет нельзя.
-                  </div>
-                  {error && <div className="project-error">{error}</div>}
-                  <div className="confirm-actions">
-                    <button className="btn btn-small btn-danger" onClick={() => remove(p.id)}>
-                      Удалить
-                    </button>
-                    <button className="btn btn-small" onClick={() => setDeleting(null)}>
-                      Отмена
-                    </button>
-                  </div>
-                </div>
+                <Confirm
+                  onConfirm={async () => {
+                    await onDelete(p.id);
+                    setDeleting(null);
+                  }}
+                  onCancel={() => setDeleting(null)}
+                >
+                  Удалить проект{p.documents > 0 ? `, его документы (${p.documents})` : ""} и диалоги? Вернуть будет нельзя.
+                </Confirm>
               )}
               {active && children}
             </div>

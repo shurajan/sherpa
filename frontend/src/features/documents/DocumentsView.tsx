@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { errorText } from "../../api/http";
+import Confirm from "../../shared/Confirm";
+import Notice from "../../shared/Notice";
 import { sourceMeta, type Source } from "../../shared/source";
 import type { ProjectInfo } from "../projects/api";
 import AddDocuments from "./AddDocuments";
@@ -88,15 +90,11 @@ export default function DocumentsView({
     }
   }
 
+  /** Ошибку удаления показывает само подтверждение — рядом с кнопкой, а не над списком. */
   async function remove(id: string) {
-    setErr(null);
-    try {
-      await onDeleteDoc(id);
-      setDeleting(null);
-      if (openDoc === id) setOpenDoc(null);
-    } catch (e) {
-      setErr(errorText(e));
-    }
+    await onDeleteDoc(id);
+    setDeleting(null);
+    if (openDoc === id) setOpenDoc(null);
   }
 
   if (!project) return <div className="side-empty">Создайте проект — здесь появятся его документы.</div>;
@@ -106,9 +104,13 @@ export default function DocumentsView({
         <AddDocuments formats={formats} disabled={uploadBusy} onFiles={onFiles} />
         <span className="docs-hint">или перетащите файлы и папки в окно</span>
       </div>
-      {notice && <div className="warn-box docs-notice">{notice}</div>}
+      {notice && (
+        <Notice kind="warning" className="docs-notice">
+          {notice}
+        </Notice>
+      )}
       {upload && <UploadCard upload={upload} onDismiss={onDismissUpload} />}
-      {err && <div className="error-box">{err}</div>}
+      {err && <Notice className="docs-notice">{err}</Notice>}
       {docs.length === 0 && !upload && (
         <div className="dropzone">
           <strong>В проекте пока нет документов</strong>
@@ -138,17 +140,9 @@ export default function DocumentsView({
             </button>
           </div>
           {deleting === d.id && (
-            <div className="confirm">
-              <div>Удалить документ из проекта? Файл {d.source_file ?? ""} можно будет добавить снова.</div>
-              <div className="confirm-actions">
-                <button className="btn btn-small btn-danger" onClick={() => remove(d.id)}>
-                  Удалить
-                </button>
-                <button className="btn btn-small" onClick={() => setDeleting(null)}>
-                  Отмена
-                </button>
-              </div>
-            </div>
+            <Confirm onConfirm={() => remove(d.id)} onCancel={() => setDeleting(null)}>
+              Удалить документ из проекта? Файл {d.source_file ?? ""} можно будет добавить снова.
+            </Confirm>
           )}
           {openDoc === d.id && (
             <div className="doc-chunks">

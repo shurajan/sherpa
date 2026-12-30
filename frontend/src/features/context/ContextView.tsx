@@ -1,4 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
+import Confirm from "../../shared/Confirm";
+import Notice from "../../shared/Notice";
 import type { ProjectInfo } from "../projects/api";
 import type { Term } from "./api";
 
@@ -93,23 +95,16 @@ function Section({
         )}
       </div>
       {confirming && (
-        <div className="confirm context-confirm">
-          <div>{confirmText}</div>
-          <div className="confirm-actions">
-            <button
-              className="btn btn-small btn-danger"
-              disabled={busy}
-              onClick={async () => {
-                if (await onDelete()) setConfirming(false);
-              }}
-            >
-              Удалить
-            </button>
-            <button className="btn btn-small" onClick={() => setConfirming(false)}>
-              Отмена
-            </button>
-          </div>
-        </div>
+        <Confirm
+          className="context-confirm"
+          onConfirm={async () => {
+            // Ошибку удаления показывает вкладка: она приходит вместе с состоянием контекста
+            if (await onDelete()) setConfirming(false);
+          }}
+          onCancel={() => setConfirming(false)}
+        >
+          {confirmText}
+        </Confirm>
       )}
       {children}
     </section>
@@ -147,7 +142,7 @@ export default function ContextView({
         Контекст помогает модели понять вопрос и подобрать слова для поиска. Это не источник: ответы по-прежнему
         строятся только на документах проекта и ссылаются на них.
       </div>
-      {error && <div className="error-box context-error">{error}</div>}
+      {error && <Notice className="context-error">{error}</Notice>}
       <Section
         title="Справка о проекте"
         hint="Кто команда и что ей важно: например, «мы оператор обмена, не банк; интересуют требования к нам, а не к клиентам». До 4000 символов."

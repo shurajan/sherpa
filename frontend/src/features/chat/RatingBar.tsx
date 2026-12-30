@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { errorText } from "../../api/http";
+import Notice from "../../shared/Notice";
 import { rate } from "./api";
 import type { Rating } from "./turn";
 
@@ -27,7 +29,7 @@ export default function RatingBar({
       await rate(logId, r);
       onRated(r);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -47,7 +49,7 @@ export default function RatingBar({
       setSaved(true);
       setCommentOpen(false);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -77,7 +79,7 @@ export default function RatingBar({
           </button>
         )}
         {saved && <span className="rating-saved">Комментарий сохранён</span>}
-        {err && <span className="rating-error">{err}</span>}
+        {err && <Notice compact>{err}</Notice>}
       </div>
       {commentOpen && (
         <div className="rating-comment">

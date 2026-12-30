@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { errorText } from "../api/http";
+import Notice from "./Notice";
 
 /** Поле для названия проекта или диалога: Enter или потеря фокуса сохраняют, Escape отменяет. */
 export default function NameInput({
@@ -28,7 +30,7 @@ export default function NameInput({
     try {
       await onSubmit(name);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
       setBusy(false);
       sent.current = false;
     }
@@ -51,7 +53,7 @@ export default function NameInput({
         }}
         onBlur={() => !sent.current && !error && submit()}
       />
-      {error && <div className="project-error">{error}</div>}
+      {error && <Notice compact>{error}</Notice>}
     </div>
   );
 }

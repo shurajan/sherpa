@@ -1,3 +1,4 @@
+import Notice from "../../shared/Notice";
 import type { UploadState } from "./upload";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -54,7 +55,7 @@ export default function UploadCard({ upload, onDismiss }: { upload: UploadState;
         </div>
       )}
       {upload.notice && <div className="upload-note">{upload.notice}</div>}
-      {upload.error && <div className="error-box">{upload.error}</div>}
+      {upload.error && <Notice>{upload.error}</Notice>}
       {s && (
         <div className="upload-note">
           Добавлено: {s.added}
