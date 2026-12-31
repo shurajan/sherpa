@@ -1,13 +1,21 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api/http";
-import { formatDayTime, useT } from "../../i18n";
+import { formatDayTime, useT, type Key } from "../../i18n";
 import Notice from "../../shared/Notice";
 import type { ProjectInfo } from "../projects/api";
 import { fetchUnanswered, resolveUnanswered, type UnansweredQuestion } from "./api";
 
+/** Почему вопрос попал в список. */
+const REASON: Record<UnansweredQuestion["reason"], Key> = {
+  no_sources: "unanswered.reason.no_sources",
+  incorrect: "unanswered.reason.incorrect",
+  comment: "unanswered.reason.comment",
+};
+
 /**
  * Страница «Вопросы без ответа»: вопросы пользователей проекта, на которые в документах не нашлось
- * ответа или ответ оценён как неверный. Кто спросил, владельцам не сообщается.
+ * ответа, ответ оценён как неверный или к ответу оставлен комментарий без оценки. Кто спросил,
+ * владельцам не сообщается.
  */
 export default function UnansweredView({
   project,
@@ -60,7 +68,7 @@ export default function UnansweredView({
               {q.comment && <span className="unanswered-comment">{t("unanswered.comment", { text: q.comment })}</span>}
               <span className="people-meta">
                 {formatDayTime(q.created_at)} ·{" "}
-                {t(q.reason === "incorrect" ? "unanswered.reason.incorrect" : "unanswered.reason.no_sources")}
+                {t(REASON[q.reason])}
               </span>
             </div>
             <button className="btn btn-small" disabled={busy !== null} onClick={() => resolve(q.id)}>

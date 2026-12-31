@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from unittest.mock import patch
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from sherpa.api import chat
 from sherpa.api.chat import history_messages, source_ids
@@ -44,7 +45,7 @@ class TestRate(unittest.TestCase):
     def rate(self, body: dict, found: bool = True):
         with patch.object(chat, "db", no_db), \
                 patch.object(chat.query_log, "rate", return_value=found) as rate, \
-                patch.object(chat.query_log, "set_comment", return_value=True) as set_comment:
+                patch.object(chat.query_log, "set_comment", return_value=found) as set_comment:
             chat.rate(RateRequest.model_validate(body), user={"id": 3})
         return rate, set_comment
 
@@ -63,10 +64,20 @@ class TestRate(unittest.TestCase):
                 _, set_comment = self.rate({"log_id": 7, "rating": "correct", "comment": value})
                 self.assertEqual(set_comment.call_args.args[1:], (7, None, 3))
 
+    def test_comment_without_a_vote_leaves_the_rating_alone(self):
+        rate, set_comment = self.rate({"log_id": 7, "comment": "не хватает приложения 2"})
+        rate.assert_not_called()
+        self.assertEqual(set_comment.call_args.args[1:], (7, "не хватает приложения 2", 3))
+
+    def test_request_with_neither_vote_nor_comment_is_refused(self):
+        with self.assertRaises(ValidationError):
+            RateRequest.model_validate({"log_id": 7})
+
     def test_unknown_log_id(self):
-        with self.assertRaises(HTTPException) as ctx:
-            self.rate({"log_id": 7, "rating": "correct", "comment": "x"}, found=False)
-        self.assertEqual(ctx.exception.status_code, 404)
+        for body in ({"rating": "correct", "comment": "x"}, {"rating": "correct"}, {"comment": "x"}):
+            with self.subTest(body=body), self.assertRaises(HTTPException) as ctx:
+                self.rate({"log_id": 7, **body}, found=False)
+            self.assertEqual(ctx.exception.status_code, 404)
 
 
 if __name__ == "__main__":

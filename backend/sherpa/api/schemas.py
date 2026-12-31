@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class ChatRequest(BaseModel):
@@ -14,9 +14,16 @@ class ChatRequest(BaseModel):
 
 class RateRequest(BaseModel):
     log_id: int
-    rating: Literal["correct", "incorrect"]
+    # Оценки может не быть: комментарий к ответу оставляют и без неё
+    rating: Literal["correct", "incorrect"] | None = None
     # Поле не передано — комментарий в журнале остаётся прежним; передано пустым — стирается
     comment: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def something_to_save(self):
+        if self.rating is None and "comment" not in self.model_fields_set:
+            raise ValueError("rating or comment is required")
+        return self
 
 
 class ProjectRequest(BaseModel):

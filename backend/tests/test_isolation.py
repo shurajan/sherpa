@@ -133,6 +133,17 @@ class StrangerTests(AccessCase):
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(self.one.post("/api/rate", json={"log_id": self.log, "rating": "correct"}).status_code, 200)
 
+    def test_stranger_cannot_comment_an_answer(self):
+        """Комментарий оставляют и без оценки — и тоже только к своему вопросу."""
+        before = self.snapshot()
+        answer = self.two.post("/api/rate", json={"log_id": self.log, "comment": "чужой"})
+        self.assertEqual(answer.status_code, NOT_FOUND)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.one.post("/api/rate", json={"log_id": self.log, "comment": "свой"}).status_code, 200)
+        saved = self.run_sql("SELECT rating, comment FROM query_log WHERE id = %s", (self.log,))[0]
+        self.assertEqual((saved["rating"], saved["comment"]), (None, "свой"))
+        self.assertEqual(self.one.post("/api/rate", json={"log_id": self.log}).status_code, 422)
+
     def test_stranger_cannot_ask_a_project(self):
         before = self.snapshot()
         message = self.fatal(self.two, {"project_id": self.project, "question": "что в документах?"})

@@ -57,7 +57,7 @@ export interface UnansweredQuestion {
   created_at: string;
   question: string;
   comment: string | null;
-  reason: "no_sources" | "incorrect";
+  reason: "no_sources" | "incorrect" | "comment";
 }
 
 const base = (projectId: number) => `/api/projects/${projectId}`;

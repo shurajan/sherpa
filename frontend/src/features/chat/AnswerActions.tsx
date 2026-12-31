@@ -66,7 +66,7 @@ export default function AnswerActions({
   }
 
   async function saveComment() {
-    if (logId === null || !rating) return;
+    if (logId === null) return;
     const text = comment.trim();
     if (!text) {
       setCommentOpen(false); // сохранять нечего: пустое поле не должно стирать комментарий, оставленный раньше
@@ -129,7 +129,8 @@ export default function AnswerActions({
             {t("steps.title")}
           </button>
         )}
-        {rating && !saved && !commentOpen && (
+        {/* Комментарий оставляют и без оценки: замечание к ответу не всегда значит «верно» или «неверно» */}
+        {turn.answer && logId !== null && !saved && !commentOpen && (
           <button className="link-btn" onClick={() => setCommentOpen(true)}>
             {t("answer.add_comment")}
           </button>

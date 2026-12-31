@@ -214,6 +214,23 @@ class UnansweredTests(DbCase):
         self.assertEqual((found[no_answer]["question"], found[no_answer]["reason"]), ("без источника", "no_sources"))
         self.assertEqual((found[wrong]["reason"], found[wrong]["comment"]), ("incorrect", "не та редакция"))
 
+    def test_comment_without_a_rating_reaches_the_owners(self):
+        source = [{"id": 1, "title": "Документ"}]
+        noted = self.log_question(self.project, self.id2, "с замечанием", sources=source)
+        self.log_question(self.project, self.id2, "верно, с пояснением", sources=source, rating="correct",
+                          comment="всё так")
+        self.log_question(self.project, self.id1, "замечание владельца", sources=source, comment="проверка")
+        self.assertEqual(self.unanswered(), [])
+        saved = self.two.post("/api/rate", json={"log_id": noted, "comment": "не хватает приложения 2"})
+        self.assertEqual(saved.status_code, 200)
+        (question,) = self.unanswered()
+        self.assertEqual((question["id"], question["reason"], question["comment"]),
+                         (noted, "comment", "не хватает приложения 2"))
+        self.assertEqual(self.one.get(f"/api/projects/{self.project}/access").json()["unanswered"], 1)
+        # Человек поставил «верно»: замечание перестало быть поводом для владельцев
+        self.assertEqual(self.two.post("/api/rate", json={"log_id": noted, "rating": "correct"}).status_code, 200)
+        self.assertEqual(self.unanswered(), [])
+
     def test_asker_is_never_shown(self):
         self.log_question(self.project, self.id2, "без источника")
         (question,) = self.unanswered()

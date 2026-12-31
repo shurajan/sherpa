@@ -28,7 +28,10 @@ export async function deleteConversation(id: number): Promise<void> {
   await jsonOrThrow(await request(`/api/conversations/${id}`, { method: "DELETE" }));
 }
 
-/** Ставит оценку. Без comment сохранённый комментарий остаётся прежним: поле в запросе не передаётся. */
-export async function rate(logId: number, rating: Rating, comment?: string): Promise<void> {
-  await jsonOrThrow(await request("/api/rate", json("POST", { log_id: logId, rating, comment })));
+/**
+ * Ставит оценку, записывает комментарий или то и другое. Без comment сохранённый комментарий остаётся
+ * прежним, без rating — прежней остаётся оценка: поле в запросе не передаётся.
+ */
+export async function rate(logId: number, rating: Rating | null, comment?: string): Promise<void> {
+  await jsonOrThrow(await request("/api/rate", json("POST", { log_id: logId, rating: rating ?? undefined, comment })));
 }

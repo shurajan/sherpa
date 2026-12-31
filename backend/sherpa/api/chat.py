@@ -99,9 +99,11 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
 @router.post("/rate")
 def rate(req: RateRequest, user: dict = Depends(current_user)):
     with db() as conn:
-        if not query_log.rate(conn, req.log_id, req.rating, user["id"]):
+        # Оценка и комментарий независимы: комментарий приходит и без оценки, а повторная оценка
+        # приходит без комментария и не должна его стирать
+        found = req.rating is None or query_log.rate(conn, req.log_id, req.rating, user["id"])
+        if found and "comment" in req.model_fields_set:
+            found = query_log.set_comment(conn, req.log_id, (req.comment or "").strip() or None, user["id"])
+        if not found:
             raise ApiError(404, "log.not_found")
-        # Повторная оценка приходит без комментария и не должна его стирать
-        if "comment" in req.model_fields_set:
-            query_log.set_comment(conn, req.log_id, (req.comment or "").strip() or None, user["id"])
     return {"ok": True}
