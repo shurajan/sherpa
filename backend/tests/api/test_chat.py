@@ -45,23 +45,23 @@ class TestRate(unittest.TestCase):
         with patch.object(chat, "db", no_db), \
                 patch.object(chat.query_log, "rate", return_value=found) as rate, \
                 patch.object(chat.query_log, "set_comment", return_value=True) as set_comment:
-            chat.rate(RateRequest.model_validate(body))
+            chat.rate(RateRequest.model_validate(body), user={"id": 3})
         return rate, set_comment
 
     def test_vote_without_comment_keeps_saved_comment(self):
         rate, set_comment = self.rate({"log_id": 7, "rating": "incorrect"})
-        self.assertEqual(rate.call_args.args[1:], (7, "incorrect"))
+        self.assertEqual(rate.call_args.args[1:], (7, "incorrect", 3))
         set_comment.assert_not_called()
 
     def test_comment_is_saved_trimmed(self):
         _, set_comment = self.rate({"log_id": 7, "rating": "correct", "comment": "  не та редакция \n"})
-        self.assertEqual(set_comment.call_args.args[1:], (7, "не та редакция"))
+        self.assertEqual(set_comment.call_args.args[1:], (7, "не та редакция", 3))
 
     def test_explicit_empty_comment_clears(self):
         for value in ("", "   ", None):
             with self.subTest(value=value):
                 _, set_comment = self.rate({"log_id": 7, "rating": "correct", "comment": value})
-                self.assertEqual(set_comment.call_args.args[1:], (7, None))
+                self.assertEqual(set_comment.call_args.args[1:], (7, None, 3))
 
     def test_unknown_log_id(self):
         with self.assertRaises(HTTPException) as ctx:

@@ -1,9 +1,27 @@
-/** Запросы к серверу: язык ответа, разбор ошибок и чтение потока событий (SSE). */
+/** Запросы к серверу: язык ответа, отказ без входа, разбор ошибок и чтение потока событий (SSE). */
 import { language, t } from "../i18n";
 
-/** Запрос к серверу. Называет язык интерфейса: на нём сервер пишет свои сообщения. */
-export function request(url: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(url, { ...init, headers: { ...init.headers, "Accept-Language": language() } });
+let onUnauthorized: (() => void) | null = null;
+
+/**
+ * Что делать, когда сервер отказал из-за того, что входа нет: сессия кончилась или её завершили.
+ * Возвращает функцию, которая снимает наблюдение.
+ */
+export function watchUnauthorized(handler: () => void): () => void {
+  onUnauthorized = handler;
+  return () => {
+    if (onUnauthorized === handler) onUnauthorized = null;
+  };
+}
+
+/**
+ * Запрос к серверу. Называет язык интерфейса: на нём сервер пишет свои сообщения.
+ * Cookie сессии браузер прикладывает сам; отказ «нужно войти» возвращает на экран входа.
+ */
+export async function request(url: string, init: RequestInit = {}): Promise<Response> {
+  const resp = await fetch(url, { ...init, headers: { ...init.headers, "Accept-Language": language() } });
+  if (resp.status === 401) onUnauthorized?.();
+  return resp;
 }
 
 export async function jsonOrThrow(resp: Response): Promise<unknown> {

@@ -13,7 +13,11 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import api, config, llm
+from .api import deps
+from .api.auth import Auth
 from .api.errors import install as install_error_texts
+from .auth import oidc
+from .auth.store import Store
 from .storage import connection, projects
 
 DIST = config.ROOT / "frontend" / "dist"
@@ -23,10 +27,16 @@ DIST = config.ROOT / "frontend" / "dist"
 async def lifespan(app: FastAPI):
     app.state.llm = llm.llm_client()
     app.state.embedder = llm.embed_client()
+    app.state.auth = Auth(
+        oidc.Client(config.OIDC_ISSUER, config.OIDC_CLIENT_ID, config.OIDC_CLIENT_SECRET, config.OIDC_SCOPES),
+        Store(config.SESSION_HOURS, connect=deps.connect),
+        mock=config.OIDC_MOCK,
+    )
     yield
 
 
-app = FastAPI(title="Sherpa", lifespan=lifespan)
+# Страницы с описанием API отключены: без входа сервер отдаёт только интерфейс и адреса входа
+app = FastAPI(title="Sherpa", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(api.router)
 install_error_texts(app)
 
@@ -42,14 +52,21 @@ else:
 
 
 def main() -> None:
+    if not (config.OIDC_ISSUER and config.OIDC_CLIENT_ID):
+        raise SystemExit(
+            "Не настроен вход. Задайте в .env сервис входа организации: OIDC_ISSUER, OIDC_CLIENT_ID, "
+            "OIDC_CLIENT_SECRET.\nДля разработки — учебный сервис с пользователями user1 и user2: OIDC_MOCK=1."
+        )
     conn = connection.connect()
     connection.init_schema(conn)
-    found = projects.list_all(conn)
+    totals = projects.totals(conn)
     conn.close()
     port = int(os.environ.get("WEB_PORT", "8000"))
-    chunks = sum(p["chunks"] for p in found)
     print(f"Sherpa web: http://127.0.0.1:{port}  (модель: {config.LLM_MODEL}, "
-          f"проектов: {len(found)}, фрагментов: {chunks})", flush=True)
+          f"проектов: {totals['projects']}, фрагментов: {totals['chunks']})", flush=True)
+    if config.OIDC_MOCK:
+        print(f"ВНИМАНИЕ: подключён учебный сервис входа ({config.OIDC_ISSUER}): войти может любой, "
+              "без пароля. Только для разработки.", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=port)
 
 

@@ -48,5 +48,7 @@
   "agent.bad_json": "аргументы не являются корректным JSON",
   "agent.not_object": "аргументы должны быть JSON-объектом",
   "agent.empty_query": "не задан запрос (query)",
-  "agent.tool_problem": "{name}: {problem}"
+  "agent.tool_problem": "{name}: {problem}",
+  "auth.required": "Нужно войти",
+  "auth.cross_site": "Запрос с другого сайта отклонён"
 }

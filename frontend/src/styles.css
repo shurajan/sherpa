@@ -89,6 +89,49 @@ summary:focus-visible {
   overflow: hidden;
 }
 
+/* --- Экран входа: одна карточка по центру, без строки вкладок и боковой панели --- */
+
+.login {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: var(--space-8);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 400px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  padding: var(--space-14);
+}
+
+.login-card h1 {
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-display);
+}
+
+.login-card p {
+  margin: 0 0 var(--space-8);
+  color: var(--color-text-muted);
+}
+
+.login-card .notice {
+  margin-bottom: var(--space-8);
+}
+
+.login-card .btn {
+  justify-content: center;
+  width: 100%;
+  text-decoration: none;
+}
+
+.login-card .login-note {
+  margin: var(--space-8) 0 0;
+  font-size: var(--font-size-small);
+}
+
 /* Рабочая область вкладки: боковая панель, центр, источник по требованию */
 .workspace {
   position: relative;
@@ -525,6 +568,24 @@ summary:focus-visible {
   color: var(--color-text-muted);
 }
 
+.settings-user {
+  margin-bottom: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.settings-user-name {
+  font-weight: var(--font-weight-strong);
+}
+
+.settings-user-email {
+  font-size: var(--font-size-small);
+  color: var(--color-text-muted);
+}
+
+.settings .notice {
+  margin-top: var(--space-3);
+}
+
 /* Следующая настройка отделена от предыдущей */
 .settings-label:not(:first-child) {
   margin-top: var(--space-6);
@@ -570,6 +631,18 @@ summary:focus-visible {
 }
 
 .nav-action .icon {
+  color: var(--color-text-muted);
+}
+
+/* Пояснение справа на кнопке: имя вошедшего пользователя на «Настройках» */
+.nav-action-note {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-left: var(--space-4);
+  font-size: var(--font-size-small);
   color: var(--color-text-muted);
 }
 
@@ -1701,7 +1774,7 @@ button.cite:hover,
 
   /* Подсказка о клавишах на телефоне не нужна; название продукта уступает место вкладкам */
   .project-foot-note,
-  .brand-name {
+  .tabbar .brand-name {
     display: none;
   }
 

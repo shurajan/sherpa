@@ -1,4 +1,4 @@
-"""Общее для маршрутов: соединение с базой на один запрос и поиск проекта."""
+"""Общее для маршрутов: соединение с базой на один запрос и поиск проекта, доступного пользователю."""
 from contextlib import contextmanager
 
 from ..storage import connection, projects
@@ -23,8 +23,9 @@ def db():
         conn.close()
 
 
-def project_or_404(conn, project_id: int) -> dict:
-    current = projects.get(conn, project_id)
+def project_or_404(conn, project_id: int, user: dict) -> dict:
+    """Проект пользователя. Чужой проект отвечает так же, как несуществующий: о нём нельзя даже узнать."""
+    current = projects.get(conn, project_id, user["id"])
     if current is None:
         raise ApiError(404, "project.not_found")
     return current

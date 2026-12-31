@@ -48,5 +48,7 @@
   "agent.bad_json": "the arguments are not valid JSON",
   "agent.not_object": "the arguments must be a JSON object",
   "agent.empty_query": "the query is empty (query)",
-  "agent.tool_problem": "{name}: {problem}"
+  "agent.tool_problem": "{name}: {problem}",
+  "auth.required": "Sign in to continue",
+  "auth.cross_site": "The request from another site was rejected"
 }

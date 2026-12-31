@@ -18,16 +18,21 @@ def connect() -> psycopg.Connection:
 
 
 def init_schema(conn: psycopg.Connection) -> None:
+    """Создаёт таблицы. Базу прежней версии не переделывает: у её проектов нет владельца, и взять его неоткуда."""
+    outdated = conn.execute(
+        """SELECT 1 FROM information_schema.tables t
+           WHERE t.table_schema = current_schema() AND t.table_name = 'projects'
+             AND NOT EXISTS (SELECT 1 FROM information_schema.columns c
+                             WHERE c.table_schema = t.table_schema AND c.table_name = 'projects'
+                               AND c.column_name = 'owner_id')"""
+    ).fetchone()
+    if outdated:
+        raise SystemExit(
+            "База создана прежней версией Sherpa: у проектов нет владельца.\n"
+            "Пересоздайте её (данные будут удалены): docker compose down -v && docker compose up -d"
+        )
     sql = (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")
     conn.execute(sql)
-    # База, созданная до появления проектов: её документы становятся проектом «Корпус»,
-    # чтобы не пересчитывать эмбеддинги
-    if conn.execute("SELECT 1 FROM documents WHERE project_id IS NULL LIMIT 1").fetchone():
-        project_id = conn.execute(
-            "INSERT INTO projects (name, embed_model) VALUES (%s, %s) RETURNING id",
-            ("Корпус", config.EMBED_MODEL),
-        ).fetchone()["id"]
-        conn.execute("UPDATE documents SET project_id = %s WHERE project_id IS NULL", (project_id,))
     conn.commit()
 
 

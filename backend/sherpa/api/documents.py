@@ -4,13 +4,14 @@ import tempfile
 import threading
 from pathlib import Path
 
-from fastapi import APIRouter, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Request, UploadFile
 
 from .. import config
 from ..events import Emit
 from ..ingest import convert, pipeline
 from ..ingest.registry import REGISTRY_FILE, normalize_name, read_registry
 from ..storage import documents
+from .auth import current_user
 from .deps import connect, db, project_or_404
 from .errors import ApiError, language
 from .schemas import document_json, source_json
@@ -20,9 +21,9 @@ router = APIRouter()
 
 
 @router.get("/projects/{project_id}/documents")
-def project_documents(project_id: int):
+def project_documents(project_id: int, user: dict = Depends(current_user)):
     with db() as conn:
-        project_or_404(conn, project_id)
+        project_or_404(conn, project_id, user)
         return [document_json(d) for d in documents.list_for_project(conn, project_id)]
 
 
@@ -59,14 +60,15 @@ def save_uploads(files: list[UploadFile], folder: Path) -> tuple[list[tuple[str,
 
 
 @router.post("/projects/{project_id}/documents")
-def add_documents(project_id: int, request: Request, files: list[UploadFile] = File()):
+def add_documents(project_id: int, request: Request, files: list[UploadFile] = File(),
+                  user: dict = Depends(current_user)):
     """Добавляет документы в проект. registry.csv среди файлов задаёт реквизиты документов."""
     if not _upload_lock.acquire(blocking=False):
         raise ApiError(409, "upload.busy")
     folder = Path(tempfile.mkdtemp(prefix="sherpa-upload-"))
     try:
         with db() as conn:
-            current = project_or_404(conn, project_id)
+            current = project_or_404(conn, project_id, user)
         saved, registry_text = save_uploads(files, folder)
         registry = read_registry(registry_text) if registry_text is not None else {}
         if not saved and not registry:
@@ -93,23 +95,26 @@ def add_documents(project_id: int, request: Request, files: list[UploadFile] = F
 
 
 @router.delete("/documents/{doc_id}")
-def delete_document(doc_id: str):
+def delete_document(doc_id: str, user: dict = Depends(current_user)):
     with db() as conn:
-        if not documents.delete(conn, doc_id):
+        if not documents.delete(conn, doc_id, user["id"]):
             raise ApiError(404, "document.not_found")
     return {"ok": True}
 
 
 @router.get("/documents/{doc_id}/chunks")
-def document_chunks(doc_id: str):
+def document_chunks(doc_id: str, user: dict = Depends(current_user)):
     with db() as conn:
-        return documents.chunks(conn, doc_id)
+        found = documents.chunks(conn, doc_id, user["id"])
+    if found is None:
+        raise ApiError(404, "document.not_found")
+    return found
 
 
 @router.get("/chunks/{chunk_id}")
-def chunk(chunk_id: int):
+def chunk(chunk_id: int, user: dict = Depends(current_user)):
     with db() as conn:
-        row = documents.chunk(conn, chunk_id)
+        row = documents.chunk(conn, chunk_id, user["id"])
     if row is None:
         raise ApiError(404, "fragment.not_found")
     return source_json(row)

@@ -3,11 +3,12 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, Depends, File, UploadFile
 
 from ..ingest import context as files
 from ..ingest.registry import normalize_name
 from ..storage import context
+from .auth import current_user
 from .deps import db, project_or_404
 from .errors import ApiError
 
@@ -25,31 +26,31 @@ def read_upload(upload: UploadFile) -> bytes:
 
 
 @router.get("/projects/{project_id}/context")
-def project_context(project_id: int):
+def project_context(project_id: int, user: dict = Depends(current_user)):
     with db() as conn:
-        project_or_404(conn, project_id)
+        project_or_404(conn, project_id, user)
         return {"note": context.note(conn, project_id), "terms": context.terms(conn, project_id)}
 
 
 @router.put("/projects/{project_id}/glossary")
-def upload_glossary(project_id: int, file: UploadFile = File()):
+def upload_glossary(project_id: int, file: UploadFile = File(), user: dict = Depends(current_user)):
     """Заменяет словарь проекта содержимым файла."""
     rows = files.read_glossary(read_upload(file))
     with db() as conn:
-        project_or_404(conn, project_id)
+        project_or_404(conn, project_id, user)
         return {"terms": context.replace_glossary(conn, project_id, rows)}
 
 
 @router.delete("/projects/{project_id}/glossary")
-def delete_glossary(project_id: int):
+def delete_glossary(project_id: int, user: dict = Depends(current_user)):
     with db() as conn:
-        project_or_404(conn, project_id)
+        project_or_404(conn, project_id, user)
         context.clear_glossary(conn, project_id)
     return {"ok": True}
 
 
 @router.put("/projects/{project_id}/note")
-def upload_note(project_id: int, file: UploadFile = File()):
+def upload_note(project_id: int, file: UploadFile = File(), user: dict = Depends(current_user)):
     """Заменяет справку о проекте текстом из файла."""
     name = normalize_name(file.filename or "")
     folder = Path(tempfile.mkdtemp(prefix="sherpa-note-"))
@@ -60,14 +61,14 @@ def upload_note(project_id: int, file: UploadFile = File()):
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     with db() as conn:
-        project_or_404(conn, project_id)
+        project_or_404(conn, project_id, user)
         context.set_note(conn, project_id, text)
     return {"note": text}
 
 
 @router.delete("/projects/{project_id}/note")
-def delete_note(project_id: int):
+def delete_note(project_id: int, user: dict = Depends(current_user)):
     with db() as conn:
-        project_or_404(conn, project_id)
+        project_or_404(conn, project_id, user)
         context.set_note(conn, project_id, None)
     return {"ok": True}

@@ -1,11 +1,12 @@
 """Маршруты чата: вопрос по документам проекта и оценка ответа."""
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 
 from .. import config
 from ..errors import ProjectError
 from ..events import Emit
 from ..rag import agent
 from ..storage import context, conversations, query_log
+from .auth import current_user
 from .deps import connect, db, project_or_404
 from .errors import ApiError, language
 from .schemas import ChatRequest, RateRequest, conversation_json, source_json
@@ -34,7 +35,7 @@ def source_ids(turns: list[dict]) -> list[int]:
 
 
 @router.post("/chat")
-def chat(req: ChatRequest, request: Request):
+def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user)):
     question = req.question.strip()
     if not question:
         raise ApiError(400, "chat.empty_question")
@@ -43,7 +44,7 @@ def chat(req: ChatRequest, request: Request):
     def work(emit: Emit) -> None:
         conn = connect()
         try:
-            current = project_or_404(conn, req.project_id)
+            current = project_or_404(conn, req.project_id, user)
             if current["chunks"] == 0:
                 raise ProjectError("project.no_documents")
             if current["embed_model"] != config.EMBED_MODEL:
@@ -51,7 +52,7 @@ def chat(req: ChatRequest, request: Request):
             conversation_id = req.conversation_id
             past: list[dict] = []
             if conversation_id is not None:
-                found = conversations.get(conn, conversation_id)
+                found = conversations.get(conn, conversation_id, user["id"])
                 if found is None or found["project_id"] != current["id"]:
                     raise ProjectError("conversation.not_found_ask")
                 past = conversations.turns(conn, conversation_id, last=HISTORY_TURNS)
@@ -70,15 +71,16 @@ def chat(req: ChatRequest, request: Request):
 
             # Диалог появляется вместе с первым ответом: вопрос, на который ответить не удалось, его не создаёт
             if conversation_id is None:
-                conversation_id = conversations.create(conn, current["id"], conversations.title_from(question))
-            elif not conversations.touch(conn, conversation_id):
+                conversation_id = conversations.create(conn, current["id"], user["id"],
+                                                       conversations.title_from(question))
+            elif not conversations.touch(conn, conversation_id, user["id"]):
                 raise ProjectError("conversation.deleted_meanwhile")
             sources = [source_json(r) for r in result.sources]
-            log_id = query_log.add(conn, config.LLM_MODEL, current["name"], question, result.tool_calls,
-                                   result.seen_ids, result.answer, conversation_id, sources,
+            log_id = query_log.add(conn, user["id"], config.LLM_MODEL, current["name"], question,
+                                   result.tool_calls, result.seen_ids, result.answer, conversation_id, sources,
                                    result.unknown_citations,
                                    {"note": note, "terms": terms} if note or terms else None)
-            saved = conversations.get(conn, conversation_id)
+            saved = conversations.get(conn, conversation_id, user["id"])
             conn.commit()
             emit("done", {
                 "answer": result.answer,
@@ -94,11 +96,11 @@ def chat(req: ChatRequest, request: Request):
 
 
 @router.post("/rate")
-def rate(req: RateRequest):
+def rate(req: RateRequest, user: dict = Depends(current_user)):
     with db() as conn:
-        if not query_log.rate(conn, req.log_id, req.rating):
+        if not query_log.rate(conn, req.log_id, req.rating, user["id"]):
             raise ApiError(404, "log.not_found")
         # Повторная оценка приходит без комментария и не должна его стирать
         if "comment" in req.model_fields_set:
-            query_log.set_comment(conn, req.log_id, (req.comment or "").strip() or None)
+            query_log.set_comment(conn, req.log_id, (req.comment or "").strip() or None, user["id"])
     return {"ok": True}

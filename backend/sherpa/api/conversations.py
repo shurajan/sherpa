@@ -2,10 +2,11 @@
 
 Новый диалог создаёт первый вопрос (api.chat): отдельного маршрута создания нет.
 """
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from ..rag import search
 from ..storage import conversations
+from .auth import current_user
 from .deps import db, project_or_404
 from .errors import ApiError
 from .schemas import ConversationRequest, conversation_json, turn_json
@@ -17,16 +18,16 @@ def not_found() -> ApiError:
 
 
 @router.get("/projects/{project_id}/conversations")
-def list_conversations(project_id: int):
+def list_conversations(project_id: int, user: dict = Depends(current_user)):
     with db() as conn:
-        project_or_404(conn, project_id)
-        return [conversation_json(c) for c in conversations.list_for_project(conn, project_id)]
+        project_or_404(conn, project_id, user)
+        return [conversation_json(c) for c in conversations.list_for_project(conn, project_id, user["id"])]
 
 
 @router.get("/conversations/{conversation_id}")
-def get_conversation(conversation_id: int):
+def get_conversation(conversation_id: int, user: dict = Depends(current_user)):
     with db() as conn:
-        found = conversations.get(conn, conversation_id)
+        found = conversations.get(conn, conversation_id, user["id"])
         if found is None:
             raise not_found()
         turns = conversations.turns(conn, conversation_id)
@@ -36,17 +37,17 @@ def get_conversation(conversation_id: int):
 
 
 @router.patch("/conversations/{conversation_id}")
-def rename_conversation(conversation_id: int, req: ConversationRequest):
+def rename_conversation(conversation_id: int, req: ConversationRequest, user: dict = Depends(current_user)):
     with db() as conn:
-        renamed = conversations.rename(conn, conversation_id, req.title)
+        renamed = conversations.rename(conn, conversation_id, req.title, user["id"])
         if renamed is None:
             raise not_found()
         return conversation_json(renamed)
 
 
 @router.delete("/conversations/{conversation_id}")
-def delete_conversation(conversation_id: int):
+def delete_conversation(conversation_id: int, user: dict = Depends(current_user)):
     with db() as conn:
-        if not conversations.delete(conn, conversation_id):
+        if not conversations.delete(conn, conversation_id, user["id"]):
             raise not_found()
     return {"ok": True}

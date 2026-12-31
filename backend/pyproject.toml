@@ -16,6 +16,7 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.30",
     "python-multipart>=0.0.9",  # разбор загружаемых файлов (multipart/form-data)
+    "pyjwt[crypto]>=2.8",       # проверка подписи токена сервиса входа (OpenID Connect)
 ]
 
 [project.scripts]

@@ -7,4 +7,6 @@ frontend/dist/
 .qwen/
 .web.pid
 .web.log
+.oidc.pid
+.oidc.log
 *.egg-info/

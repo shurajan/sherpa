@@ -1,22 +1,38 @@
-"""HTTP-слой: маршруты принимают запрос, вызывают логику и отдают ответ. Все адреса начинаются с /api."""
-from fastapi import APIRouter
+"""HTTP-слой: маршруты принимают запрос, вызывают логику и отдают ответ. Все адреса начинаются с /api.
+
+Без входа отвечают только адреса /api/auth. Остальные собраны в private: у него проверка сессии
+стоит на всём наборе сразу, поэтому новый маршрут не может оказаться открытым по забывчивости.
+"""
+from fastapi import APIRouter, Depends
 
 from .. import config
 from ..ingest import convert
-from . import chat, context, conversations, documents, projects
+from . import auth, chat, context, conversations, documents, projects
+from .auth import current_user
 
-router = APIRouter(prefix="/api")
-router.include_router(projects.router)
-router.include_router(documents.router)
-router.include_router(context.router)
-router.include_router(conversations.router)
-router.include_router(chat.router)
+private = APIRouter(dependencies=[Depends(current_user)])
+private.include_router(projects.router)
+private.include_router(documents.router)
+private.include_router(context.router)
+private.include_router(conversations.router)
+private.include_router(chat.router)
 
 
-@router.get("/info")
+@private.get("/info")
 def info():
     return {
         "model": config.LLM_MODEL,
         "embed_model": config.EMBED_MODEL,
         "formats": sorted(convert.SUPPORTED),
     }
+
+
+@private.get("/me")
+def me(user: dict = Depends(current_user)):
+    """Кто вошёл."""
+    return user
+
+
+router = APIRouter(prefix="/api")
+router.include_router(auth.router)
+router.include_router(private)

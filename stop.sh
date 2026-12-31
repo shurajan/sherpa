@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
-# Остановка Sherpa: веб-сервер и контейнер PostgreSQL.
-# ./stop.sh --keep-db — остановить только веб-сервер, база останется запущенной.
+# Остановка Sherpa: веб-сервер, учебный сервис входа и контейнер PostgreSQL.
+# ./stop.sh --keep-db — остановить только процессы, база останется запущенной.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-PID_FILE=".web.pid"
-
-if [ -f "$PID_FILE" ]; then
-  pid="$(cat "$PID_FILE")"
-  if kill -0 "$pid" 2>/dev/null; then
+# Останавливает процесс из PID-файла, если это тот самый процесс: за время работы номер
+# мог достаться чужой программе, и её останавливать нельзя.
+#   $1 — PID-файл, $2 — чем должна быть запущена программа, $3 — как назвать её в сообщении
+stop_process() {
+  local file="$1" marker="$2" title="$3" pid
+  if [ ! -f "$file" ]; then
+    echo "$title: не запущен."
+    return 0
+  fi
+  pid="$(cat "$file")"
+  if [ -n "$pid" ] && ps -p "$pid" -o command= 2>/dev/null | grep -q -- "$marker"; then
     kill "$pid"
     for _ in $(seq 1 20); do
       kill -0 "$pid" 2>/dev/null || break
@@ -17,13 +23,16 @@ if [ -f "$PID_FILE" ]; then
     if kill -0 "$pid" 2>/dev/null; then
       kill -9 "$pid"
     fi
-    echo "Веб-сервер остановлен (PID $pid)."
+    echo "$title: остановлен (PID $pid)."
   else
-    echo "Веб-сервер не запущен (PID-файл устарел)."
+    echo "$title: не запущен (PID-файл устарел)."
   fi
-  rm -f "$PID_FILE"
-else
-  echo "Веб-сервер не запущен."
+  rm -f "$file"
+}
+
+stop_process .web.pid sherpa.main "Веб-сервер"
+if [ -f .oidc.pid ]; then
+  stop_process .oidc.pid mock_oidc "Учебный сервис входа"
 fi
 
 if [ "${1:-}" = "--keep-db" ]; then

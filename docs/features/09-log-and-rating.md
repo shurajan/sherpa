@@ -24,6 +24,7 @@
 | Колонка | Содержимое |
 |---|---|
 | `id`, `created_at` | Номер записи и время |
+| `user_id` | Кто задал вопрос ([15](15-users-and-login.md)); после удаления пользователя — пусто |
 | `llm_model` | Какая модель отвечала |
 | `project_name` | Название проекта на момент вопроса |
 | `conversation_id` | Диалог, в котором задан вопрос; после удаления диалога — пусто ([10](10-conversations.md)) |
@@ -35,12 +36,12 @@
 | `context` | Справка проекта и термины словаря, которые модель получила с вопросом ([11](11-team-context.md)) |
 | `rating`, `comment` | `correct` / `incorrect` и комментарий |
 
-Запись создаётся в конце `POST /api/chat`; её номер (`log_id`) уходит в событии `done`. `POST /api/rate` принимает `{log_id, rating}` и необязательный `comment`; несуществующий номер — 404. Оценка и комментарий сохраняются отдельно: запрос без поля `comment` меняет только оценку, с полем — записывает комментарий (пустая строка стирает его).
+Запись создаётся в конце `POST /api/chat`; её номер (`log_id`) уходит в событии `done`. `POST /api/rate` принимает `{log_id, rating}` и необязательный `comment`; несуществующий номер и запись с чужим вопросом — 404: оценку ставит только автор вопроса. Оценка и комментарий сохраняются отдельно: запрос без поля `comment` меняет только оценку, с полем — записывает комментарий (пустая строка стирает его).
 
 Посмотреть журнал:
 
 ```bash
-docker compose exec db psql -U sherpa -c "SELECT created_at, project_name, question, rating, comment FROM query_log ORDER BY id"
+docker compose exec db psql -U sherpa -c "SELECT l.created_at, u.name, l.project_name, l.question, l.rating, l.comment FROM query_log l LEFT JOIN users u ON u.id = l.user_id ORDER BY l.id"
 ```
 
 ## Проверка
@@ -51,7 +52,6 @@ docker compose exec db psql -U sherpa -c "SELECT created_at, project_name, quest
 
 ## Ограничения
 
-- Нет пользователя в записи: входа нет, все вопросы анонимны (в PRD — колонка `user_id`).
 - Нет просмотра журнала в интерфейсе — только запросом к базе.
 - Сохранённый комментарий нельзя исправить в интерфейсе: поле для него открывается один раз.
 - Срок хранения не ограничен; требования ИБ к журналу — открытый вопрос PRD.

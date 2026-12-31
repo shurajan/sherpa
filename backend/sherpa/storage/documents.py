@@ -2,6 +2,7 @@
 import re
 
 from .connection import to_pgvector
+from .projects import VISIBLE
 
 
 def list_for_project(conn, project_id: int) -> list[dict]:
@@ -13,9 +14,12 @@ def list_for_project(conn, project_id: int) -> list[dict]:
     ).fetchall()
 
 
-def delete(conn, doc_id: str) -> bool:
-    """Удаляет документ; каскадом — его фрагменты с эмбеддингами."""
-    return conn.execute("DELETE FROM documents WHERE id = %s", (doc_id,)).rowcount > 0
+def delete(conn, doc_id: str, user_id: int) -> bool:
+    """Удаляет документ доступного пользователю проекта; каскадом — его фрагменты с эмбеддингами."""
+    return conn.execute(
+        f"DELETE FROM documents d USING projects p WHERE d.id = %(id)s AND p.id = d.project_id AND {VISIBLE}",
+        {"id": doc_id, "user": user_id},
+    ).rowcount > 0
 
 
 def slug(name: str) -> str:
@@ -77,19 +81,26 @@ def update_metadata(conn, project_id: int, source_file: str, meta: dict) -> int:
     return len(rows)
 
 
-def chunks(conn, doc_id: str) -> list[dict]:
-    """Оглавление документа: его фрагменты по порядку, без текста."""
+def chunks(conn, doc_id: str, user_id: int) -> list[dict] | None:
+    """Оглавление документа: его фрагменты по порядку, без текста. None — документа нет или он чужой."""
+    found = conn.execute(
+        f"SELECT 1 FROM documents d JOIN projects p ON p.id = d.project_id WHERE d.id = %(id)s AND {VISIBLE}",
+        {"id": doc_id, "user": user_id},
+    ).fetchone()
+    if found is None:
+        return None
     return conn.execute(
         "SELECT id, seq, path, section FROM chunks WHERE doc_id = %s ORDER BY seq",
         (doc_id,),
     ).fetchall()
 
 
-def chunk(conn, chunk_id: int) -> dict | None:
-    """Фрагмент с текстом и реквизитами документа."""
+def chunk(conn, chunk_id: int, user_id: int) -> dict | None:
+    """Фрагмент с текстом и реквизитами документа, если проект документа доступен пользователю."""
     return conn.execute(
-        """SELECT c.id, c.path, c.section, c.text,
-                  d.title, d.doc_type, d.number, d.edition_date
-           FROM chunks c JOIN documents d ON d.id = c.doc_id WHERE c.id = %s""",
-        (chunk_id,),
+        f"""SELECT c.id, c.path, c.section, c.text,
+                   d.title, d.doc_type, d.number, d.edition_date
+            FROM chunks c JOIN documents d ON d.id = c.doc_id JOIN projects p ON p.id = d.project_id
+            WHERE c.id = %(id)s AND {VISIBLE}""",
+        {"id": chunk_id, "user": user_id},
     ).fetchone()
