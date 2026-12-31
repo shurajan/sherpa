@@ -26,3 +26,4 @@ include = ["sherpa*"]
 
 [tool.setuptools.package-data]
 "sherpa.storage" = ["schema.sql"]
+"sherpa.texts" = ["*.json"]

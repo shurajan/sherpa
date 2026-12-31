@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { errorText, jsonOrThrow } from "./http";
+import { errorText, jsonOrThrow, request } from "./http";
 
 export interface Info {
   model: string;
@@ -8,7 +8,7 @@ export interface Info {
 }
 
 export async function fetchInfo(): Promise<Info> {
-  return (await jsonOrThrow(await fetch("/api/info"))) as Info;
+  return (await jsonOrThrow(await request("/api/info"))) as Info;
 }
 
 /** Сведения о сервере: модели и поддерживаемые форматы. Запрашиваются один раз при открытии. */

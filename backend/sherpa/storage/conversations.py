@@ -25,7 +25,7 @@ def title_from(question: str) -> str:
 def clean_title(title: str) -> str:
     title = " ".join(title.split())
     if not title:
-        raise ProjectError("Укажите название диалога")
+        raise ProjectError("conversation.no_title")
     return title
 
 

@@ -25,7 +25,7 @@ def read_registry(text: str) -> dict[str, dict]:
     """
     reader = csv.DictReader(io.StringIO(text))
     if "file" not in (reader.fieldnames or []):
-        raise ProjectError(f"В {REGISTRY_FILE} нет колонки file")
+        raise ProjectError("registry.no_file_column", file=REGISTRY_FILE)
     rows: dict[str, dict] = {}
     for row in reader:
         def field(key: str) -> str:
@@ -36,19 +36,15 @@ def read_registry(text: str) -> dict[str, dict]:
             continue
         doc_type = field("doc_type") or "unknown"
         if doc_type not in DOC_TYPES:
-            raise ProjectError(
-                f"{REGISTRY_FILE}: у файла «{name}» неизвестный тип «{doc_type}». "
-                f"Допустимые значения: {', '.join(DOC_TYPES[:-1])} или пусто"
-            )
+            raise ProjectError("registry.bad_type", file=REGISTRY_FILE, name=name, type=doc_type,
+                               allowed=", ".join(DOC_TYPES[:-1]))
         edition = None
         if field("edition_date"):
             try:
                 edition = date.fromisoformat(field("edition_date"))
             except ValueError:
-                raise ProjectError(
-                    f"{REGISTRY_FILE}: у файла «{name}» дата редакции «{field('edition_date')}» "
-                    f"не в формате ГГГГ-ММ-ДД"
-                ) from None
+                raise ProjectError("registry.bad_date", file=REGISTRY_FILE, name=name,
+                                   date=field("edition_date")) from None
         rows[name] = {
             "title": field("title") or None,
             "doc_type": doc_type,

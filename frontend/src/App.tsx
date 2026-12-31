@@ -5,6 +5,7 @@ import { useFileDrop } from "./features/documents/useFileDrop";
 import ProjectTabs, { type TabStatus } from "./features/projects/ProjectTabs";
 import { useProjects } from "./features/projects/useProjects";
 import SettingsMenu from "./features/settings/SettingsMenu";
+import { useT } from "./i18n";
 import Icon from "./shared/Icon";
 import { NAV_AS_COLUMN } from "./shared/layout";
 import Notice from "./shared/Notice";
@@ -18,6 +19,7 @@ const NAV_KEY = "sherpa.nav";
  * Области остальных вкладок остаются в документе скрытыми: их ответы и загрузки продолжаются.
  */
 export default function App() {
+  const t = useT();
   const { info, error: infoError } = useInfo();
   const projects = useProjects();
   const [navOpen, setNavOpen] = useState(
@@ -82,8 +84,8 @@ export default function App() {
         <div className="tabbar-brand">
           <button
             className="icon-btn"
-            title={navOpen ? "Скрыть боковую панель" : "Показать боковую панель"}
-            aria-label={navOpen ? "Скрыть боковую панель" : "Показать боковую панель"}
+            title={t(navOpen ? "app.sidebar.hide" : "app.sidebar.show")}
+            aria-label={t(navOpen ? "app.sidebar.hide" : "app.sidebar.show")}
             aria-expanded={navOpen}
             aria-controls="sidebar"
             onClick={() => toggleNav(!navOpen)}
@@ -108,7 +110,7 @@ export default function App() {
       {/* Единственное место для сообщений, не связанных с действием пользователя и с проектом */}
       {loadError && (
         <div className="banners">
-          <Notice>Сервер недоступен: {loadError}</Notice>
+          <Notice>{t("app.server_down", { error: loadError })}</Notice>
         </div>
       )}
 
@@ -130,7 +132,7 @@ export default function App() {
 
       {none && (
         <div className="workspace">
-          <aside className="sidebar" id="sidebar" aria-label="Настройки" hidden={!navOpen}>
+          <aside className="sidebar" id="sidebar" aria-label={t("settings.title")} hidden={!navOpen}>
             <div className="sidebar-list" />
             <div className="sidebar-foot">
               <SettingsMenu />
@@ -142,23 +144,17 @@ export default function App() {
               <div className="chat-inner">
                 {projects.loaded && projects.projects.length === 0 && (
                   <div className="welcome">
-                    <h2>Создайте проект</h2>
-                    <p>
-                      Проект — набор документов по одной теме: законы, акты регуляторов, внутренние политики. Sherpa
-                      отвечает на вопросы только по документам открытого проекта.
-                    </p>
+                    <h2>{t("app.create.title")}</h2>
+                    <p>{t("app.create.text")}</p>
                     <button className="btn btn-primary" disabled={creating} onClick={() => setCreating(true)}>
-                      Создать проект
+                      {t("app.create.button")}
                     </button>
                   </div>
                 )}
                 {projects.loaded && projects.projects.length > 0 && (
                   <div className="welcome">
-                    <h2>Откройте проект</h2>
-                    <p>
-                      Все вкладки закрыты, проекты остались на месте. Нажмите «+» вверху слева, чтобы открыть один из
-                      них или создать новый.
-                    </p>
+                    <h2>{t("app.open.title")}</h2>
+                    <p>{t("app.open.text")}</p>
                   </div>
                 )}
               </div>
@@ -166,7 +162,7 @@ export default function App() {
           </main>
           {dragging && (
             <div className="drop-overlay">
-              <div className="drop-card">Сначала откройте или создайте проект — документы добавляются в него</div>
+              <div className="drop-card">{t("app.drop.no_project")}</div>
             </div>
           )}
         </div>

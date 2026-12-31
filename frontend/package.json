@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run check:contrast && vite build",
+    "build": "npm run check:contrast && npm run check:i18n && vite build",
     "check:contrast": "node scripts/check-contrast.mjs",
+    "check:i18n": "node scripts/check-i18n.mjs",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview"
   },

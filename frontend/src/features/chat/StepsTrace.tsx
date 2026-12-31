@@ -1,3 +1,4 @@
+import { useT } from "../../i18n";
 import type { TraceItem } from "./turn";
 
 function formatArgs(args: Record<string, unknown>): string {
@@ -8,34 +9,33 @@ function formatArgs(args: Record<string, unknown>): string {
 
 /** Что агент искал и что нашёл. Открывается кнопкой «Шаги поиска» под ответом. */
 export default function StepsTrace({ id, trace }: { id: string; trace: TraceItem[] }) {
+  const t = useT();
   if (trace.length === 0) return null;
   return (
-    <div className="trace" id={id} role="region" aria-label="Шаги поиска">
+    <div className="trace" id={id} role="region" aria-label={t("steps.title")}>
       <div className="trace-body">
         {trace.map((item, i) => {
           switch (item.kind) {
             case "tool_call":
               return (
                 <div key={i} className="trace-line">
-                  шаг {item.step}: {item.name}({formatArgs(item.args)})
+                  {t("steps.call", { step: item.step, call: `${item.name}(${formatArgs(item.args)})` })}
                 </div>
               );
             case "context":
               return (
                 <div key={i} className="trace-line">
-                  контекст команды:{" "}
-                  {[
-                    item.note ? "справка о проекте" : "",
-                    item.terms.length > 0 ? `термины словаря — ${item.terms.join(", ")}` : "",
-                  ]
-                    .filter(Boolean)
-                    .join("; ")}
+                  {item.note && item.terms.length > 0
+                    ? t("steps.context.both", { terms: item.terms.join(", ") })
+                    : item.note
+                      ? t("steps.context.note")
+                      : t("steps.context.terms", { terms: item.terms.join(", ") })}
                 </div>
               );
             case "recalled":
               return (
                 <div key={i}>
-                  <div className="trace-line">источники прошлого ответа: {item.rows.length}</div>
+                  <div className="trace-line">{t("steps.recalled", { count: item.rows.length })}</div>
                   {item.rows.map((r) => (
                     <div key={r.id} className="trace-line trace-fragment">
                       #{r.id} {r.title} — {r.path}
@@ -46,7 +46,7 @@ export default function StepsTrace({ id, trace }: { id: string; trace: TraceItem
             case "fragments":
               return (
                 <div key={i}>
-                  <div className="trace-line">найдено фрагментов: {item.rows.length}</div>
+                  <div className="trace-line">{t("steps.fragments", { count: item.rows.length })}</div>
                   {item.rows.map((r) => (
                     <div key={r.id} className="trace-line trace-fragment">
                       #{r.id}
@@ -61,13 +61,13 @@ export default function StepsTrace({ id, trace }: { id: string; trace: TraceItem
             case "documents":
               return (
                 <div key={i} className="trace-line">
-                  найдено документов: {item.count}
+                  {t("steps.documents", { count: item.count })}
                 </div>
               );
             case "error":
               return (
                 <div key={i} className="trace-line trace-error">
-                  ошибка: {item.message}
+                  {t("steps.error", { message: item.message })}
                 </div>
               );
             case "notice":

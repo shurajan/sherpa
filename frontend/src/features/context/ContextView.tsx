@@ -1,11 +1,8 @@
 import { useRef, useState, type ReactNode } from "react";
+import { useT } from "../../i18n";
 import Confirm from "../../shared/Confirm";
 import Notice from "../../shared/Notice";
 import type { Term } from "./api";
-
-const GLOSSARY_EXAMPLE = `term,synonyms,definition
-ОЦВ,"обменник, оператор обмена",Оператор обмена цифровых валют
-Крипта,криптовалюта,Цифровая валюта`;
 
 /** Кнопка выбора одного файла: выбранный файл сразу уходит в onFile. */
 function FileButton({
@@ -74,6 +71,7 @@ function Section({
   onDelete: () => Promise<boolean>;
   children: ReactNode;
 }) {
+  const t = useT();
   const [confirming, setConfirming] = useState(false);
   return (
     <section className="context-section">
@@ -89,7 +87,7 @@ function Section({
         />
         {filled && !confirming && (
           <button className="btn btn-small" disabled={busy} onClick={() => setConfirming(true)}>
-            Удалить
+            {t("action.delete")}
           </button>
         )}
       </div>
@@ -132,21 +130,19 @@ export default function ContextView({
   onGlossary: (file: File) => void;
   onDeleteGlossary: () => Promise<boolean>;
 }) {
+  const t = useT();
   return (
     <div className="context">
-      <div className="context-lead">
-        Контекст помогает модели понять вопрос и подобрать слова для поиска. Это не источник: ответы по-прежнему
-        строятся только на документах проекта и ссылаются на них.
-      </div>
+      <div className="context-lead">{t("context.lead")}</div>
       {error && <Notice className="context-error">{error}</Notice>}
       <Section
-        title="Справка о проекте"
-        hint="Кто команда и что ей важно: например, «мы оператор обмена, не банк; интересуют требования к нам, а не к клиентам». До 4000 символов."
+        title={t("context.note.title")}
+        hint={t("context.note.hint")}
         filled={note !== null}
-        uploadLabel="Загрузить файл"
-        replaceLabel="Заменить файл"
+        uploadLabel={t("context.note.upload")}
+        replaceLabel={t("context.note.replace")}
         accept={formats.join(",")}
-        confirmText="Удалить справку о проекте?"
+        confirmText={t("context.note.delete_confirm")}
         busy={busy}
         onFile={onNote}
         onDelete={onDeleteNote}
@@ -154,26 +150,22 @@ export default function ContextView({
         {note !== null && <div className="context-note">{note}</div>}
       </Section>
       <Section
-        title={`Словарь команды${terms.length > 0 ? ` (${terms.length})` : ""}`}
-        hint="Термины и сокращения, которыми пользуется команда. Если термин встретился в вопросе, модель получает его определение и ищет в документах нужными словами."
+        title={terms.length > 0 ? t("context.glossary.title_count", { count: terms.length }) : t("context.glossary.title")}
+        hint={t("context.glossary.hint")}
         filled={terms.length > 0}
-        uploadLabel="Загрузить CSV"
-        replaceLabel="Заменить CSV"
+        uploadLabel={t("context.glossary.upload")}
+        replaceLabel={t("context.glossary.replace")}
         accept=".csv"
-        confirmText={`Удалить словарь (терминов: ${terms.length})?`}
+        confirmText={t("context.glossary.delete_confirm", { count: terms.length })}
         busy={busy}
         onFile={onGlossary}
         onDelete={onDeleteGlossary}
       >
         {terms.length === 0 ? (
           <details className="context-format">
-            <summary>Какой нужен файл</summary>
-            <p>
-              Таблица в формате CSV. Первая строка — названия колонок: <code>term</code>, <code>synonyms</code>,{" "}
-              <code>definition</code> (или «термин», «синонимы», «определение»). Синонимы в ячейке разделяются запятой
-              или чертой «|». Подойдёт выгрузка из Excel.
-            </p>
-            <pre>{GLOSSARY_EXAMPLE}</pre>
+            <summary>{t("context.glossary.format.title")}</summary>
+            <p>{t("context.glossary.format.text")}</p>
+            <pre>{t("context.glossary.example")}</pre>
           </details>
         ) : (
           <div className="terms">

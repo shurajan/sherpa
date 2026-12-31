@@ -1,3 +1,4 @@
+import { useT } from "../../i18n";
 import Icon from "../../shared/Icon";
 import type { ProjectInfo } from "./api";
 
@@ -21,7 +22,8 @@ export default function ProjectBar({
   /** Возвращает от документов или контекста к диалогу. */
   onBack: () => void;
 }) {
-  const where = view === "documents" ? "Документы" : view === "context" ? "Контекст" : dialog;
+  const t = useT();
+  const where = view === "documents" ? t("project.documents") : view === "context" ? t("project.context") : dialog;
   return (
     <div className="project-bar">
       <h1 className="project-bar-name" title={project.name}>
@@ -33,7 +35,7 @@ export default function ProjectBar({
       </span>
       {view !== "chat" && (
         <button className="btn btn-small" onClick={onBack}>
-          К диалогу
+          {t("project.back")}
         </button>
       )}
     </div>

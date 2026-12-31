@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { errorText } from "../api/http";
+import { useT } from "../i18n";
 import Notice from "./Notice";
 
 /**
@@ -8,18 +9,20 @@ import Notice from "./Notice";
  */
 export default function Confirm({
   children,
-  confirmLabel = "Удалить",
+  confirmLabel,
   className,
   onConfirm,
   onCancel,
 }: {
   /** Вопрос: что будет удалено и можно ли это вернуть. */
   children: ReactNode;
+  /** Подпись опасной кнопки; без неё — «Удалить». */
   confirmLabel?: string;
   className?: string;
   onConfirm: () => Promise<void>;
   onCancel: () => void;
 }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +42,7 @@ export default function Confirm({
     <div
       className={`confirm ${className ?? ""}`}
       role="group"
-      aria-label="Подтверждение"
+      aria-label={t("confirm.label")}
       onKeyDown={(e) => {
         if (e.key === "Escape") onCancel();
       }}
@@ -48,10 +51,10 @@ export default function Confirm({
       {error && <Notice compact>{error}</Notice>}
       <div className="confirm-actions">
         <button className="btn btn-small btn-danger" disabled={busy} onClick={confirm}>
-          {confirmLabel}
+          {confirmLabel ?? t("action.delete")}
         </button>
         <button className="btn btn-small" autoFocus onClick={onCancel}>
-          Отмена
+          {t("action.cancel")}
         </button>
       </div>
     </div>

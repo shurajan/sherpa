@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { errorText } from "../../api/http";
+import { useT } from "../../i18n";
 import Confirm from "../../shared/Confirm";
 import Icon from "../../shared/Icon";
 import Menu from "../../shared/Menu";
@@ -49,6 +50,7 @@ export default function DocumentsView({
   onDeleteDoc: (id: string) => Promise<void>;
   onDismissUpload: () => void;
 }) {
+  const t = useT();
   const [openDoc, setOpenDoc] = useState<string | null>(null);
   const [chunks, setChunks] = useState<ChunkRef[]>([]);
   const [openChunk, setOpenChunk] = useState<Source | null>(null);
@@ -103,7 +105,7 @@ export default function DocumentsView({
     <div className="documents">
       <div className="docs-toolbar">
         <AddDocuments formats={formats} disabled={uploadBusy} onFiles={onFiles} />
-        <span className="docs-hint">или перетащите файлы и папки в окно. Файл с именем уже загруженного документа заменит его.</span>
+        <span className="docs-hint">{t("documents.drop_hint")}</span>
       </div>
       {notice && (
         <Notice kind="warning" className="docs-notice">
@@ -114,11 +116,8 @@ export default function DocumentsView({
       {err && <Notice className="docs-notice">{err}</Notice>}
       {docs.length === 0 && !upload && (
         <div className="dropzone">
-          <strong>В проекте «{project.name}» пока нет документов</strong>
-          <span>
-            Перетащите сюда файлы или целую папку: {formats.join(", ")}. Файл registry.csv в той же папке задаст
-            тип, номер и редакцию документов.
-          </span>
+          <strong>{t("documents.empty.title", { name: project.name })}</strong>
+          <span>{t("documents.empty.text", { formats: formats.join(", ") })}</span>
         </div>
       )}
       {docs.map((d) => (
@@ -127,26 +126,25 @@ export default function DocumentsView({
             <button className="doc-head" onClick={() => toggleDoc(d.id)}>
               <span className="source-title">{d.title}</span>
               <span className="source-meta">
-                {sourceMeta(d)}
-                {d.issuer ? ` · ${d.issuer}` : ""} · фрагментов: {d.chunks}
+                {[sourceMeta(d), d.issuer, t("documents.fragments", { count: d.chunks })].filter(Boolean).join(" · ")}
               </span>
             </button>
             <Menu
-              label={`Действия с документом «${d.title}»`}
+              label={t("documents.actions", { title: d.title })}
               triggerClassName="icon-btn"
               trigger={<Icon name="dots" />}
               placement="bottom-end"
-              items={[{ key: "delete", label: "Удалить из проекта", danger: true, onSelect: () => setDeleting(d.id) }]}
+              items={[{ key: "delete", label: t("documents.remove"), danger: true, onSelect: () => setDeleting(d.id) }]}
             />
           </div>
           {deleting === d.id && (
             <Confirm onConfirm={() => remove(d.id)} onCancel={() => setDeleting(null)}>
-              Удалить документ из проекта? Файл {d.source_file ?? ""} можно будет добавить снова.
+              {t("documents.remove_confirm", { file: d.source_file ?? "" })}
             </Confirm>
           )}
           {openDoc === d.id && (
             <div className="doc-chunks">
-              {busy && <div className="muted-note">загрузка…</div>}
+              {busy && <div className="muted-note">{t("documents.loading")}</div>}
               {chunks.map((c) => (
                 <button
                   key={c.id}

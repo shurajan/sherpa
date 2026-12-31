@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { counted } from "../../shared/plural";
+import { useT } from "../../i18n";
 import type { ProjectInfo } from "./api";
 import { documentsLabel } from "./labels";
 
@@ -17,13 +17,14 @@ export default function ProjectPage({
   model: string | null;
   children: ReactNode;
 }) {
+  const t = useT();
   return (
     <div className="page-scroll">
       <div className="page-inner">
         <div className="page-meta">
           <span>{documentsLabel(project.documents)}</span>
-          {project.chunks > 0 && <span>{counted(project.chunks, "фрагмент", "фрагмента", "фрагментов")}</span>}
-          {model && <span>отвечает модель {model}</span>}
+          {project.chunks > 0 && <span>{t("fragments.count", { count: project.chunks })}</span>}
+          {model && <span>{t("page.model", { model })}</span>}
         </div>
         {children}
       </div>

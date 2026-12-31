@@ -20,5 +20,5 @@ export async function copyText(text: string): Promise<void> {
   const copied = document.execCommand("copy");
   area.remove();
   if (before instanceof HTMLElement) before.focus();
-  if (!copied) throw new Error("буфер обмена недоступен");
+  if (!copied) throw new Error("clipboard unavailable"); // текст ошибки не показывается: вызывающий пишет свой
 }

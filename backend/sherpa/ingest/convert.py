@@ -2,6 +2,8 @@
 import re
 from pathlib import Path
 
+from ..errors import ProjectError
+
 SUPPORTED = {".md", ".txt", ".docx", ".pdf", ".rtf"}
 
 
@@ -20,7 +22,7 @@ def to_markdown(path: Path) -> str:
         return _pdf_to_markdown(path)
     if suffix == ".rtf":
         return _rtf_to_markdown(path)
-    raise ValueError(f"Неподдерживаемый формат: {path.name}")
+    raise ProjectError("convert.unsupported", name=path.name)
 
 
 def _docx_to_markdown(path: Path) -> str:

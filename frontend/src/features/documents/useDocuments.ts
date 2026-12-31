@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api/http";
+import { t } from "../../i18n";
 import type { ProjectInfo } from "../projects/api";
 import { deleteDocument, fetchDocuments, uploadDocuments, type DocInfo } from "./api";
 import { pickDocuments, type Picked } from "./files";
@@ -60,7 +61,7 @@ export function useDocuments(
         // Документ доступен поиску сразу после своей загрузки — показываем его, не дожидаясь остальных
         if (ev.type === "file_done" || ev.type === "done") refresh().catch(() => {});
       });
-      if (!finished) throw new Error("соединение с сервером прервалось до окончания загрузки");
+      if (!finished) throw new Error(t("upload.interrupted"));
     } catch (e) {
       update((u) => ({ ...u, active: false, error: errorText(e) }));
       refresh().catch(() => {});
@@ -76,15 +77,15 @@ export function useDocuments(
     }
     setWaiting(false);
     if (upload?.active) {
-      setNotice("Дождитесь окончания текущей загрузки: документы добавляются по очереди.");
+      setNotice(t("upload.wait_current"));
       return false;
     }
     const picked = pickDocuments(files, formats);
     if (picked.docs.length === 0 && !picked.registry) {
-      setNotice(`Среди выбранных файлов нет документов. Поддерживаются: ${formats.join(", ")}.`);
+      setNotice(t("upload.no_documents", { formats: formats.join(", ") }));
       return false;
     }
-    setNotice(picked.ignored > 0 ? `Пропущено файлов других форматов: ${picked.ignored}.` : null);
+    setNotice(picked.ignored > 0 ? t("upload.skipped", { count: picked.ignored }) : null);
     setUpload({
       projectId: project.id,
       active: true,
@@ -116,7 +117,7 @@ export function useDocuments(
     uploading: !!upload?.active,
     notice:
       waiting && uploadingElsewhere !== null
-        ? `Дождитесь окончания загрузки в проект «${uploadingElsewhere}»: документы добавляются по очереди.`
+        ? t("upload.wait_other", { name: uploadingElsewhere })
         : notice,
     add,
     remove,

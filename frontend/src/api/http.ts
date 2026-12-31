@@ -1,8 +1,14 @@
-/** Запросы к серверу: разбор ошибок и чтение потока событий (SSE). */
+/** Запросы к серверу: язык ответа, разбор ошибок и чтение потока событий (SSE). */
+import { language, t } from "../i18n";
+
+/** Запрос к серверу. Называет язык интерфейса: на нём сервер пишет свои сообщения. */
+export function request(url: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(url, { ...init, headers: { ...init.headers, "Accept-Language": language() } });
+}
 
 export async function jsonOrThrow(resp: Response): Promise<unknown> {
   if (!resp.ok) {
-    let detail = `Ошибка сервера: ${resp.status}`;
+    let detail = t("http.server_error", { status: resp.status });
     try {
       const body = (await resp.json()) as { detail?: unknown };
       if (typeof body.detail === "string") detail = body.detail;
@@ -26,7 +32,7 @@ export function json(method: string, body: unknown): RequestInit {
 export async function readEvents<T>(resp: Response, onEvent: (ev: T) => void): Promise<void> {
   if (!resp.ok || !resp.body) {
     await jsonOrThrow(resp);
-    throw new Error("Пустой ответ сервера");
+    throw new Error(t("http.empty"));
   }
   const reader = resp.body.getReader();
   const decoder = new TextDecoder();

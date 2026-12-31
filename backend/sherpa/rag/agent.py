@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from .. import config
 from ..events import Emit
 from ..llm import rate_limit_retry
+from ..texts import Text
 from . import search
 
 SYSTEM_PROMPT = """Ты — Sherpa, ассистент бизнес-аналитика по документам компании: \
@@ -140,14 +141,27 @@ def cited_ids(text: str) -> list[int]:
     return ids
 
 
+# Язык текстов, которые читает модель: промпт, описания инструментов, ответы инструментов.
+# От языка интерфейса он не зависит: модель отвечает на языке вопроса.
+PROMPT_LANGUAGE = "ru"
+
+
+class ToolProblem(ValueError):
+    """Модель вызвала инструмент неправильно. Текст получает и модель, и читатель шагов поиска."""
+
+    def __init__(self, key: str):
+        self.text = Text(key)
+        super().__init__(self.text.render(PROMPT_LANGUAGE))
+
+
 def parse_args(raw: str | None) -> dict:
     """Аргументы вызова инструмента. Модель иногда присылает не JSON или не объект — это ошибка вызова."""
     try:
         args = json.loads(raw or "{}")
     except json.JSONDecodeError:
-        raise ValueError("аргументы не являются корректным JSON") from None
+        raise ToolProblem("agent.bad_json") from None
     if not isinstance(args, dict):
-        raise ValueError("аргументы должны быть JSON-объектом")
+        raise ToolProblem("agent.not_object")
     return args
 
 
@@ -197,7 +211,7 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
             query = str(args.get("query") or "").strip()
             if not query:
                 # Пустой запрос вернул бы случайные фрагменты: полнотекстовой части не по чему искать
-                raise ValueError("не задан запрос (query)")
+                raise ToolProblem("agent.empty_query")
             rows = search.hybrid_search(conn, embed_client, project_id, query, args.get("doc_type"))
         elif name == "open_section":
             rows = search.open_section(conn, project_id, int(args.get("fragment_id", 0)))
@@ -242,7 +256,7 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
         resp = rate_limit_retry(
             llm.chat.completions.create,
             model=config.LLM_MODEL, messages=messages, tools=TOOLS, temperature=0,
-            on_wait=lambda s: emit("notice", {"message": f"Лимит запросов к API: пауза {s} с, затем повтор…"}),
+            on_wait=lambda s: emit("notice", {"message": Text("llm.rate_pause", seconds=s)}),
         )
         msg = resp.choices[0].message
         if not msg.tool_calls:
@@ -259,14 +273,14 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
             name = tc["function"]["name"]
             try:
                 args, problem = parse_args(tc["function"]["arguments"]), None
-            except ValueError as e:
-                args, problem = {}, str(e)
+            except ToolProblem as e:
+                args, problem = {}, e
             emit("tool_call", {"step": step, "name": name, "args": args})
             calls.append({"step": step, "name": name, "args": args})
             if problem:
                 # Инструмент не выполняем: модель получает ошибку и может повторить вызов правильно
                 output = f"Ошибка вызова: {problem}. Повтори вызов {name} с аргументами по описанию инструмента."
-                emit("error", {"message": f"{name}: {problem}"})
+                emit("error", {"message": Text("agent.tool_problem", name=name, problem=problem.text)})
                 messages.append({"role": "tool", "tool_call_id": tc["id"], "content": output})
                 continue
             try:
@@ -274,7 +288,7 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
             except Exception as e:  # ошибку инструмента отдаём модели, чтобы она могла исправиться
                 conn.rollback()
                 output = f"Ошибка инструмента: {e}"
-                emit("error", {"message": str(e)})
+                emit("error", {"message": e.text if isinstance(e, ToolProblem) else str(e)})
             messages.append({"role": "tool", "tool_call_id": tc["id"], "content": output})
     else:
         # Лимит шагов исчерпан: просим ответить по тому, что уже найдено
@@ -284,7 +298,7 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
         resp = rate_limit_retry(
             llm.chat.completions.create,
             model=config.LLM_MODEL, messages=messages, temperature=0,
-            on_wait=lambda s: emit("notice", {"message": f"Лимит запросов к API: пауза {s} с, затем повтор…"}),
+            on_wait=lambda s: emit("notice", {"message": Text("llm.rate_pause", seconds=s)}),
         )
         answer = _strip_thinking(resp.choices[0].message.content)
 

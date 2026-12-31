@@ -20,7 +20,7 @@ def get(conn, project_id: int) -> dict | None:
 def clean_title(name: str) -> str:
     name = " ".join(name.split())
     if not name:
-        raise ProjectError("Укажите название проекта")
+        raise ProjectError("project.no_name")
     return name
 
 

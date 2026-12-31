@@ -1,16 +1,15 @@
 """Общее для маршрутов: соединение с базой на один запрос и поиск проекта."""
 from contextlib import contextmanager
 
-from fastapi import HTTPException
-
 from ..storage import connection, projects
+from .errors import ApiError
 
 
 def connect():
     try:
         return connection.connect()
     except SystemExit:
-        raise HTTPException(503, "База недоступна. Запустите контейнер: docker compose up -d")
+        raise ApiError(503, "db.unavailable")
 
 
 @contextmanager
@@ -27,5 +26,5 @@ def db():
 def project_or_404(conn, project_id: int) -> dict:
     current = projects.get(conn, project_id)
     if current is None:
-        raise HTTPException(404, "Проект не найден: возможно, он удалён")
+        raise ApiError(404, "project.not_found")
     return current

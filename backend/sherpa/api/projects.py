@@ -1,9 +1,9 @@
 """Маршруты проектов: список, создание, переименование, удаление."""
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
-from ..errors import ProjectError
 from ..storage import projects
 from .deps import db
+from .errors import ApiError
 from .schemas import ProjectRequest, project_json
 
 router = APIRouter()
@@ -18,21 +18,15 @@ def list_projects():
 @router.post("/projects")
 def create_project(req: ProjectRequest):
     with db() as conn:
-        try:
-            return project_json(projects.create(conn, req.name))
-        except ProjectError as e:
-            raise HTTPException(400, str(e))
+        return project_json(projects.create(conn, req.name))
 
 
 @router.patch("/projects/{project_id}")
 def rename_project(project_id: int, req: ProjectRequest):
     with db() as conn:
-        try:
-            renamed = projects.rename(conn, project_id, req.name)
-        except ProjectError as e:
-            raise HTTPException(400, str(e))
+        renamed = projects.rename(conn, project_id, req.name)
         if renamed is None:
-            raise HTTPException(404, "Проект не найден: возможно, он удалён")
+            raise ApiError(404, "project.not_found")
         return project_json(renamed)
 
 
@@ -40,5 +34,5 @@ def rename_project(project_id: int, req: ProjectRequest):
 def delete_project(project_id: int):
     with db() as conn:
         if not projects.delete(conn, project_id):
-            raise HTTPException(404, "Проект не найден: возможно, он уже удалён")
+            raise ApiError(404, "project.already_deleted")
     return {"ok": True}

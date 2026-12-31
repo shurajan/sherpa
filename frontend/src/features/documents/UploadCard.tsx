@@ -1,16 +1,18 @@
+import { useT, type Key } from "../../i18n";
 import Notice from "../../shared/Notice";
-import type { UploadState } from "./upload";
+import type { UploadState, UploadStatus } from "./upload";
 
-const STATUS_LABEL: Record<string, string> = {
-  queued: "в очереди",
-  working: "обработка",
-  done: "добавлен",
-  replaced: "заменён",
-  error: "ошибка",
+const STATUS_LABEL: Record<UploadStatus, Key> = {
+  queued: "upload.status.queued",
+  working: "upload.status.working",
+  done: "upload.status.done",
+  replaced: "upload.status.replaced",
+  error: "upload.status.error",
 };
 
 /** Ход загрузки: строка на файл, итог и ошибки остаются на экране до закрытия. */
 export default function UploadCard({ upload, onDismiss }: { upload: UploadState; onDismiss: () => void }) {
+  const t = useT();
   const finished = upload.items.filter((i) => i.status !== "queued" && i.status !== "working").length;
   const s = upload.summary;
   return (
@@ -18,14 +20,14 @@ export default function UploadCard({ upload, onDismiss }: { upload: UploadState;
       <div className="upload-head">
         <span>
           {upload.active
-            ? `Загрузка: ${finished} из ${upload.items.length}`
+            ? t("upload.progress", { done: finished, total: upload.items.length })
             : upload.error
-              ? "Загрузка прервана"
-              : "Загрузка завершена"}
+              ? t("upload.aborted")
+              : t("upload.finished")}
         </span>
         {!upload.active && (
           <button className="link-btn" onClick={onDismiss}>
-            Скрыть
+            {t("action.hide")}
           </button>
         )}
       </div>
@@ -40,8 +42,8 @@ export default function UploadCard({ upload, onDismiss }: { upload: UploadState;
                 <span className="upload-status">
                   {item.status === "working" && item.progress > 0
                     ? `${Math.round(item.progress * 100)}%`
-                    : STATUS_LABEL[item.status]}
-                  {item.chunks !== null ? ` · ${item.chunks} фр.` : ""}
+                    : t(STATUS_LABEL[item.status])}
+                  {item.chunks !== null ? ` · ${t("upload.fragments_short", { count: item.chunks })}` : ""}
                 </span>
               </div>
               {item.status === "working" && (
@@ -58,10 +60,14 @@ export default function UploadCard({ upload, onDismiss }: { upload: UploadState;
       {upload.error && <Notice>{upload.error}</Notice>}
       {s && (
         <div className="upload-note">
-          Добавлено: {s.added}
-          {s.replaced > 0 ? ` · заменено: ${s.replaced}` : ""}
-          {s.failed > 0 ? ` · с ошибкой: ${s.failed}` : ""}
-          {s.updated > 0 ? ` · реквизиты обновлены у ${s.updated}` : ""}
+          {[
+            t("upload.summary.added", { count: s.added }),
+            s.replaced > 0 && t("upload.summary.replaced", { count: s.replaced }),
+            s.failed > 0 && t("upload.summary.failed", { count: s.failed }),
+            s.updated > 0 && t("upload.summary.updated", { count: s.updated }),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </div>
       )}
     </div>

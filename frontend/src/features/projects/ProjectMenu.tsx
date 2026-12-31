@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useT } from "../../i18n";
 import Confirm from "../../shared/Confirm";
 import Icon from "../../shared/Icon";
 import Menu from "../../shared/Menu";
@@ -34,6 +35,7 @@ export default function ProjectMenu({
   onRename: (name: string) => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
+  const t = useT();
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -41,15 +43,16 @@ export default function ProjectMenu({
     <div className="project-foot">
       {deleting && (
         <Confirm className="project-confirm" onConfirm={onDelete} onCancel={() => setDeleting(false)}>
-          Удалить проект «{project.name}»{project.documents > 0 ? `, его документы (${project.documents})` : ""} и
-          диалоги? Вернуть будет нельзя.
+          {project.documents > 0
+            ? t("project.delete_confirm_docs", { name: project.name, count: project.documents })
+            : t("project.delete_confirm", { name: project.name })}
         </Confirm>
       )}
       <div className="project-foot-row">
         {renaming ? (
           <NameInput
             initial={project.name}
-            placeholder="Название проекта"
+            placeholder={t("project.name")}
             onSubmit={async (name) => {
               await onRename(name);
               setRenaming(false);
@@ -58,7 +61,7 @@ export default function ProjectMenu({
           />
         ) : (
           <Menu
-            label={`Настройки проекта «${project.name}»`}
+            label={t("project.settings", { name: project.name })}
             triggerClassName="chip-btn project-menu"
             placement="top-start"
             trigger={
@@ -71,15 +74,15 @@ export default function ProjectMenu({
             items={[
               {
                 key: "documents",
-                label: "Документы",
+                label: t("project.documents"),
                 hint: documentsLabel(project.documents),
                 onSelect: () => onView("documents"),
               },
-              { key: "context", label: "Контекст", hint: contextHint, onSelect: () => onView("context") },
-              { key: "rename", label: "Переименовать", separated: true, onSelect: () => setRenaming(true) },
+              { key: "context", label: t("project.context"), hint: contextHint, onSelect: () => onView("context") },
+              { key: "rename", label: t("action.rename"), separated: true, onSelect: () => setRenaming(true) },
               {
                 key: "delete",
-                label: "Удалить проект",
+                label: t("project.delete"),
                 danger: true,
                 disabled: locked,
                 onSelect: () => setDeleting(true),
@@ -87,7 +90,7 @@ export default function ProjectMenu({
             ]}
           />
         )}
-        <span className="project-foot-meta">{uploading ? "идёт загрузка…" : documentsLabel(project.documents)}</span>
+        <span className="project-foot-meta">{uploading ? t("project.uploading") : documentsLabel(project.documents)}</span>
         {note && <span className="project-foot-note">{note}</span>}
       </div>
     </div>

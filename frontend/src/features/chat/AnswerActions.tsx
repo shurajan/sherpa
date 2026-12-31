@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { errorText } from "../../api/http";
+import { useT } from "../../i18n";
 import { copyText } from "../../shared/clipboard";
 import Icon from "../../shared/Icon";
 import Notice from "../../shared/Notice";
-import { counted } from "../../shared/plural";
 import { rate } from "./api";
 import { answerAsText } from "./citations";
 import type { Rating, Turn } from "./turn";
@@ -31,6 +31,7 @@ export default function AnswerActions({
   onOpenSources: () => void;
   onRated: (r: Rating) => void;
 }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [comment, setComment] = useState("");
@@ -46,7 +47,7 @@ export default function AnswerActions({
       setCopied(true);
       setTimeout(() => setCopied(false), COPIED_MS);
     } catch {
-      setErr("Не удалось скопировать: браузер не дал доступа к буферу обмена.");
+      setErr(t("answer.copy_failed"));
     }
   }
 
@@ -88,7 +89,7 @@ export default function AnswerActions({
     <div className="answer-actions">
       <div className="answer-actions-row">
         {turn.answer && (
-          <button className="icon-btn" title="Копировать ответ" aria-label="Копировать ответ" onClick={copy}>
+          <button className="icon-btn" title={t("answer.copy")} aria-label={t("answer.copy")} onClick={copy}>
             <Icon name={copied ? "check" : "copy"} />
           </button>
         )}
@@ -96,8 +97,8 @@ export default function AnswerActions({
           <>
             <button
               className={`icon-btn ${rating === "correct" ? "rated-good" : ""}`}
-              title="Ответ верный"
-              aria-label="Ответ верный"
+              title={t("answer.correct")}
+              aria-label={t("answer.correct")}
               aria-pressed={rating === "correct"}
               disabled={busy}
               onClick={() => vote("correct")}
@@ -106,8 +107,8 @@ export default function AnswerActions({
             </button>
             <button
               className={`icon-btn ${rating === "incorrect" ? "rated-bad" : ""}`}
-              title="Ответ неверный"
-              aria-label="Ответ неверный"
+              title={t("answer.incorrect")}
+              aria-label={t("answer.incorrect")}
               aria-pressed={rating === "incorrect"}
               disabled={busy}
               onClick={() => vote("incorrect")}
@@ -119,23 +120,23 @@ export default function AnswerActions({
         {turn.sources.length > 0 && (
           <button className="chip-btn" onClick={onOpenSources}>
             <Icon name="sources" size={16} />
-            {counted(turn.sources.length, "источник", "источника", "источников")}
+            {t("answer.sources", { count: turn.sources.length })}
           </button>
         )}
         {turn.trace.length > 0 && (
           <button className="chip-btn" aria-expanded={stepsOpen} aria-controls={stepsId} onClick={onToggleSteps}>
             <Icon name="steps" size={16} />
-            Шаги поиска
+            {t("steps.title")}
           </button>
         )}
         {rating && !saved && !commentOpen && (
           <button className="link-btn" onClick={() => setCommentOpen(true)}>
-            Добавить комментарий
+            {t("answer.add_comment")}
           </button>
         )}
-        {saved && <span className="answer-actions-saved">Комментарий сохранён</span>}
+        {saved && <span className="answer-actions-saved">{t("answer.comment_saved")}</span>}
         <span className="sr-only" role="status">
-          {copied ? "Ответ скопирован" : ""}
+          {copied ? t("answer.copied") : ""}
         </span>
       </div>
       {err && <Notice compact>{err}</Notice>}
@@ -145,16 +146,16 @@ export default function AnswerActions({
             autoFocus
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder="Что не так с ответом или чем он хорош"
-            aria-label="Комментарий к оценке"
+            placeholder={t("answer.comment.placeholder")}
+            aria-label={t("answer.comment.label")}
             rows={2}
           />
           <div className="rating-comment-actions">
             <button className="btn btn-small" disabled={busy} onClick={saveComment}>
-              Сохранить
+              {t("action.save")}
             </button>
             <button className="link-btn" onClick={() => setCommentOpen(false)}>
-              Отмена
+              {t("action.cancel")}
             </button>
           </div>
         </div>

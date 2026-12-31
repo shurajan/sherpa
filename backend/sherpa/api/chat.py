@@ -1,5 +1,5 @@
 """Маршруты чата: вопрос по документам проекта и оценка ответа."""
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 
 from .. import config
 from ..errors import ProjectError
@@ -7,6 +7,7 @@ from ..events import Emit
 from ..rag import agent
 from ..storage import context, conversations, query_log
 from .deps import connect, db, project_or_404
+from .errors import ApiError, language
 from .schemas import ChatRequest, RateRequest, conversation_json, source_json
 from .sse import stream
 
@@ -36,7 +37,7 @@ def source_ids(turns: list[dict]) -> list[int]:
 def chat(req: ChatRequest, request: Request):
     question = req.question.strip()
     if not question:
-        raise HTTPException(400, "Пустой вопрос")
+        raise ApiError(400, "chat.empty_question")
     llm, embedder = request.app.state.llm, request.app.state.embedder
 
     def work(emit: Emit) -> None:
@@ -44,18 +45,15 @@ def chat(req: ChatRequest, request: Request):
         try:
             current = project_or_404(conn, req.project_id)
             if current["chunks"] == 0:
-                raise ProjectError("В проекте нет документов. Добавьте документы и повторите вопрос.")
+                raise ProjectError("project.no_documents")
             if current["embed_model"] != config.EMBED_MODEL:
-                raise ProjectError(
-                    f"Проект создан с моделью эмбеддингов «{current['embed_model']}», а сейчас задана "
-                    f"«{config.EMBED_MODEL}». Создайте новый проект и добавьте документы заново."
-                )
+                raise ProjectError("project.embed_mismatch_chat", was=current["embed_model"], now=config.EMBED_MODEL)
             conversation_id = req.conversation_id
             past: list[dict] = []
             if conversation_id is not None:
                 found = conversations.get(conn, conversation_id)
                 if found is None or found["project_id"] != current["id"]:
-                    raise ProjectError("Диалог не найден: возможно, он удалён. Начните новый диалог.")
+                    raise ProjectError("conversation.not_found_ask")
                 past = conversations.turns(conn, conversation_id, last=HISTORY_TURNS)
 
             # Термины ищутся в вопросе и в прошлых вопросах, которые видит модель: уточнение вроде
@@ -74,7 +72,7 @@ def chat(req: ChatRequest, request: Request):
             if conversation_id is None:
                 conversation_id = conversations.create(conn, current["id"], conversations.title_from(question))
             elif not conversations.touch(conn, conversation_id):
-                raise ProjectError("Диалог удалён, пока готовился ответ. Задайте вопрос в новом диалоге.")
+                raise ProjectError("conversation.deleted_meanwhile")
             sources = [source_json(r) for r in result.sources]
             log_id = query_log.add(conn, config.LLM_MODEL, current["name"], question, result.tool_calls,
                                    result.seen_ids, result.answer, conversation_id, sources,
@@ -92,14 +90,14 @@ def chat(req: ChatRequest, request: Request):
         finally:
             conn.close()
 
-    return stream(work)
+    return stream(work, language(request))
 
 
 @router.post("/rate")
 def rate(req: RateRequest):
     with db() as conn:
         if not query_log.rate(conn, req.log_id, req.rating):
-            raise HTTPException(404, "Запись журнала не найдена")
+            raise ApiError(404, "log.not_found")
         # Повторная оценка приходит без комментария и не должна его стирать
         if "comment" in req.model_fields_set:
             query_log.set_comment(conn, req.log_id, (req.comment or "").strip() or None)

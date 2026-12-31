@@ -1,4 +1,4 @@
-import { json, jsonOrThrow } from "../../api/http";
+import { json, jsonOrThrow, request } from "../../api/http";
 
 export interface ProjectInfo {
   id: number;
@@ -10,17 +10,17 @@ export interface ProjectInfo {
 }
 
 export async function fetchProjects(): Promise<ProjectInfo[]> {
-  return (await jsonOrThrow(await fetch("/api/projects"))) as ProjectInfo[];
+  return (await jsonOrThrow(await request("/api/projects"))) as ProjectInfo[];
 }
 
 export async function createProject(name: string): Promise<ProjectInfo> {
-  return (await jsonOrThrow(await fetch("/api/projects", json("POST", { name })))) as ProjectInfo;
+  return (await jsonOrThrow(await request("/api/projects", json("POST", { name })))) as ProjectInfo;
 }
 
 export async function renameProject(id: number, name: string): Promise<ProjectInfo> {
-  return (await jsonOrThrow(await fetch(`/api/projects/${id}`, json("PATCH", { name })))) as ProjectInfo;
+  return (await jsonOrThrow(await request(`/api/projects/${id}`, json("PATCH", { name })))) as ProjectInfo;
 }
 
 export async function deleteProject(id: number): Promise<void> {
-  await jsonOrThrow(await fetch(`/api/projects/${id}`, { method: "DELETE" }));
+  await jsonOrThrow(await request(`/api/projects/${id}`, { method: "DELETE" }));
 }

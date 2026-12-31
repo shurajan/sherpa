@@ -4,15 +4,15 @@ import tempfile
 import threading
 from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Request, UploadFile
 
 from .. import config
-from ..errors import ProjectError
 from ..events import Emit
 from ..ingest import convert, pipeline
 from ..ingest.registry import REGISTRY_FILE, normalize_name, read_registry
 from ..storage import documents
 from .deps import connect, db, project_or_404
+from .errors import ApiError, language
 from .schemas import document_json, source_json
 from .sse import stream
 
@@ -47,12 +47,12 @@ def save_uploads(files: list[UploadFile], folder: Path) -> tuple[list[tuple[str,
             shutil.copyfileobj(upload.file, out)
         size += target.stat().st_size
         if size > limit:
-            raise HTTPException(413, f"Файлы больше {config.MAX_UPLOAD_MB} МБ за одну загрузку (MAX_UPLOAD_MB)")
+            raise ApiError(413, "upload.too_big", limit=config.MAX_UPLOAD_MB)
         if is_registry:
             try:
                 registry = target.read_text(encoding="utf-8-sig")
             except UnicodeDecodeError:
-                raise HTTPException(400, f"{REGISTRY_FILE} должен быть в кодировке UTF-8")
+                raise ApiError(400, "registry.not_utf8", file=REGISTRY_FILE) from None
         else:
             saved.append((name, target))
     return sorted(saved), registry
@@ -62,19 +62,15 @@ def save_uploads(files: list[UploadFile], folder: Path) -> tuple[list[tuple[str,
 def add_documents(project_id: int, request: Request, files: list[UploadFile] = File()):
     """Добавляет документы в проект. registry.csv среди файлов задаёт реквизиты документов."""
     if not _upload_lock.acquire(blocking=False):
-        raise HTTPException(409, "Уже идёт загрузка документов. Дождитесь её окончания.")
+        raise ApiError(409, "upload.busy")
     folder = Path(tempfile.mkdtemp(prefix="sherpa-upload-"))
     try:
         with db() as conn:
             current = project_or_404(conn, project_id)
         saved, registry_text = save_uploads(files, folder)
-        try:
-            registry = read_registry(registry_text) if registry_text is not None else {}
-        except ProjectError as e:
-            raise HTTPException(400, str(e))
+        registry = read_registry(registry_text) if registry_text is not None else {}
         if not saved and not registry:
-            formats = ", ".join(sorted(convert.SUPPORTED))
-            raise HTTPException(400, f"Среди файлов нет документов. Поддерживаются: {formats}")
+            raise ApiError(400, "upload.no_documents", formats=", ".join(sorted(convert.SUPPORTED)))
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
         _upload_lock.release()
@@ -93,14 +89,14 @@ def add_documents(project_id: int, request: Request, files: list[UploadFile] = F
             shutil.rmtree(folder, ignore_errors=True)
             _upload_lock.release()
 
-    return stream(work)
+    return stream(work, language(request))
 
 
 @router.delete("/documents/{doc_id}")
 def delete_document(doc_id: str):
     with db() as conn:
         if not documents.delete(conn, doc_id):
-            raise HTTPException(404, "Документ не найден: возможно, он уже удалён")
+            raise ApiError(404, "document.not_found")
     return {"ok": True}
 
 
@@ -115,5 +111,5 @@ def chunk(chunk_id: int):
     with db() as conn:
         row = documents.chunk(conn, chunk_id)
     if row is None:
-        raise HTTPException(404, "Фрагмент не найден")
+        raise ApiError(404, "fragment.not_found")
     return source_json(row)

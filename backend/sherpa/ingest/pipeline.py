@@ -9,6 +9,7 @@ from .. import config, llm
 from ..errors import ProjectError
 from ..events import Emit
 from ..storage import documents
+from ..texts import Text
 from . import chunker, convert
 from .registry import describe
 
@@ -22,15 +23,12 @@ def add_documents(conn, embed_client, project: dict, files: list[tuple[str, Path
     тогда каждый документ — отдельная транзакция.
     """
     if project["embed_model"] != config.EMBED_MODEL:
-        raise ProjectError(
-            f"Проект создан с моделью эмбеддингов «{project['embed_model']}», а сейчас задана "
-            f"«{config.EMBED_MODEL}». Векторы разных моделей несравнимы: создайте новый проект."
-        )
+        raise ProjectError("project.embed_mismatch_upload", was=project["embed_model"], now=config.EMBED_MODEL)
     project_id = project["id"]
     seen: set[str] = set()
     added = replaced = failed = 0
 
-    def fail(name: str, message: str) -> None:
+    def fail(name: str, message: Text) -> None:
         nonlocal failed
         failed += 1
         emit("file_error", {"name": name, "message": message})
@@ -38,17 +36,20 @@ def add_documents(conn, embed_client, project: dict, files: list[tuple[str, Path
     for index, (name, path) in enumerate(files, 1):
         emit("file_start", {"name": name, "index": index, "total": len(files)})
         if name in seen:
-            fail(name, "в наборе два файла с таким именем — загружен первый")
+            fail(name, Text("upload.duplicate_name"))
             continue
         seen.add(name)
         try:
             found_title, chunks = chunker.split(convert.to_markdown(path))
+        except ProjectError as e:
+            fail(name, Text("upload.unreadable", reason=e.text))
+            continue
         except Exception as e:
             # В тексте ошибки библиотеки — путь временной копии; пользователю нужно имя файла
-            fail(name, f"не удалось прочитать: {str(e).replace(str(path), name)}")
+            fail(name, Text("upload.unreadable", reason=str(e).replace(str(path), name)))
             continue
         if not chunks:
-            fail(name, "в файле нет текста (скан без текстового слоя?)")
+            fail(name, Text("upload.no_text"))
             continue
         doc = describe(name, registry.get(name), found_title)
 
@@ -64,7 +65,7 @@ def add_documents(conn, embed_client, project: dict, files: list[tuple[str, Path
 
         vectors = llm.embed(
             embed_client, inputs, on_batch=on_batch,
-            on_wait=lambda s: emit("notice", {"message": f"Лимит запросов к API: пауза {s} с, затем повтор…"}),
+            on_wait=lambda s: emit("notice", {"message": Text("llm.rate_pause", seconds=s)}),
         )
 
         was_replaced = documents.save(conn, project_id, doc, chunks, vectors)

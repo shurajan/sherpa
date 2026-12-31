@@ -1,4 +1,5 @@
 /** Ссылки на источники в тексте ответа: как их найти и как показать читателю. */
+import { t } from "../../i18n";
 import { sourceMeta, type Source } from "../../shared/source";
 
 // Группа ссылок — квадратные скобки с номером внутри: [#12], [#12, #13]. Тот же шаблон, что в проверке
@@ -27,5 +28,5 @@ export function answerAsText(answer: string, sources: Source[]): string {
   );
   if (sources.length === 0) return text;
   const list = sources.map((s, i) => `${i + 1}. ${s.title}, ${sourceMeta(s)} — ${s.path}`);
-  return `${text}\n\nИсточники:\n${list.join("\n")}`;
+  return `${text}\n\n${t("copy.sources")}\n${list.join("\n")}`;
 }

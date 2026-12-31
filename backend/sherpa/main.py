@@ -13,6 +13,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import api, config, llm
+from .api.errors import install as install_error_texts
 from .storage import connection, projects
 
 DIST = config.ROOT / "frontend" / "dist"
@@ -27,6 +28,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Sherpa", lifespan=lifespan)
 app.include_router(api.router)
+install_error_texts(app)
 
 if DIST.is_dir():
     app.mount("/", StaticFiles(directory=DIST, html=True), name="static")

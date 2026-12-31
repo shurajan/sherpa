@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useT } from "../../i18n";
 import Icon from "../../shared/Icon";
 import { sourceMeta, type Source } from "../../shared/source";
 
@@ -19,6 +20,7 @@ export default function SourcePanel({
   onSelect: (id: number) => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const panel = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const index = Math.max(
@@ -54,7 +56,7 @@ export default function SourcePanel({
     <aside
       ref={panel}
       className="source-panel"
-      aria-label="Источник ответа"
+      aria-label={t("source.panel")}
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === "Escape") close();
@@ -64,12 +66,12 @@ export default function SourcePanel({
     >
       <div className="source-panel-head">
         <span className="source-panel-count" aria-live="polite">
-          Источник {index + 1} из {sources.length}
+          {t("source.count", { index: index + 1, total: sources.length })}
         </span>
         <button
           className="icon-btn"
-          title="Предыдущий источник"
-          aria-label="Предыдущий источник"
+          title={t("source.prev")}
+          aria-label={t("source.prev")}
           disabled={index === 0}
           onClick={() => go(-1)}
         >
@@ -77,14 +79,14 @@ export default function SourcePanel({
         </button>
         <button
           className="icon-btn"
-          title="Следующий источник"
-          aria-label="Следующий источник"
+          title={t("source.next")}
+          aria-label={t("source.next")}
           disabled={index === sources.length - 1}
           onClick={() => go(1)}
         >
           <Icon name="next" />
         </button>
-        <button className="icon-btn" title="Закрыть" aria-label="Закрыть источник" onClick={close}>
+        <button className="icon-btn" title={t("action.close")} aria-label={t("source.close")} onClick={close}>
           <Icon name="close" />
         </button>
       </div>
@@ -93,13 +95,11 @@ export default function SourcePanel({
         <div className="source-meta">{sourceMeta(source)}</div>
         <div className="source-path">{source.path}</div>
         {source.stale && (
-          <div className="source-stale-note">
-            Документ изменён или удалён после ответа. Текст показан на момент ответа, в проекте этого фрагмента уже нет.
-          </div>
+          <div className="source-stale-note">{t("source.stale")}</div>
         )}
         <div className="source-text">{source.text}</div>
-        <div className="source-id" title="Под этим номером фрагмент виден в шагах поиска и в списке фрагментов документа">
-          Фрагмент #{source.id}
+        <div className="source-id" title={t("source.id_hint")}>
+          {t("source.id", { id: source.id })}
         </div>
       </div>
     </aside>

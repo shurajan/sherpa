@@ -401,7 +401,10 @@ summary:focus-visible {
   gap: var(--space-1);
 }
 
+/* Варианты делят свободную ширину поровну: короткий набор не оставляет пустого места справа */
 .segmented label {
+  flex: 1 0 auto;
+  text-align: center;
   cursor: pointer;
   user-select: none;
 }
@@ -520,6 +523,11 @@ summary:focus-visible {
   margin-bottom: var(--space-3);
   font-size: var(--font-size-caption);
   color: var(--color-text-muted);
+}
+
+/* Следующая настройка отделена от предыдущей */
+.settings-label:not(:first-child) {
+  margin-top: var(--space-6);
 }
 
 /* --- Боковая панель: диалоги проекта, настройки --- */

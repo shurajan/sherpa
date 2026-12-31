@@ -1,27 +1,27 @@
 import { useState } from "react";
+import { formatDayTime, t, useT, type Key } from "../../i18n";
 import Confirm from "../../shared/Confirm";
 import Icon from "../../shared/Icon";
 import Menu from "../../shared/Menu";
 import NameInput from "../../shared/NameInput";
-import { counted } from "../../shared/plural";
 import type { ConversationInfo } from "./turn";
 
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Заголовок группы по дате последнего ответа: чем старше диалог, тем крупнее промежуток. */
-function period(iso: string, today: number): string {
+function period(iso: string, today: number): Key {
   const time = new Date(iso).getTime();
-  if (time >= today) return "Сегодня";
-  if (time >= today - DAY) return "Вчера";
-  if (time >= today - 7 * DAY) return "Предыдущие 7 дней";
-  if (time >= today - 30 * DAY) return "Предыдущие 30 дней";
-  return "Раньше";
+  if (time >= today) return "period.today";
+  if (time >= today - DAY) return "period.yesterday";
+  if (time >= today - 7 * DAY) return "period.week";
+  if (time >= today - 30 * DAY) return "period.month";
+  return "period.earlier";
 }
 
-function grouped(conversations: ConversationInfo[]): { title: string; items: ConversationInfo[] }[] {
+function grouped(conversations: ConversationInfo[]): { title: Key; items: ConversationInfo[] }[] {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const groups: { title: string; items: ConversationInfo[] }[] = [];
+  const groups: { title: Key; items: ConversationInfo[] }[] = [];
   for (const c of conversations) {
     const title = period(c.updated_at, today);
     const last = groups[groups.length - 1];
@@ -32,13 +32,7 @@ function grouped(conversations: ConversationInfo[]): { title: string; items: Con
 }
 
 function details(c: ConversationInfo): string {
-  const date = new Date(c.updated_at).toLocaleString("ru-RU", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return `${c.title} — ${date}, ${counted(c.turns, "вопрос", "вопроса", "вопросов")}`;
+  return t("conversations.details", { title: c.title, date: formatDayTime(c.updated_at), count: c.turns });
 }
 
 /** Диалоги открытого проекта по датам: к любому можно вернуться, переименовать его или удалить. */
@@ -60,16 +54,17 @@ export default function ConversationsList({
   onRename: (id: number, title: string) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
 }) {
+  const t = useT();
   const [renaming, setRenaming] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
 
-  if (conversations.length === 0) return <div className="nav-empty">Здесь появятся диалоги проекта.</div>;
+  if (conversations.length === 0) return <div className="nav-empty">{t("conversations.empty")}</div>;
 
   return (
     <>
       {grouped(conversations).map((group) => (
-        <section key={group.title} className="nav-group" aria-label={group.title}>
-          <h2 className="nav-group-title">{group.title}</h2>
+        <section key={group.title} className="nav-group" aria-label={t(group.title)}>
+          <h2 className="nav-group-title">{t(group.title)}</h2>
           {group.items.map((c) => {
             const active = c.id === activeId;
             if (renaming === c.id) {
@@ -77,7 +72,7 @@ export default function ConversationsList({
                 <NameInput
                   key={c.id}
                   initial={c.title}
-                  placeholder="Название диалога"
+                  placeholder={t("conversations.name")}
                   onSubmit={async (title) => {
                     await onRename(c.id, title);
                     setRenaming(null);
@@ -99,13 +94,13 @@ export default function ConversationsList({
                     {c.title}
                   </button>
                   <Menu
-                    label={`Действия с диалогом «${c.title}»`}
+                    label={t("conversations.actions", { title: c.title })}
                     triggerClassName="icon-btn nav-row-menu"
                     trigger={<Icon name="dots" />}
                     placement="bottom-end"
                     items={[
-                      { key: "rename", label: "Переименовать", onSelect: () => setRenaming(c.id) },
-                      { key: "delete", label: "Удалить", danger: true, disabled: locked, onSelect: () => setDeleting(c.id) },
+                      { key: "rename", label: t("action.rename"), onSelect: () => setRenaming(c.id) },
+                      { key: "delete", label: t("action.delete"), danger: true, disabled: locked, onSelect: () => setDeleting(c.id) },
                     ]}
                   />
                 </div>
@@ -117,7 +112,7 @@ export default function ConversationsList({
                     }}
                     onCancel={() => setDeleting(null)}
                   >
-                    Удалить диалог? Вернуть будет нельзя.
+                    {t("conversations.delete_confirm")}
                   </Confirm>
                 )}
               </div>

@@ -1,3 +1,4 @@
+import { useT } from "../../i18n";
 import type { UploadState } from "./upload";
 
 /**
@@ -13,26 +14,30 @@ export default function UploadStatus({
   onDetails: () => void;
   onDismiss: () => void;
 }) {
+  const t = useT();
   const total = upload.items.length;
   const finished = upload.items.filter((i) => i.status !== "queued" && i.status !== "working").length;
   const failed = upload.summary?.failed ?? upload.items.filter((i) => i.status === "error").length;
   const problem = !!upload.error || failed > 0;
+  const done = finished - failed;
   const text = upload.active
-    ? `Загрузка документов: ${finished} из ${total}`
+    ? t("upload.line.progress", { done: finished, total })
     : upload.error
-      ? "Загрузка документов прервана"
+      ? t("upload.line.aborted")
       : total === 0
-        ? "Реквизиты документов обновлены" // загружен только registry.csv
-        : `Документы загружены: ${finished - failed} из ${total}${failed > 0 ? `, с ошибкой: ${failed}` : ""}`;
+        ? t("upload.line.registry") // загружен только registry.csv
+        : failed > 0
+          ? t("upload.line.done_failed", { done, total, failed })
+          : t("upload.line.done", { done, total });
   return (
     <div className={`upload-status ${problem ? "upload-status-problem" : ""}`} role="status">
       <span className="upload-status-text">{text}</span>
       <button className="link-btn" onClick={onDetails}>
-        Подробнее
+        {t("action.details")}
       </button>
       {!upload.active && (
         <button className="link-btn" onClick={onDismiss}>
-          Скрыть
+          {t("action.hide")}
         </button>
       )}
       {upload.active && total > 0 && (

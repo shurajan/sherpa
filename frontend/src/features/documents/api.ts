@@ -1,4 +1,4 @@
-import { jsonOrThrow, readEvents } from "../../api/http";
+import { jsonOrThrow, readEvents, request } from "../../api/http";
 import type { Source } from "../../shared/source";
 import type { UploadEvent } from "./upload";
 
@@ -21,7 +21,7 @@ export interface ChunkRef {
 }
 
 export async function fetchDocuments(projectId: number): Promise<DocInfo[]> {
-  return (await jsonOrThrow(await fetch(`/api/projects/${projectId}/documents`))) as DocInfo[];
+  return (await jsonOrThrow(await request(`/api/projects/${projectId}/documents`))) as DocInfo[];
 }
 
 /** Добавляет документы в проект. Файл с именем уже загруженного документа заменяет его. */
@@ -32,17 +32,17 @@ export async function uploadDocuments(
 ): Promise<void> {
   const form = new FormData();
   for (const f of files) form.append("files", f, f.name);
-  await readEvents(await fetch(`/api/projects/${projectId}/documents`, { method: "POST", body: form }), onEvent);
+  await readEvents(await request(`/api/projects/${projectId}/documents`, { method: "POST", body: form }), onEvent);
 }
 
 export async function deleteDocument(id: string): Promise<void> {
-  await jsonOrThrow(await fetch(`/api/documents/${encodeURIComponent(id)}`, { method: "DELETE" }));
+  await jsonOrThrow(await request(`/api/documents/${encodeURIComponent(id)}`, { method: "DELETE" }));
 }
 
 export async function fetchDocChunks(docId: string): Promise<ChunkRef[]> {
-  return (await jsonOrThrow(await fetch(`/api/documents/${encodeURIComponent(docId)}/chunks`))) as ChunkRef[];
+  return (await jsonOrThrow(await request(`/api/documents/${encodeURIComponent(docId)}/chunks`))) as ChunkRef[];
 }
 
 export async function fetchChunk(id: number): Promise<Source> {
-  return (await jsonOrThrow(await fetch(`/api/chunks/${id}`))) as Source;
+  return (await jsonOrThrow(await request(`/api/chunks/${id}`))) as Source;
 }

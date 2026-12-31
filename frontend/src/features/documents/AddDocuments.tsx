@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { useT } from "../../i18n";
 
 /** Две кнопки выбора: файлы и папка. Выбранное сразу уходит в onFiles. */
 export default function AddDocuments({
@@ -12,6 +13,7 @@ export default function AddDocuments({
   primary?: boolean;
   onFiles: (files: File[]) => void;
 }) {
+  const t = useT();
   const filesInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
 
@@ -28,17 +30,17 @@ export default function AddDocuments({
         disabled={disabled}
         onClick={() => filesInput.current?.click()}
       >
-        + Файлы
+        {t("documents.add_files")}
       </button>
       <button className="btn btn-small" disabled={disabled} onClick={() => folderInput.current?.click()}>
-        + Папка
+        {t("documents.add_folder")}
       </button>
       <input
         ref={filesInput}
         type="file"
         hidden
         multiple
-        aria-label="Добавить файлы"
+        aria-label={t("documents.add_files.label")}
         accept={[...formats, ".csv"].join(",")}
         onChange={(e) => picked(e.target)}
       />
@@ -47,7 +49,7 @@ export default function AddDocuments({
         type="file"
         hidden
         multiple
-        aria-label="Добавить папку"
+        aria-label={t("documents.add_folder.label")}
         {...({ webkitdirectory: "" } as object)}
         onChange={(e) => picked(e.target)}
       />

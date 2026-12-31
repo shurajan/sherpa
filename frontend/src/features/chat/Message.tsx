@@ -1,12 +1,11 @@
 import { useId, useState } from "react";
+import { useT } from "../../i18n";
 import Notice from "../../shared/Notice";
 import type { Source } from "../../shared/source";
 import AnswerActions from "./AnswerActions";
 import { CITATION_GROUP, CITATION_NUMBER, ONLY_NUMBERS, ordinals, UNKNOWN_MARK } from "./citations";
 import StepsTrace from "./StepsTrace";
 import type { Rating, Turn } from "./turn";
-
-const STALE_HINT = " (документ изменён или удалён после ответа)";
 
 function AnswerText({
   text,
@@ -20,6 +19,7 @@ function AnswerText({
   openSource: number | null;
   onCite: (id: number) => void;
 }) {
+  const t = useT();
   const known = new Map(sources.map((s) => [s.id, s]));
   const order = ordinals(sources);
   // split с захватывающей группой кладёт найденное на нечётные места: сначала группы ссылок, внутри них — номера
@@ -38,7 +38,7 @@ function AnswerText({
               const src = known.get(id);
               if (!src) {
                 return (
-                  <span key={j} className="cite cite-unknown" title="Фрагмент не встречался в результатах поиска">
+                  <span key={j} className="cite cite-unknown" title={t("cite.unknown")}>
                     {UNKNOWN_MARK}
                   </span>
                 );
@@ -47,8 +47,8 @@ function AnswerText({
                 <button
                   key={j}
                   className={`cite ${src.stale ? "cite-stale" : ""} ${openSource === id ? "active" : ""}`}
-                  title={`${src.title} — ${src.path}${src.stale ? STALE_HINT : ""}`}
-                  aria-label={`Источник ${order.get(id)}: ${src.title}, ${src.path}`}
+                  title={src.stale ? t("cite.stale", { title: src.title, path: src.path }) : `${src.title} — ${src.path}`}
+                  aria-label={t("cite.label", { number: order.get(id) ?? 0, title: src.title, path: src.path })}
                   onClick={() => onCite(id)}
                 >
                   {order.get(id)}
@@ -74,6 +74,7 @@ export default function Message({
   onCite: (id: number) => void;
   onRated: (r: Rating) => void;
 }) {
+  const t = useT();
   const stepsId = useId();
   // Шаги открывает читатель; сами они раскрываются, только если в них ошибка или замечание
   const [stepsChoice, setStepsChoice] = useState<boolean | null>(null);
@@ -87,7 +88,7 @@ export default function Message({
       <div className="assistant">
         {turn.status === "running" && (
           <div className="thinking">
-            Ищу в документах
+            {t("message.searching")}
             <span className="dots">
               <span>.</span>
               <span>.</span>
@@ -95,25 +96,22 @@ export default function Message({
             </span>
           </div>
         )}
-        {turn.status === "error" && <Notice>Ошибка: {turn.error}</Notice>}
+        {turn.status === "error" && <Notice>{t("message.error", { error: turn.error ?? "" })}</Notice>}
         {turn.answer && (
           <>
             <AnswerText text={turn.answer} sources={turn.sources} openSource={openSource} onCite={onCite} />
             {unknown > 0 && (
               <Notice kind="warning">
                 {unknown === 1
-                  ? `Одна ссылка в ответе ведёт на фрагмент, которого не было в результатах поиска. В тексте она отмечена знаком «${UNKNOWN_MARK}»: проверить её по документам нельзя.`
-                  : `Ссылок на фрагменты, которых не было в результатах поиска: ${unknown}. В тексте они отмечены знаком «${UNKNOWN_MARK}»: проверить их по документам нельзя.`}
+                  ? t("message.unknown_one", { mark: UNKNOWN_MARK })
+                  : t("message.unknown_many", { count: unknown, mark: UNKNOWN_MARK })}
               </Notice>
             )}
             {turn.sources.some((s) => s.stale) && (
-              <div className="muted-note">
-                Зачёркнутые ссылки ведут на фрагменты, изменённые или удалённые из проекта после этого ответа: их
-                текст показан на момент ответа. Чтобы свериться с действующей редакцией, задайте вопрос заново.
-              </div>
+              <div className="muted-note">{t("message.stale")}</div>
             )}
             {turn.status === "done" && turn.sources.length === 0 && unknown === 0 && (
-              <div className="muted-note">Ответ без ссылок на источники.</div>
+              <div className="muted-note">{t("message.no_sources")}</div>
             )}
           </>
         )}

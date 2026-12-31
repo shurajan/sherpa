@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api/http";
+import { t } from "../../i18n";
 import type { ProjectInfo } from "../projects/api";
 import { deleteConversation, fetchConversation, fetchConversations, renameConversation, streamChat } from "./api";
 import { applyEvent, newTurn, storedTurn, type ConversationInfo, type Rating, type Turn } from "./turn";
@@ -125,7 +126,7 @@ export function useChat(project: ProjectInfo | null) {
         }
         setLists((all) => ({ ...all, [pid]: [saved, ...(all[pid] ?? []).filter((c) => c.id !== saved.id)] }));
       });
-      if (!finished) throw new Error("соединение с сервером прервалось, ответ не получен");
+      if (!finished) throw new Error(t("chat.interrupted"));
     } catch (e) {
       const text = errorText(e);
       setTurns(k, (ts) => ts.map((t, i) => (i === idx ? { ...t, status: "error", error: text } : t)));

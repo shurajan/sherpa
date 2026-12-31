@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useT } from "../../i18n";
 import Icon from "../../shared/Icon";
 
 /** Короткое имя модели: поставщик перед косой чертой читателю не нужен. */
@@ -32,6 +33,7 @@ export default function Composer({
   canAttach: boolean;
   onAttach: (files: File[]) => void;
 }) {
+  const t = useT();
   const [text, setText] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
@@ -51,8 +53,8 @@ export default function Composer({
           ref={ref}
           value={text}
           rows={1}
-          placeholder={hint ?? "Спросите про документы проекта"}
-          aria-label="Вопрос по документам проекта"
+          placeholder={hint ?? t("composer.placeholder")}
+          aria-label={t("composer.label")}
           disabled={disabled}
           onChange={(e) => {
             setText(e.target.value);
@@ -70,14 +72,14 @@ export default function Composer({
         <div className="composer-row">
           <button className="chip-btn" disabled={!canAttach} onClick={() => files.current?.click()}>
             <Icon name="attach" size={16} />
-            Документы
+            {t("composer.documents")}
           </button>
           <input
             ref={files}
             type="file"
             hidden
             multiple
-            aria-label="Добавить документы в проект"
+            aria-label={t("composer.attach")}
             accept={[...formats, ".csv"].join(",")}
             onChange={(e) => {
               const picked = Array.from(e.target.files ?? []);
@@ -86,14 +88,14 @@ export default function Composer({
             }}
           />
           {model && (
-            <span className="composer-model" title={`Модель, которая отвечает на вопросы: ${model}`}>
+            <span className="composer-model" title={t("composer.model", { model })}>
               {shortModel(model)}
             </span>
           )}
           <button
             className="send-btn"
-            title="Отправить (Enter)"
-            aria-label={busy ? "Идёт поиск" : "Отправить"}
+            title={t("composer.send_hint")}
+            aria-label={t(busy ? "composer.searching" : "composer.send")}
             onClick={submit}
             disabled={disabled || !text.trim()}
           >

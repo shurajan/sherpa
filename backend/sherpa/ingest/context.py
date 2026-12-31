@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 from ..errors import ProjectError
+from ..texts import Joined, Text
 from . import convert
 
 TERMS_MAX = 2000
@@ -49,17 +50,16 @@ def read_glossary(raw: bytes) -> list[dict]:
     reader = csv.reader(io.StringIO(text), delimiter=delimiter)
     rows = [row for row in reader if any(cell.strip() for cell in row)]
     if not rows:
-        raise ProjectError("Файл словаря пуст")
+        raise ProjectError("glossary.empty_file")
     names = [_COLUMNS.get(cell.strip().lower()) for cell in rows[0]]
     if "term" not in names:
-        raise ProjectError("В словаре нет колонки term (или «термин»). Первая строка файла — названия колонок: "
-                           "term, synonyms, definition")
+        raise ProjectError("glossary.no_term_column")
     if "synonyms" not in names and "definition" not in names:
-        raise ProjectError("В словаре нужна колонка definition («определение») или synonyms («синонимы»)")
+        raise ProjectError("glossary.no_value_column")
 
     result: list[dict] = []
     seen: dict[str, int] = {}
-    problems: list[str] = []
+    problems: list[Text] = []
     for number, cells in enumerate(rows[1:], start=2):
         row = {name: cell for name, cell in zip(names, cells) if name}
         term = _one_line(row.get("term"))
@@ -69,44 +69,45 @@ def read_glossary(raw: bytes) -> list[dict]:
             if s and s.lower() != term.lower()
         ))
         if not term:
-            problems.append(f"строка {number}: не указан термин")
+            problems.append(Text("glossary.row.no_term", line=number))
         elif len(term) > TERM_MAX_CHARS or any(len(s) > TERM_MAX_CHARS for s in synonyms):
-            problems.append(f"строка {number}: термин или синоним длиннее {TERM_MAX_CHARS} символов")
+            problems.append(Text("glossary.row.too_long", line=number, limit=TERM_MAX_CHARS))
         elif len(definition) > DEFINITION_MAX_CHARS:
-            problems.append(f"строка {number}: определение «{term}» длиннее {DEFINITION_MAX_CHARS} символов")
+            problems.append(Text("glossary.row.definition_too_long", line=number, term=term, limit=DEFINITION_MAX_CHARS))
         elif not definition and not synonyms:
-            problems.append(f"строка {number}: у термина «{term}» нет ни определения, ни синонимов")
+            problems.append(Text("glossary.row.empty", line=number, term=term))
         elif term.lower() in seen:
-            problems.append(f"строка {number}: термин «{term}» уже есть в строке {seen[term.lower()]}")
+            problems.append(Text("glossary.row.duplicate", line=number, term=term, first=seen[term.lower()]))
         else:
             seen[term.lower()] = number
             result.append({"term": term, "synonyms": synonyms, "definition": definition})
     if problems:
-        more = f" и ещё {len(problems) - 5}" if len(problems) > 5 else ""
-        raise ProjectError("Словарь не загружен, исправьте файл: " + "; ".join(problems[:5]) + more)
+        shown = Joined(problems[:5])
+        if len(problems) > 5:
+            raise ProjectError("glossary.rejected_more", problems=shown, more=len(problems) - 5)
+        raise ProjectError("glossary.rejected", problems=shown)
     if not result:
-        raise ProjectError("В словаре нет ни одного термина")
+        raise ProjectError("glossary.no_terms")
     if len(result) > TERMS_MAX:
-        raise ProjectError(f"В словаре {len(result)} терминов, а помещается {TERMS_MAX}")
+        raise ProjectError("glossary.too_many", count=len(result), limit=TERMS_MAX)
     return result
 
 
 def read_note(path: Path) -> str:
     """Справка о проекте из файла любого формата, который принимается как документ."""
     if not convert.is_document(path.name):
-        raise ProjectError("Справка принимается в форматах: " + ", ".join(sorted(convert.SUPPORTED)))
+        raise ProjectError("note.formats", formats=", ".join(sorted(convert.SUPPORTED)))
     try:
         text = convert.to_markdown(path)
     except UnicodeDecodeError:
         text = decode(path.read_bytes())
+    except ProjectError as e:
+        raise ProjectError("note.unreadable", reason=e.text) from None
     except Exception as e:
-        raise ProjectError(f"Не удалось прочитать файл справки: {e}") from None
+        raise ProjectError("note.unreadable", reason=e) from None
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
     if not text:
-        raise ProjectError("В файле справки нет текста")
+        raise ProjectError("note.empty")
     if len(text) > NOTE_MAX_CHARS:
-        raise ProjectError(
-            f"Справка длиннее {NOTE_MAX_CHARS} символов (в файле {len(text)}). Оставьте главное: кто команда "
-            f"и что ей важно. Длинные тексты добавляйте как документы проекта."
-        )
+        raise ProjectError("note.too_long", limit=NOTE_MAX_CHARS, size=len(text))
     return text

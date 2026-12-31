@@ -18,6 +18,7 @@ import ProjectMenu from "./features/projects/ProjectMenu";
 import ProjectPage from "./features/projects/ProjectPage";
 import { tabId } from "./features/projects/ProjectTabs";
 import SettingsMenu from "./features/settings/SettingsMenu";
+import { useT } from "./i18n";
 import Icon from "./shared/Icon";
 import Notice from "./shared/Notice";
 
@@ -58,6 +59,7 @@ export default function Workspace({
   onDelete: () => Promise<void>;
   reloadProjects: () => Promise<ProjectInfo[]>;
 }) {
+  const t = useT();
   const formats = info?.formats ?? [];
   const chat = useChat(project);
   const documents = useDocuments(project, formats, reloadProjects, uploadingElsewhere);
@@ -80,14 +82,19 @@ export default function Workspace({
   const conversation = chat.conversations.find((c) => c.id === chat.activeId);
   const sourceTurn = chat.openTurn !== null ? chat.turns[chat.openTurn] : null;
   const sourceOpen = view === "chat" && !!sourceTurn && chat.openSource !== null;
+  const terms = context.terms.length;
   const contextHint =
-    [context.note !== null && "справка", context.terms.length > 0 && `словарь (${context.terms.length})`]
-      .filter(Boolean)
-      .join(", ") || "не загружен";
+    context.note !== null && terms > 0
+      ? t("context.summary.both", { terms })
+      : context.note !== null
+        ? t("context.summary.note")
+        : terms > 0
+          ? t("context.summary.glossary", { terms })
+          : t("context.summary.none");
 
   return (
     <div className="workspace" role="tabpanel" aria-labelledby={tabId(project.id)} hidden={!active}>
-      <aside className="sidebar" id={active ? "sidebar" : undefined} aria-label="Диалоги и настройки" hidden={!navOpen}>
+      <aside className="sidebar" id={active ? "sidebar" : undefined} aria-label={t("workspace.sidebar")} hidden={!navOpen}>
         <button
           className="nav-action"
           aria-current={view === "chat" && chat.activeId === null ? "true" : undefined}
@@ -99,9 +106,9 @@ export default function Workspace({
           }}
         >
           <Icon name="plus" />
-          Новый диалог
+          {t("conversations.new")}
         </button>
-        <nav className="sidebar-list" aria-label="Диалоги проекта">
+        <nav className="sidebar-list" aria-label={t("conversations.list")}>
           <ConversationsList
             conversations={chat.conversations}
             activeId={view === "chat" ? chat.activeId : null}
@@ -126,16 +133,14 @@ export default function Workspace({
         {embedMismatch && info && (
           <div className="banners">
             <Notice kind="warning">
-              Проект «{project.name}» создан с моделью эмбеддингов «{project.embed_model}», а сейчас задана «
-              {info.embed_model}». Поиск по смыслу с разными моделями не работает: создайте новый проект и добавьте
-              документы заново.
+              {t("workspace.embed_mismatch", { name: project.name, was: project.embed_model, now: info.embed_model })}
             </Notice>
           </div>
         )}
         <ProjectBar
           project={project}
           view={view}
-          dialog={conversation?.title ?? "Новый диалог"}
+          dialog={conversation?.title ?? t("conversations.new")}
           onBack={() => setView("chat")}
         />
         {/* Диалог не размонтируется, пока открыта страница проекта: набранный вопрос и место в диалоге сохраняются */}
@@ -144,25 +149,19 @@ export default function Workspace({
             <div className="chat-inner">
               {fresh && empty && (
                 <div className="welcome">
-                  <h2>Добавьте документы в проект</h2>
-                  <p>
-                    Перетащите файлы или целую папку в это окно — загрузка начнётся сразу, а спрашивать можно, как
-                    только загрузится первый документ.
-                  </p>
+                  <h2>{t("welcome.add.title")}</h2>
+                  <p>{t("welcome.add.text")}</p>
                   <AddDocuments formats={formats} disabled={documents.uploading} primary onFiles={documents.add} />
                 </div>
               )}
               {fresh && !empty && (
                 <div className="welcome">
-                  <h2>Спросите про документы проекта</h2>
-                  <p>
-                    Sherpa ищет ответ в документах проекта «{project.name}» и ссылается на пункты, из которых он взят.
-                    Если ответа в документах нет — так и скажет.
-                  </p>
+                  <h2>{t("welcome.ask.title")}</h2>
+                  <p>{t("welcome.ask.text", { name: project.name })}</p>
                 </div>
               )}
-              {chat.loadError && <Notice>Не удалось загрузить диалог: {chat.loadError}</Notice>}
-              {chat.loading && <div className="muted-note">Загружаю диалог…</div>}
+              {chat.loadError && <Notice>{t("conversations.load_error", { error: chat.loadError })}</Notice>}
+              {chat.loading && <div className="muted-note">{t("conversations.loading")}</div>}
               <Dialog
                 turns={chat.turns}
                 visible={active && view === "chat"}
@@ -218,7 +217,7 @@ export default function Workspace({
               onSend={chat.send}
               disabled={chat.running || chat.loading || empty}
               busy={chat.running}
-              hint={empty ? "Добавьте в проект документы — и можно спрашивать" : null}
+              hint={empty ? t("composer.no_documents") : null}
               model={info?.model ?? null}
               formats={formats}
               canAttach={!documents.uploading && formats.length > 0}
@@ -230,7 +229,7 @@ export default function Workspace({
             contextHint={contextHint}
             uploading={documents.uploading}
             locked={chat.running || documents.uploading}
-            note={view === "chat" ? "Enter — отправить, Shift+Enter — новая строка" : null}
+            note={view === "chat" ? t("composer.keys") : null}
             onView={openView}
             onRename={onRename}
             onDelete={onDelete}
@@ -254,7 +253,7 @@ export default function Workspace({
 
       {dragging && (
         <div className="drop-overlay">
-          <div className="drop-card">Отпустите, чтобы добавить документы в проект «{project.name}»</div>
+          <div className="drop-card">{t("drop.into_project", { name: project.name })}</div>
         </div>
       )}
     </div>

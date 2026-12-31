@@ -2,17 +2,18 @@
 
 Новый диалог создаёт первый вопрос (api.chat): отдельного маршрута создания нет.
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
-from ..errors import ProjectError
 from ..rag import search
 from ..storage import conversations
 from .deps import db, project_or_404
+from .errors import ApiError
 from .schemas import ConversationRequest, conversation_json, turn_json
 
 router = APIRouter()
 
-NOT_FOUND = "Диалог не найден: возможно, он удалён"
+def not_found() -> ApiError:
+    return ApiError(404, "conversation.not_found")
 
 
 @router.get("/projects/{project_id}/conversations")
@@ -27,7 +28,7 @@ def get_conversation(conversation_id: int):
     with db() as conn:
         found = conversations.get(conn, conversation_id)
         if found is None:
-            raise HTTPException(404, NOT_FOUND)
+            raise not_found()
         turns = conversations.turns(conn, conversation_id)
         cited = [s["id"] for turn in turns for s in turn["sources"] or []]
         alive = search.existing_ids(conn, found["project_id"], cited)
@@ -37,12 +38,9 @@ def get_conversation(conversation_id: int):
 @router.patch("/conversations/{conversation_id}")
 def rename_conversation(conversation_id: int, req: ConversationRequest):
     with db() as conn:
-        try:
-            renamed = conversations.rename(conn, conversation_id, req.title)
-        except ProjectError as e:
-            raise HTTPException(400, str(e))
+        renamed = conversations.rename(conn, conversation_id, req.title)
         if renamed is None:
-            raise HTTPException(404, NOT_FOUND)
+            raise not_found()
         return conversation_json(renamed)
 
 
@@ -50,5 +48,5 @@ def rename_conversation(conversation_id: int, req: ConversationRequest):
 def delete_conversation(conversation_id: int):
     with db() as conn:
         if not conversations.delete(conn, conversation_id):
-            raise HTTPException(404, NOT_FOUND)
+            raise not_found()
     return {"ok": True}
