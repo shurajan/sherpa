@@ -1,6 +1,6 @@
 """Формы запросов и вид ответов API."""
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -69,4 +69,34 @@ def turn_json(row: dict, alive: set[int]) -> dict:
 
 
 def document_json(row: dict) -> dict:
-    return {**row, "edition_date": row["edition_date"].isoformat() if row["edition_date"] else None}
+    return {**row, "edition_date": row["edition_date"].isoformat() if row["edition_date"] else None,
+            "added_at": row["added_at"].isoformat()}
+
+
+class AboutRequest(BaseModel):
+    """Описание проекта для каталога и примеры вопросов."""
+    description: str = Field(max_length=2000)
+    examples: list[Annotated[str, Field(max_length=300)]] = Field(default_factory=list, max_length=5)
+
+
+class AudienceRequest(BaseModel):
+    audience: Literal["private", "listed", "all"]
+
+
+class PersonRequest(BaseModel):
+    """Кого добавить в проект: человека, найденного поиском, или адрес почты того, кто ещё не входил."""
+    user_id: int | None = None
+    email: str | None = Field(default=None, max_length=254)
+    role: Literal["owner", "user"]
+
+
+class RoleRequest(BaseModel):
+    role: Literal["owner", "user"]
+
+
+class AdviceRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+
+
+def iso(value) -> str | None:
+    return value.isoformat() if value else None

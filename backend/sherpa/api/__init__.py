@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends
 
 from .. import config
 from ..ingest import convert
-from . import auth, chat, context, conversations, documents, projects
+from . import access, auth, catalog, chat, context, conversations, documents, projects
 from .auth import current_user
 
 private = APIRouter(dependencies=[Depends(current_user)])
@@ -16,6 +16,8 @@ private.include_router(documents.router)
 private.include_router(context.router)
 private.include_router(conversations.router)
 private.include_router(chat.router)
+private.include_router(catalog.router)
+private.include_router(access.router)
 
 
 @private.get("/info")
@@ -24,6 +26,7 @@ def info():
         "model": config.LLM_MODEL,
         "embed_model": config.EMBED_MODEL,
         "formats": sorted(convert.SUPPORTED),
+        "advice": config.CATALOG_ADVICE,   # даёт ли каталог совет модели
     }
 
 

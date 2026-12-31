@@ -2,7 +2,8 @@ import { useRef, useState, type ReactNode } from "react";
 import { useT } from "../../i18n";
 import Confirm from "../../shared/Confirm";
 import Notice from "../../shared/Notice";
-import type { Term } from "./api";
+import { changedLabel } from "../access/AccessView";
+import type { ProjectContext, Term } from "./api";
 
 /** Кнопка выбора одного файла: выбранный файл сразу уходит в onFile. */
 function FileButton({
@@ -53,6 +54,7 @@ function Section({
   replaceLabel,
   accept,
   confirmText,
+  changed,
   busy,
   onFile,
   onDelete,
@@ -60,6 +62,8 @@ function Section({
 }: {
   title: string;
   hint: string;
+  /** Кто и когда менял: «Изменено: Анна, 12.03.2026». */
+  changed: string | null;
   /** Уже загружено: кнопка предлагает заменить, появляется удаление. */
   filled: boolean;
   uploadLabel: string;
@@ -90,6 +94,7 @@ function Section({
             {t("action.delete")}
           </button>
         )}
+        {filled && changed && <span className="docs-hint">{changed}</span>}
       </div>
       {confirming && (
         <Confirm
@@ -113,6 +118,7 @@ export default function ContextView({
   formats,
   note,
   terms,
+  changes,
   busy,
   error,
   onNote,
@@ -123,6 +129,7 @@ export default function ContextView({
   formats: string[];
   note: string | null;
   terms: Term[];
+  changes: ProjectContext;
   busy: boolean;
   error: string | null;
   onNote: (file: File) => void;
@@ -143,6 +150,7 @@ export default function ContextView({
         replaceLabel={t("context.note.replace")}
         accept={formats.join(",")}
         confirmText={t("context.note.delete_confirm")}
+        changed={changedLabel(t, changes.note_by, changes.note_at)}
         busy={busy}
         onFile={onNote}
         onDelete={onDeleteNote}
@@ -157,6 +165,7 @@ export default function ContextView({
         replaceLabel={t("context.glossary.replace")}
         accept=".csv"
         confirmText={t("context.glossary.delete_confirm", { count: terms.length })}
+        changed={changedLabel(t, changes.glossary_by, changes.glossary_at)}
         busy={busy}
         onFile={onGlossary}
         onDelete={onDeleteGlossary}

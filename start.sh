@@ -118,7 +118,7 @@ if [ "$OIDC_MOCK" = 1 ]; then
   if alive "$OIDC_PID_FILE" mock_oidc; then
     echo "==> Учебный сервис входа уже запущен (PID $(cat "$OIDC_PID_FILE"))"
   else
-    echo "==> Учебный сервис входа (user1, user2)"
+    echo "==> Учебный сервис входа (user1 … user5)"
     OIDC_MOCK_PORT="$OIDC_PORT" PYTHONPATH=backend nohup .venv/bin/python -m mock_oidc >"$OIDC_LOG_FILE" 2>&1 &
     echo $! >"$OIDC_PID_FILE"
   fi
@@ -147,7 +147,7 @@ for _ in $(seq 1 30); do
   if curl -sf "http://127.0.0.1:$PORT/api/auth/info" >/dev/null 2>&1; then
     echo "Готово: http://127.0.0.1:$PORT  (лог: $LOG_FILE). Проекты создаются в самом интерфейсе."
     if [ "$OIDC_MOCK" = 1 ]; then
-      echo "Вход — через учебный сервис: пользователи user1 и user2, без пароля. Только для разработки."
+      echo "Вход — через учебный сервис: пользователи от user1 до user5, без пароля. Только для разработки."
     fi
     exit 0
   fi

@@ -99,6 +99,11 @@ export function formatDate(iso: string): string {
   return new Intl.DateTimeFormat(current, entry().date).format(new Date(y, m - 1, d));
 }
 
+/** День события по его времени (ISO): та же запись, что у даты документа, по часам читателя. */
+export function formatDay(iso: string): string {
+  return new Intl.DateTimeFormat(current, entry().date).format(new Date(iso));
+}
+
 /** День и время без года — для недавних событий. */
 export function formatDayTime(iso: string): string {
   return new Intl.DateTimeFormat(current, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(

@@ -1,25 +1,39 @@
 """Документы и их фрагменты в базе. Эмбеддинг хранится в строке фрагмента."""
 import re
 
+from . import projects
 from .connection import to_pgvector
-from .projects import VISIBLE
+from .projects import OWNED, VISIBLE
 
 
 def list_for_project(conn, project_id: int) -> list[dict]:
     return conn.execute(
         """SELECT d.id, d.title, d.doc_type, d.issuer, d.number, d.edition_date, d.source_file,
+                  d.added_at, u.name AS added_by,
                   (SELECT count(*) FROM chunks c WHERE c.doc_id = d.id) AS chunks
-           FROM documents d WHERE d.project_id = %s ORDER BY d.title, d.id""",
+           FROM documents d LEFT JOIN users u ON u.id = d.added_by
+           WHERE d.project_id = %s ORDER BY d.title, d.id""",
         (project_id,),
     ).fetchall()
 
 
+def project_of(conn, doc_id: str) -> int | None:
+    """Проект документа. Доступ не проверяет: это делает вызывающий по номеру проекта."""
+    row = conn.execute("SELECT project_id FROM documents WHERE id = %s", (doc_id,)).fetchone()
+    return row["project_id"] if row else None
+
+
 def delete(conn, doc_id: str, user_id: int) -> bool:
-    """Удаляет документ доступного пользователю проекта; каскадом — его фрагменты с эмбеддингами."""
-    return conn.execute(
-        f"DELETE FROM documents d USING projects p WHERE d.id = %(id)s AND p.id = d.project_id AND {VISIBLE}",
+    """Удаляет документ проекта, если пользователь — его владелец; каскадом — фрагменты с эмбеддингами."""
+    row = conn.execute(
+        f"""DELETE FROM documents d USING projects p
+            WHERE d.id = %(id)s AND p.id = d.project_id AND {OWNED} RETURNING d.project_id""",
         {"id": doc_id, "user": user_id},
-    ).rowcount > 0
+    ).fetchone()
+    if row is None:
+        return False
+    projects.touch_documents(conn, row["project_id"])
+    return True
 
 
 def slug(name: str) -> str:
@@ -35,11 +49,13 @@ def _new_id(conn, project_id: int, name: str) -> str:
     return candidate
 
 
-def save(conn, project_id: int, doc: dict, chunks: list, vectors: list[list[float]]) -> bool:
+def save(conn, project_id: int, doc: dict, chunks: list, vectors: list[list[float]],
+         user_id: int | None = None) -> bool:
     """Записывает документ с фрагментами одной транзакцией: поиск не видит его наполовину загруженным.
 
     doc — реквизиты из ingest.registry.describe, chunks — фрагменты из ingest.chunker.split,
-    vectors — их эмбеддинги в том же порядке. Документ проекта с тем же именем файла заменяется.
+    vectors — их эмбеддинги в том же порядке, user_id — кто загрузил. Документ проекта с тем же
+    именем файла заменяется.
     Возвращает True, если это была замена. conn должен быть в режиме autocommit.
     """
     with conn.transaction():
@@ -49,10 +65,11 @@ def save(conn, project_id: int, doc: dict, chunks: list, vectors: list[list[floa
         ).fetchall()
         doc_id = _new_id(conn, project_id, doc["source_file"])
         conn.execute(
-            """INSERT INTO documents (id, project_id, title, doc_type, issuer, number, edition_date, source_file)
+            """INSERT INTO documents (id, project_id, title, doc_type, issuer, number, edition_date, source_file,
+                                      added_by)
                VALUES (%(id)s, %(project_id)s, %(title)s, %(doc_type)s, %(issuer)s, %(number)s,
-                       %(edition_date)s, %(source_file)s)""",
-            {**doc, "id": doc_id, "project_id": project_id},
+                       %(edition_date)s, %(source_file)s, %(added_by)s)""",
+            {**doc, "id": doc_id, "project_id": project_id, "added_by": user_id},
         )
         with conn.cursor() as cur:
             cur.executemany(
@@ -61,6 +78,7 @@ def save(conn, project_id: int, doc: dict, chunks: list, vectors: list[list[floa
                 [(doc_id, seq, c.section, c.path, c.text, doc["doc_type"], to_pgvector(v))
                  for seq, (c, v) in enumerate(zip(chunks, vectors, strict=True))],
             )
+        projects.touch_documents(conn, project_id)
     return bool(old)
 
 
@@ -82,7 +100,7 @@ def update_metadata(conn, project_id: int, source_file: str, meta: dict) -> int:
 
 
 def chunks(conn, doc_id: str, user_id: int) -> list[dict] | None:
-    """Оглавление документа: его фрагменты по порядку, без текста. None — документа нет или он чужой."""
+    """Оглавление документа: его фрагменты по порядку, без текста. None — документа нет или проект не виден."""
     found = conn.execute(
         f"SELECT 1 FROM documents d JOIN projects p ON p.id = d.project_id WHERE d.id = %(id)s AND {VISIBLE}",
         {"id": doc_id, "user": user_id},
@@ -96,7 +114,7 @@ def chunks(conn, doc_id: str, user_id: int) -> list[dict] | None:
 
 
 def chunk(conn, chunk_id: int, user_id: int) -> dict | None:
-    """Фрагмент с текстом и реквизитами документа, если проект документа доступен пользователю."""
+    """Фрагмент с текстом и реквизитами документа, если проект документа виден пользователю."""
     return conn.execute(
         f"""SELECT c.id, c.path, c.section, c.text,
                    d.title, d.doc_type, d.number, d.edition_date

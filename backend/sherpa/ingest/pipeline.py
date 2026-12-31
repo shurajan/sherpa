@@ -15,8 +15,8 @@ from .registry import describe
 
 
 def add_documents(conn, embed_client, project: dict, files: list[tuple[str, Path]],
-                  registry: dict[str, dict], emit: Emit) -> None:
-    """Добавляет документы в проект. files — пары (имя файла, путь на диске).
+                  registry: dict[str, dict], emit: Emit, user_id: int | None = None) -> None:
+    """Добавляет документы в проект. files — пары (имя файла, путь на диске), user_id — кто загружает.
 
     Файл с именем уже загруженного документа заменяет его. Ошибка в файле сообщается
     событием file_error и не прерывает остальные. conn должен быть в режиме autocommit:
@@ -68,7 +68,7 @@ def add_documents(conn, embed_client, project: dict, files: list[tuple[str, Path
             on_wait=lambda s: emit("notice", {"message": Text("llm.rate_pause", seconds=s)}),
         )
 
-        was_replaced = documents.save(conn, project_id, doc, chunks, vectors)
+        was_replaced = documents.save(conn, project_id, doc, chunks, vectors, user_id)
         if was_replaced:
             replaced += 1
         else:

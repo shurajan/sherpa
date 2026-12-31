@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { errorText } from "../../api/http";
-import { useT } from "../../i18n";
+import { formatDay, useT } from "../../i18n";
 import Confirm from "../../shared/Confirm";
 import Icon from "../../shared/Icon";
 import Menu from "../../shared/Menu";
@@ -26,11 +26,15 @@ function FragmentCard({ source }: { source: Source }) {
   );
 }
 
-/** Документы проекта: добавление, ход загрузки, список и просмотр фрагментов. */
+/**
+ * Документы проекта: добавление, ход загрузки, список и просмотр фрагментов.
+ * Пользователь проекта видит тот же список, но без добавления и удаления.
+ */
 export default function DocumentsView({
   project,
   docs,
   formats,
+  readOnly,
   upload,
   uploadBusy,
   notice,
@@ -41,6 +45,8 @@ export default function DocumentsView({
   project: ProjectInfo;
   docs: DocInfo[];
   formats: string[];
+  /** Смотрит пользователь проекта: менять документы могут только владельцы. */
+  readOnly: boolean;
   /** Загрузка в этот проект: идущая или только что законченная. */
   upload: UploadState | null;
   /** Идёт какая-либо загрузка: вторую сервер не примет. */
@@ -103,18 +109,21 @@ export default function DocumentsView({
 
   return (
     <div className="documents">
-      <div className="docs-toolbar">
-        <AddDocuments formats={formats} disabled={uploadBusy} onFiles={onFiles} />
-        <span className="docs-hint">{t("documents.drop_hint")}</span>
-      </div>
-      {notice && (
+      {!readOnly && (
+        <div className="docs-toolbar">
+          <AddDocuments formats={formats} disabled={uploadBusy} onFiles={onFiles} />
+          <span className="docs-hint">{t("documents.drop_hint")}</span>
+        </div>
+      )}
+      {!readOnly && notice && (
         <Notice kind="warning" className="docs-notice">
           {notice}
         </Notice>
       )}
-      {upload && <UploadCard upload={upload} onDismiss={onDismissUpload} />}
+      {!readOnly && upload && <UploadCard upload={upload} onDismiss={onDismissUpload} />}
       {err && <Notice className="docs-notice">{err}</Notice>}
-      {docs.length === 0 && !upload && (
+      {docs.length === 0 && readOnly && <div className="muted-note">{t("documents.empty.reader")}</div>}
+      {docs.length === 0 && !readOnly && !upload && (
         <div className="dropzone">
           <strong>{t("documents.empty.title", { name: project.name })}</strong>
           <span>{t("documents.empty.text", { formats: formats.join(", ") })}</span>
@@ -126,16 +135,27 @@ export default function DocumentsView({
             <button className="doc-head" onClick={() => toggleDoc(d.id)}>
               <span className="source-title">{d.title}</span>
               <span className="source-meta">
-                {[sourceMeta(d), d.issuer, t("documents.fragments", { count: d.chunks })].filter(Boolean).join(" · ")}
+                {[
+                  sourceMeta(d),
+                  d.issuer,
+                  t("documents.fragments", { count: d.chunks }),
+                  d.added_by
+                    ? t("documents.added_by", { date: formatDay(d.added_at), name: d.added_by })
+                    : t("documents.added_at", { date: formatDay(d.added_at) }),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
             </button>
-            <Menu
-              label={t("documents.actions", { title: d.title })}
-              triggerClassName="icon-btn"
-              trigger={<Icon name="dots" />}
-              placement="bottom-end"
-              items={[{ key: "delete", label: t("documents.remove"), danger: true, onSelect: () => setDeleting(d.id) }]}
-            />
+            {!readOnly && (
+              <Menu
+                label={t("documents.actions", { title: d.title })}
+                triggerClassName="icon-btn"
+                trigger={<Icon name="dots" />}
+                placement="bottom-end"
+                items={[{ key: "delete", label: t("documents.remove"), danger: true, onSelect: () => setDeleting(d.id) }]}
+              />
+            )}
           </div>
           {deleting === d.id && (
             <Confirm onConfirm={() => remove(d.id)} onCancel={() => setDeleting(null)}>

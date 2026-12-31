@@ -79,7 +79,8 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
             log_id = query_log.add(conn, user["id"], config.LLM_MODEL, current["name"], question,
                                    result.tool_calls, result.seen_ids, result.answer, conversation_id, sources,
                                    result.unknown_citations,
-                                   {"note": note, "terms": terms} if note or terms else None)
+                                   {"note": note, "terms": terms} if note or terms else None,
+                                   project_id=current["id"])
             saved = conversations.get(conn, conversation_id, user["id"])
             conn.commit()
             emit("done", {

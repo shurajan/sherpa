@@ -7,11 +7,13 @@ CREATE TABLE IF NOT EXISTS users (
   issuer        text NOT NULL,     -- адрес сервиса входа, который назвал пользователя
   subject       text NOT NULL,     -- постоянный номер пользователя у этого сервиса (sub)
   name          text NOT NULL,     -- имя для показа; обновляется при каждом входе
-  email         text,              -- по нему пользователя добавят в чужой проект
+  email         text,              -- по нему пользователя приглашают в проект до первого входа
   created_at    timestamptz NOT NULL DEFAULT now(),
   last_login_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (issuer, subject)
 );
+
+CREATE INDEX IF NOT EXISTS users_email_idx ON users (lower(email));
 
 -- Сессия: вход пользователя в одном браузере. Выход удаляет запись.
 CREATE TABLE IF NOT EXISTS sessions (
@@ -33,20 +35,54 @@ CREATE TABLE IF NOT EXISTS logins (
 
 -- Проект: набор документов. Проектов несколько, поиск идёт по одному — выбранному.
 -- Удаление проекта каскадом удаляет его документы и фрагменты.
--- Проект видит и меняет только владелец.
+-- Кто видит проект, решает audience; кто им распоряжается — записи project_people с ролью owner.
 CREATE TABLE IF NOT EXISTS projects (
   id          bigserial PRIMARY KEY,
-  owner_id    bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_by  bigint REFERENCES users(id) ON DELETE SET NULL,   -- кто создал; прав не даёт
   name        text NOT NULL,
   created_at  timestamptz NOT NULL DEFAULT now(),
   embed_model text NOT NULL,       -- какой моделью посчитаны эмбеддинги проекта
-  note        text                 -- справка о проекте: кто команда и что ей важно; не источник ответа
+  note        text,                -- справка о проекте: кто команда и что ей важно; не источник ответа
+  note_by     bigint REFERENCES users(id) ON DELETE SET NULL,   -- кто и когда менял справку
+  note_at     timestamptz,
+  glossary_by bigint REFERENCES users(id) ON DELETE SET NULL,   -- кто и когда менял словарь
+  glossary_at timestamptz,
+  -- Кому проект открыт: private — только владельцам, listed — ещё и названным людям, all — всем, кто вошёл
+  audience    text NOT NULL DEFAULT 'private' CHECK (audience IN ('private', 'listed', 'all')),
+  -- Описание для каталога: его читают на карточке проекта, и по нему проект находят
+  description text NOT NULL DEFAULT '',
+  examples    text NOT NULL DEFAULT '',                         -- примеры вопросов, по одному в строке
+  about_by    bigint REFERENCES users(id) ON DELETE SET NULL,   -- кто и когда менял описание
+  about_at    timestamptz,
+  about_embedding   vector,        -- вектор названия, описания и примеров
+  about_embed_model text,          -- какой моделью он посчитан: с вектором другой модели запрос не сравнить
+  about_tsv   tsvector GENERATED ALWAYS AS
+              (to_tsvector('russian', name || ' ' || description || ' ' || examples)) STORED,
+  docs_changed_at timestamptz      -- когда последний раз добавляли или удаляли документ
 );
+
+CREATE INDEX IF NOT EXISTS projects_about_idx ON projects USING gin (about_tsv);
+
+-- Люди проекта. Владелец (owner) может всё, владельцев несколько. Пользователь (user) спрашивает
+-- и оценивает ответы; запись нужна, когда проект открыт названным людям.
+-- Строка без user_id — приглашение по адресу почты: при первом входе с этим адресом она привязывается к человеку.
+CREATE TABLE IF NOT EXISTS project_people (
+  id          bigserial PRIMARY KEY,
+  project_id  bigint NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id     bigint REFERENCES users(id) ON DELETE CASCADE,
+  email       text,                -- адрес приглашения, строчными; у вошедшего человека не нужен
+  role        text NOT NULL CHECK (role IN ('owner', 'user')),
+  added_by    bigint REFERENCES users(id) ON DELETE SET NULL,
+  added_at    timestamptz NOT NULL DEFAULT now(),
+  CHECK (user_id IS NOT NULL OR email IS NOT NULL),
+  UNIQUE (project_id, user_id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS project_people_invite_idx ON project_people (project_id, email) WHERE user_id IS NULL;
+CREATE INDEX IF NOT EXISTS project_people_user_idx ON project_people (user_id);
 
 -- Словарь команды: термины, которыми пользуются аналитики, и их определения.
 -- Помогает модели понять вопрос и подобрать слова для поиска; источником ответа не служит.
-CREATE INDEX IF NOT EXISTS projects_owner_idx ON projects (owner_id);
-
 CREATE TABLE IF NOT EXISTS glossary (
   id          bigserial PRIMARY KEY,
   project_id  bigint NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -66,8 +102,12 @@ CREATE TABLE IF NOT EXISTS documents (
   issuer       text,
   number       text,
   edition_date date,
-  source_file  text
+  source_file  text,
+  added_by     bigint REFERENCES users(id) ON DELETE SET NULL,   -- кто и когда загрузил
+  added_at     timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE INDEX IF NOT EXISTS documents_project_idx ON documents (project_id);
 
 -- Фрагменты: один пункт или статья = одна строка
 CREATE TABLE IF NOT EXISTS chunks (
@@ -108,6 +148,8 @@ CREATE TABLE IF NOT EXISTS query_log (
   llm_model   text,
   user_id     bigint REFERENCES users(id) ON DELETE SET NULL,   -- кто спросил
   project_name text,               -- название проекта на момент вопроса: журнал переживает удаление проекта
+  -- Сам проект: по нему считается популярность и собираются вопросы без ответа. После удаления проекта — пусто.
+  project_id  bigint REFERENCES projects(id) ON DELETE SET NULL,
   -- Диалог, в котором задан вопрос. Журнал переживает и удаление диалога: ссылка обнуляется.
   conversation_id bigint REFERENCES conversations(id) ON DELETE SET NULL,
   question    text NOT NULL,
@@ -120,7 +162,11 @@ CREATE TABLE IF NOT EXISTS query_log (
   -- Что из контекста команды получила модель с этим вопросом: справка и термины словаря
   context     jsonb,
   rating      text,                -- correct / incorrect
-  comment     text
+  comment     text,
+  -- Вопрос без ответа разобран владельцем проекта: в списке «Вопросы без ответа» его больше нет
+  resolved_at timestamptz,
+  resolved_by bigint REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE INDEX IF NOT EXISTS query_log_conversation_idx ON query_log (conversation_id, id);
+CREATE INDEX IF NOT EXISTS query_log_project_idx ON query_log (project_id, created_at);

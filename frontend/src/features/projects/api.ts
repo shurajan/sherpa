@@ -1,10 +1,17 @@
 import { json, jsonOrThrow, request } from "../../api/http";
 
+/** Кому проект открыт: только владельцам, ещё и названным людям или всем, кто вошёл. */
+export type Audience = "private" | "listed" | "all";
+/** Кто человек в проекте: владелец может всё, пользователь спрашивает и оценивает ответы. */
+export type Role = "owner" | "user";
+
 export interface ProjectInfo {
   id: number;
   name: string;
   created_at: string;
   embed_model: string;
+  audience: Audience;
+  role: Role;
   documents: number;
   chunks: number;
 }

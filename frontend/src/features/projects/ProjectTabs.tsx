@@ -1,11 +1,8 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, type KeyboardEvent } from "react";
 import { useT } from "../../i18n";
 import Icon from "../../shared/Icon";
-import { moveFocus } from "../../shared/Menu";
 import NameInput from "../../shared/NameInput";
-import Popover from "../../shared/Popover";
 import type { ProjectInfo } from "./api";
-import { documentsLabel } from "./labels";
 
 /** Что происходит во вкладке проекта, пока она не на экране. */
 export interface TabStatus {
@@ -17,177 +14,145 @@ export interface TabStatus {
   unread: boolean;
 }
 
-/** С этого числа закрытых проектов в меню «+» появляется поиск. */
-const SEARCH_FROM = 8;
-
 /** id вкладки: по нему рабочая область проекта называет себя для чтения с экрана. */
 export const tabId = (projectId: number) => `project-tab-${projectId}`;
 
-/** Список проектов без вкладки и «Новый проект». Живёт, пока открыто меню: поиск каждый раз начинается заново. */
-function OpenerList({
-  closed,
-  onOpen,
-  onNew,
-}: {
-  closed: ProjectInfo[];
-  onOpen: (id: number) => void;
-  onNew: () => void;
-}) {
-  const t = useT();
-  const [query, setQuery] = useState("");
-  const wanted = query.trim().toLowerCase();
-  const found = wanted ? closed.filter((p) => p.name.toLowerCase().includes(wanted)) : closed;
-
-  return (
-    <div className="menu opener" role="menu" onKeyDown={moveFocus}>
-      {closed.length >= SEARCH_FROM && (
-        <input
-          className="opener-search"
-          value={query}
-          placeholder={t("tabs.find")}
-          aria-label={t("tabs.find")}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      )}
-      {found.map((p) => (
-        <button key={p.id} type="button" role="menuitem" className="menu-item" onClick={() => onOpen(p.id)}>
-          <span className="menu-item-text">
-            <span className="menu-item-label">{p.name}</span>
-            <span className="menu-item-hint">{documentsLabel(p.documents)}</span>
-          </span>
-        </button>
-      ))}
-      {wanted && found.length === 0 && <div className="opener-empty">{t("tabs.not_found")}</div>}
-      <button
-        type="button"
-        role="menuitem"
-        className={`menu-item ${closed.length > 0 ? "menu-item-separated" : ""}`}
-        onClick={onNew}
-      >
-        <span className="menu-item-text">
-          <span className="menu-item-label">{t("tabs.new")}</span>
-        </span>
-        <Icon name="plus" size={16} />
-      </button>
-    </div>
-  );
-}
+/** id вкладки каталога. */
+export const CATALOG_TAB = "catalog-tab";
 
 /**
- * Полоса вкладок: открытые проекты, как открытые файлы в редакторе. «+» слева открывает проект,
- * у которого вкладки нет, или создаёт новый. Закрыть вкладку не значит удалить проект.
+ * Полоса вкладок. Первая вкладка — каталог: она есть всегда и не закрывается. За ней открытые
+ * проекты, как открытые файлы в редакторе; «+» после вкладок создаёт проект. Закрыть вкладку
+ * не значит удалить проект: он остаётся в каталоге.
  */
 export default function ProjectTabs({
   opened,
-  closed,
   activeId,
+  catalog,
   status,
   creating,
   onSelect,
   onClose,
+  onCatalog,
   onCreating,
   onCreate,
 }: {
   /** Проекты открытых вкладок, по порядку. */
   opened: ProjectInfo[];
-  /** Проекты без вкладки. */
-  closed: ProjectInfo[];
+  /** Вкладка на экране; null — на экране каталог. */
   activeId: number | null;
+  /** На экране каталог. */
+  catalog: boolean;
   status: Record<number, TabStatus>;
   /** После вкладок — поле названия нового проекта. */
   creating: boolean;
   onSelect: (id: number) => void;
   onClose: (id: number) => void;
+  /** Показывает каталог. */
+  onCatalog: () => void;
   onCreating: (on: boolean) => void;
   onCreate: (name: string) => Promise<void>;
 }) {
   const t = useT();
-  // Активная вкладка могла оказаться за краем полосы: показываем её
+  // Активная вкладка могла оказаться за краем полосы: показываем её целиком, вместе с крестиком
   useEffect(() => {
-    if (activeId !== null) document.getElementById(tabId(activeId))?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (activeId === null) return;
+    document.getElementById(tabId(activeId))?.parentElement?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [activeId]);
 
   /** Стрелки, Home и End переходят по вкладкам и сразу открывают их. */
   function onKeys(e: KeyboardEvent<HTMLDivElement>) {
     if (!(e.target instanceof HTMLElement) || e.target.getAttribute("role") !== "tab") return;
-    const at = opened.findIndex((p) => p.id === activeId);
-    const last = opened.length - 1;
+    // Каталог — нулевая вкладка, проекты идут за ним
+    const at = catalog ? 0 : opened.findIndex((p) => p.id === activeId) + 1;
+    const last = opened.length;
     const next = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: last }[e.key];
     if (next === undefined) return;
     e.preventDefault();
-    const target = opened[Math.max(0, Math.min(next, last))];
-    if (!target || target.id === activeId) return;
+    const to = Math.max(0, Math.min(next, last));
+    if (to === at) return;
+    if (to === 0) {
+      onCatalog();
+      document.getElementById(CATALOG_TAB)?.focus();
+      return;
+    }
+    const target = opened[to - 1];
     onSelect(target.id);
     document.getElementById(tabId(target.id))?.focus();
   }
 
   return (
     <>
-      <Popover label={t("tabs.open_or_create")} triggerClassName="icon-btn tab-add" trigger={<Icon name="plus" />}>
-        {(close) => (
-          <OpenerList
-            closed={closed}
-            onOpen={(id) => {
-              close();
-              onSelect(id);
-            }}
-            onNew={() => {
-              close();
-              onCreating(true);
-            }}
-          />
-        )}
-      </Popover>
       <div className="ptabs" role="tablist" aria-label={t("tabs.list")} onKeyDown={onKeys}>
-        {opened.map((p) => {
-          const active = p.id === activeId;
-          const s = status[p.id];
-          const mark = s?.running
-            ? t("tabs.running")
-            : s?.uploading
-              ? t("tabs.uploading")
-              : s?.unread
-                ? t("tabs.unread")
-                : null;
-          const busy = !!s?.running || !!s?.uploading;
-          return (
-            <div key={p.id} className={`ptab ${active ? "active" : ""}`}>
-              <button
-                type="button"
-                role="tab"
-                id={tabId(p.id)}
-                className="ptab-main"
-                aria-selected={active}
-                tabIndex={active ? 0 : -1}
-                title={mark ? t("tabs.with_mark", { name: p.name, mark }) : p.name}
-                onClick={() => onSelect(p.id)}
-              >
-                <span className="ptab-name">{p.name}</span>
-                {mark && (
-                  <>
-                    <span className={`ptab-mark ${busy ? "ptab-mark-busy" : ""}`} aria-hidden="true" />
-                    <span className="sr-only">, {mark}</span>
-                  </>
-                )}
-              </button>
-              {/* Пока проект отвечает или загружает документы, вкладку не закрыть: работа пропала бы */}
-              {!busy && (
-                <button
-                  type="button"
-                  className="icon-btn ptab-close"
-                  title={t("tabs.close")}
-                  aria-label={t("tabs.close_named", { name: p.name })}
-                  onClick={() => onClose(p.id)}
-                >
-                  <Icon name="close" size={14} />
-                </button>
-              )}
-            </div>
-          );
-        })}
+        {/* Вне полосы с прокруткой: каталог остаётся на месте, сколько бы проектов ни было открыто */}
+        <div className={`ptab ptab-catalog ${catalog ? "active" : ""}`}>
+          <button
+            type="button"
+            role="tab"
+            id={CATALOG_TAB}
+            className="ptab-main"
+            aria-selected={catalog}
+            tabIndex={catalog || activeId === null ? 0 : -1}
+            title={t("catalog.title")}
+            onClick={onCatalog}
+          >
+            <Icon name="catalog" size={16} />
+            <span className="ptab-name">{t("tabs.catalog")}</span>
+          </button>
+        </div>
+        {opened.length > 0 && (
+          <div className="ptabs-scroll" role="presentation">
+            {opened.map((p) => {
+              const active = p.id === activeId;
+              const s = status[p.id];
+              const mark = s?.running
+                ? t("tabs.running")
+                : s?.uploading
+                  ? t("tabs.uploading")
+                  : s?.unread
+                    ? t("tabs.unread")
+                    : null;
+              const busy = !!s?.running || !!s?.uploading;
+              return (
+                <div key={p.id} className={`ptab ${active ? "active" : ""}`}>
+                  <button
+                    type="button"
+                    role="tab"
+                    id={tabId(p.id)}
+                    className="ptab-main"
+                    aria-selected={active}
+                    tabIndex={active ? 0 : -1}
+                    title={mark ? t("tabs.with_mark", { name: p.name, mark }) : p.name}
+                    onClick={() => onSelect(p.id)}
+                  >
+                    <span className="ptab-name">{p.name}</span>
+                    {mark && (
+                      <>
+                        <span className={`ptab-mark ${busy ? "ptab-mark-busy" : ""}`} aria-hidden="true" />
+                        <span className="sr-only">, {mark}</span>
+                      </>
+                    )}
+                  </button>
+                  {/* Пока проект отвечает или загружает документы, вкладку не закрыть: работа пропала бы */}
+                  {!busy && (
+                    <button
+                      type="button"
+                      className="icon-btn ptab-close"
+                      title={t("tabs.close")}
+                      aria-label={t("tabs.close_named", { name: p.name })}
+                      onClick={() => onClose(p.id)}
+                    >
+                      <Icon name="close" size={14} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
       {/* Вне полосы с прокруткой: сообщение об ошибке под полем она бы обрезала */}
-      {creating && (
+      {creating ? (
         <div className="ptab ptab-new active">
           <NameInput
             initial=""
@@ -199,6 +164,16 @@ export default function ProjectTabs({
             onCancel={() => onCreating(false)}
           />
         </div>
+      ) : (
+        <button
+          type="button"
+          className="icon-btn tab-add"
+          title={t("tabs.new")}
+          aria-label={t("tabs.new")}
+          onClick={() => onCreating(true)}
+        >
+          <Icon name="plus" />
+        </button>
       )}
     </>
   );

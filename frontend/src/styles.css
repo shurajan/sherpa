@@ -176,7 +176,7 @@ summary:focus-visible {
   padding-right: var(--space-4);
 }
 
-/* Пока боковая панель открыта, «+» и вкладки начинаются у её правого края */
+/* Пока боковая панель открыта, вкладки начинаются у её правого края */
 .tabbar.nav-open .tabbar-brand {
   width: calc(var(--layout-nav-width) - var(--space-4));
 }
@@ -196,8 +196,28 @@ summary:focus-visible {
   align-items: flex-end;
   gap: var(--space-1);
   margin-bottom: -1px;
+}
+
+/* Прокручиваются только вкладки проектов: вкладка каталога перед ними и «+» после них на месте */
+.ptabs-scroll {
+  flex: 0 1 auto;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-1);
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+/* Вкладка каталога — по ширине подписи и без крестика: закрыть её нельзя */
+.ptab.ptab-catalog {
+  flex: none;
+  min-width: 0;
+}
+
+.ptab-catalog .ptab-main {
+  padding: 0 var(--space-6);
 }
 
 .ptab {
@@ -306,27 +326,6 @@ summary:focus-visible {
   box-shadow: var(--shadow-overlay);
 }
 
-/* Меню «+»: проекты без вкладки и новый проект */
-.opener {
-  width: 280px;
-}
-
-.opener-search {
-  width: 100%;
-  margin-bottom: var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  padding: var(--space-2) var(--space-4);
-  font-size: var(--font-size-small);
-}
-
-.opener-empty {
-  padding: var(--space-4) var(--space-5);
-  font-size: var(--font-size-small);
-  color: var(--color-text-muted);
-}
-
 /* --- Кнопки --- */
 
 .btn {
@@ -403,7 +402,8 @@ summary:focus-visible {
 }
 
 .icon-btn:hover:not(:disabled),
-.icon-btn[aria-expanded="true"] {
+.icon-btn[aria-expanded="true"],
+.icon-btn[aria-pressed="true"] {
   background: var(--color-accent-soft);
   color: var(--color-accent);
 }
@@ -445,7 +445,10 @@ summary:focus-visible {
 }
 
 /* Варианты делят свободную ширину поровну: короткий набор не оставляет пустого места справа */
+/* Положение задано, чтобы скрытый переключатель оставался внутри своей подписи: иначе на длинной
+   странице он выпадает из прокручиваемой области и растягивает всё окно */
 .segmented label {
+  position: relative;
   flex: 1 0 auto;
   text-align: center;
   cursor: pointer;
@@ -455,6 +458,7 @@ summary:focus-visible {
 /* Сам переключатель скрыт, но остаётся в порядке обхода: стрелки и фокус работают как у обычной группы */
 .segmented input {
   position: absolute;
+  inset: 0;
   opacity: 0;
   pointer-events: none;
 }
@@ -1617,6 +1621,403 @@ button.cite:hover,
   height: 100%;
   background: var(--color-accent);
   transition: width var(--duration-fast);
+}
+
+/* --- Каталог проектов: страница вместо диалога, одна колонка шириной с диалог --- */
+
+.catalog-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-12) var(--space-10);
+}
+
+.catalog {
+  max-width: var(--layout-content-width);
+  margin: 0 auto;
+}
+
+.catalog-title {
+  margin: 0 0 var(--space-8);
+  font-size: var(--font-size-display);
+}
+
+.catalog-top {
+  display: flex;
+  gap: var(--space-5);
+  margin-bottom: var(--space-6);
+}
+
+.catalog-top .btn {
+  flex: none;
+}
+
+/* Поле с рамкой: поиск в каталоге, описание проекта, имя человека */
+.field,
+.catalog-search {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  padding: var(--space-3) var(--space-5);
+  font-size: var(--font-size-control);
+}
+
+.catalog-search {
+  flex: 1;
+  border-radius: var(--radius-lg);
+  padding: var(--space-5) var(--space-7);
+  font-size: var(--font-size-body);
+}
+
+.field:focus,
+.catalog-search:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+
+textarea.field {
+  resize: vertical;
+  line-height: var(--line-height-body);
+}
+
+.field-label {
+  display: block;
+  margin: var(--space-6) 0 var(--space-2);
+  font-size: var(--font-size-small);
+  color: var(--color-text-muted);
+}
+
+.field + .context-hint {
+  margin-top: var(--space-2);
+}
+
+.field-row {
+  display: flex;
+  gap: var(--space-5);
+}
+
+.field-row .field {
+  flex: 1;
+}
+
+.catalog-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin-bottom: var(--space-6);
+}
+
+.catalog-caption {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.catalog > .catalog-caption {
+  margin-bottom: var(--space-6);
+}
+
+/* Совет модели: приведённый текст, поэтому утопленная поверхность. Высота занята заранее —
+   под фразу и кнопку: список под блоком не сдвигается, когда совет приходит */
+.catalog-advice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: calc(4 * var(--space-14));
+  gap: var(--space-5);
+  margin-bottom: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  padding: var(--space-6) var(--space-8);
+}
+
+.catalog-advice p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.catalog-advice-wait {
+  font-size: var(--font-size-small);
+  color: var(--color-text-muted);
+}
+
+/* Карточка проекта — строка с рамкой, и вся она одна кнопка */
+.catalog-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  padding: var(--space-6) var(--space-8);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.catalog-card:hover {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.catalog-card-name {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
+}
+
+.catalog-card-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  font-size: var(--font-size-control);
+}
+
+.catalog-card-meta,
+.catalog-card-reason {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.catalog-card-reason {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-3);
+}
+
+/* Слова запроса выделены начертанием, а не цветом */
+.catalog-card-reason strong {
+  color: var(--color-text);
+}
+
+.catalog-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-12) 0;
+  text-align: center;
+  font-size: var(--font-size-small);
+  color: var(--color-text-muted);
+}
+
+.catalog-empty strong {
+  color: var(--color-text);
+  font-size: var(--font-size-control);
+}
+
+/* --- Доступ, люди проекта, «О проекте», вопросы без ответа --- */
+
+.context-section.context-section-first {
+  border-top: none;
+  padding-top: 0;
+}
+
+.access-audience {
+  display: flex;
+  margin: var(--space-4) 0 var(--space-5);
+}
+
+.access-audience .segmented {
+  flex-wrap: wrap;
+}
+
+.context-section .docs-toolbar {
+  margin: var(--space-6) 0 0;
+}
+
+.check-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  padding: var(--space-5) var(--space-6);
+  font-size: var(--font-size-small);
+}
+
+.check-result .catalog-card-reason {
+  margin: 0;
+  border: none;
+  padding: 0;
+}
+
+.people-add {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+
+/* Поле «Имя или адрес почты» и список найденных людей под ним */
+.picker {
+  position: relative;
+  flex: 1;
+  min-width: 220px;
+}
+
+.picker-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: var(--z-overlay);
+  margin-top: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  padding: var(--space-2);
+  box-shadow: var(--shadow-overlay);
+}
+
+.picker-option {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  padding: var(--space-3) var(--space-5);
+  text-align: left;
+  font-size: var(--font-size-control);
+  overflow-wrap: anywhere;
+}
+
+.picker-option[aria-selected="true"] {
+  background: var(--color-accent-soft);
+}
+
+.picker-email,
+.picker-empty {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.picker-empty {
+  padding: var(--space-3) var(--space-5);
+}
+
+/* Список строк с действием справа: люди проекта, вопросы без ответа */
+.people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+  padding: var(--space-4) 0;
+}
+
+.people-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.people-name {
+  font-size: var(--font-size-control);
+}
+
+.people-meta {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.people-confirm {
+  flex-basis: 100%;
+  padding-left: 0;
+}
+
+.unanswered-question {
+  font-size: var(--font-size-control);
+}
+
+.unanswered-comment {
+  font-size: var(--font-size-small);
+}
+
+.about-text {
+  margin: 0 0 var(--space-8);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.about-privacy {
+  margin: 0;
+  font-size: var(--font-size-small);
+  color: var(--color-text-muted);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-3) var(--space-8);
+  margin: 0;
+  font-size: var(--font-size-small);
+}
+
+.facts dt {
+  color: var(--color-text-muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Примеры вопросов: нажатие подставляет пример в поле вопроса */
+.examples {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.welcome .examples {
+  align-items: center;
+}
+
+.example {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  padding: var(--space-3) var(--space-6);
+  font-size: var(--font-size-small);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.example:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+/* Предупреждение под полем вопроса: что из вопросов пользователя увидят владельцы */
+.composer-privacy {
+  margin-top: var(--space-3);
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
 }
 
 /* --- Контекст команды: справка и словарь --- */

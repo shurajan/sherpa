@@ -36,8 +36,23 @@ MAX_STEPS = int(os.environ.get("MAX_STEPS", "8"))
 SEARCH_LIMIT = int(os.environ.get("SEARCH_LIMIT", "8"))
 SEARCH_POOL = int(os.environ.get("SEARCH_POOL", "50"))
 
+# --- Каталог проектов ---
+# Вес описания проекта в поиске по каталогу, от 0 до 1; остальное — вес документов.
+# Описание говорит, о чём проект по замыслу владельцев, поэтому весит больше.
+CATALOG_ABOUT_WEIGHT = float(os.environ.get("CATALOG_ABOUT_WEIGHT", "0.7"))
+# Близость по смыслу ниже этой считается случайной. Зависит от модели эмбеддингов.
+CATALOG_MIN_SIMILARITY = float(os.environ.get("CATALOG_MIN_SIMILARITY", "0.4"))
+# Сколько лучших фрагментов по всем проектам учитывает поиск по документам
+CATALOG_CHUNKS = int(os.environ.get("CATALOG_CHUNKS", "20"))
+# За сколько последних дней считается популярность проекта
+POPULARITY_DAYS = int(os.environ.get("POPULARITY_DAYS", "30"))
+# Совет модели в каталоге: какой проект подходит вопросу. Каждый совет — вызов модели.
+CATALOG_ADVICE = os.environ.get("CATALOG_ADVICE", "1").strip().lower() in {"1", "true", "yes", "on"}
+# Сколько секунд ждать совета; дольше — каталог остаётся со списком без совета
+ADVICE_TIMEOUT = float(os.environ.get("ADVICE_TIMEOUT", "30"))
+
 # --- Вход (OpenID Connect) ---
-# Учебный сервис входа с пользователями user1 и user2: только для разработки и тестов.
+# Учебный сервис входа с пользователями от user1 до user5: только для разработки и тестов.
 # Его запускает ./start.sh; адрес, клиент и секрет ниже по умолчанию берутся его.
 OIDC_MOCK = os.environ.get("OIDC_MOCK", "").strip().lower() in {"1", "true", "yes", "on"}
 OIDC_MOCK_PORT = int(os.environ.get("OIDC_MOCK_PORT", "8001"))

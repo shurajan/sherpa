@@ -24,8 +24,23 @@ def note(conn, project_id: int) -> str | None:
     return row["note"] if row else None
 
 
-def set_note(conn, project_id: int, text: str | None) -> None:
-    conn.execute("UPDATE projects SET note = %s WHERE id = %s", (text, project_id))
+def set_note(conn, project_id: int, text: str | None, user_id: int | None = None) -> None:
+    conn.execute("UPDATE projects SET note = %s, note_by = %s, note_at = now() WHERE id = %s",
+                 (text, user_id, project_id))
+
+
+def changes(conn, project_id: int) -> dict:
+    """Кто и когда последним менял справку и словарь: владельцев у проекта несколько."""
+    return conn.execute(
+        """SELECT n.name AS note_by, p.note_at, g.name AS glossary_by, p.glossary_at
+           FROM projects p LEFT JOIN users n ON n.id = p.note_by LEFT JOIN users g ON g.id = p.glossary_by
+           WHERE p.id = %s""",
+        (project_id,),
+    ).fetchone()
+
+
+def _glossary_changed(conn, project_id: int, user_id: int | None) -> None:
+    conn.execute("UPDATE projects SET glossary_by = %s, glossary_at = now() WHERE id = %s", (user_id, project_id))
 
 
 def terms(conn, project_id: int) -> list[dict]:
@@ -35,7 +50,7 @@ def terms(conn, project_id: int) -> list[dict]:
     ).fetchall()
 
 
-def replace_glossary(conn, project_id: int, rows: list[dict]) -> int:
+def replace_glossary(conn, project_id: int, rows: list[dict], user_id: int | None = None) -> int:
     """Заменяет словарь проекта целиком: файл словаря — единственный источник правды."""
     conn.execute("DELETE FROM glossary WHERE project_id = %s", (project_id,))
     with conn.cursor() as cur:
@@ -43,10 +58,12 @@ def replace_glossary(conn, project_id: int, rows: list[dict]) -> int:
             "INSERT INTO glossary (project_id, term, synonyms, definition) VALUES (%s, %s, %s, %s)",
             [(project_id, r["term"], r["synonyms"], r["definition"]) for r in rows],
         )
+    _glossary_changed(conn, project_id, user_id)
     return len(rows)
 
 
-def clear_glossary(conn, project_id: int) -> int:
+def clear_glossary(conn, project_id: int, user_id: int | None = None) -> int:
+    _glossary_changed(conn, project_id, user_id)
     return conn.execute("DELETE FROM glossary WHERE project_id = %s", (project_id,)).rowcount
 
 

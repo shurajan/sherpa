@@ -25,6 +25,7 @@ class VerifyTests(unittest.TestCase):
         claims = self.client.verify(self.token(), "n-1")
         self.assertEqual(oidc.identity(claims), {
             "issuer": IDP_URL, "subject": "user1", "name": "user1", "email": "user1@sherpa.test",
+            "email_verified": True,
         })
 
     def test_forged_signature(self):
@@ -115,8 +116,15 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(oidc.identity({**base, "preferred_username": "anna"})["name"], "anna")
         self.assertEqual(oidc.identity({**base, "email": "A@Example.com"}), {
             "issuer": "i", "subject": "42", "name": "A@Example.com", "email": "a@example.com",
+            "email_verified": True,
         })
-        self.assertEqual(oidc.identity(base), {"issuer": "i", "subject": "42", "name": "42", "email": None})
+        self.assertEqual(oidc.identity(base), {"issuer": "i", "subject": "42", "name": "42", "email": None,
+                                               "email_verified": True})
+
+    def test_unverified_email_is_marked(self):
+        claims = {"iss": "i", "sub": "42", "email": "a@example.com"}
+        self.assertTrue(oidc.identity({**claims, "email_verified": True})["email_verified"])
+        self.assertFalse(oidc.identity({**claims, "email_verified": False})["email_verified"])
 
 
 if __name__ == "__main__":

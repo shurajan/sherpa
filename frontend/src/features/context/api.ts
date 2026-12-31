@@ -11,6 +11,11 @@ export interface Term {
 export interface ProjectContext {
   note: string | null;
   terms: Term[];
+  /** Кто и когда менял справку и словарь; имя пусто, если человека в Sherpa больше нет. */
+  note_by: string | null;
+  note_at: string | null;
+  glossary_by: string | null;
+  glossary_at: string | null;
 }
 
 export async function fetchContext(projectId: number): Promise<ProjectContext> {

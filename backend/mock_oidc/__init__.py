@@ -1,4 +1,4 @@
-"""Учебный сервис входа по OpenID Connect: два пользователя, вход одной кнопкой, без пароля.
+"""Учебный сервис входа по OpenID Connect: пять пользователей, вход одной кнопкой, без пароля.
 
 Нужен только для разработки и тестов: Sherpa входит через него тем же кодом, каким в рабочей
 установке входит через сервис организации. Отвечает на адреса, которые нужны протоколу:
@@ -26,9 +26,10 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 CLIENT_ID = "sherpa"
 CLIENT_SECRET = "sherpa-mock-secret"
 
+# Пятерых хватает, чтобы руками проверить общий проект: два владельца, названный человек, посторонний
 USERS = {
-    "user1": {"sub": "user1", "name": "user1", "preferred_username": "user1", "email": "user1@sherpa.test"},
-    "user2": {"sub": "user2", "name": "user2", "preferred_username": "user2", "email": "user2@sherpa.test"},
+    name: {"sub": name, "name": name, "preferred_username": name, "email": f"{name}@sherpa.test"}
+    for name in ("user1", "user2", "user3", "user4", "user5")
 }
 
 CODE_SECONDS = 60       # код авторизации одноразовый и короткий

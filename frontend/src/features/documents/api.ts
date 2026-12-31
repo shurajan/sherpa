@@ -11,6 +11,9 @@ export interface DocInfo {
   edition_date: string | null;
   source_file: string | null;
   chunks: number;
+  /** Кто и когда загрузил; имя пусто у документов, загруженных до появления пользователей. */
+  added_by: string | null;
+  added_at: string;
 }
 
 export interface ChunkRef {

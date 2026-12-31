@@ -5,6 +5,8 @@ export interface Info {
   model: string;
   embed_model: string;
   formats: string[];
+  /** Даёт ли каталог совет модели: какой проект подходит вопросу. */
+  advice: boolean;
 }
 
 export async function fetchInfo(): Promise<Info> {

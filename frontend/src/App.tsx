@@ -1,21 +1,22 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useInfo } from "./api/info";
+import Catalog from "./features/catalog/Catalog";
 import { forgetOpenConversation } from "./features/chat/useChat";
 import { useFileDrop } from "./features/documents/useFileDrop";
-import ProjectTabs, { type TabStatus } from "./features/projects/ProjectTabs";
+import ProjectTabs, { CATALOG_TAB, type TabStatus } from "./features/projects/ProjectTabs";
 import { useProjects } from "./features/projects/useProjects";
 import SettingsMenu from "./features/settings/SettingsMenu";
 import { useT } from "./i18n";
 import Icon from "./shared/Icon";
 import { NAV_AS_COLUMN } from "./shared/layout";
 import Notice from "./shared/Notice";
-import Workspace, { type WorkspaceStatus } from "./Workspace";
+import Workspace, { type Prefill, type WorkspaceStatus } from "./Workspace";
 
 /** Свёрнута ли боковая панель: запоминается в браузере. */
 const NAV_KEY = "sherpa.nav";
 
 /**
- * Каркас: полоса вкладок с открытыми проектами и под ней рабочая область активной вкладки.
+ * Каркас: полоса вкладок — каталог и открытые проекты — и под ней каталог или рабочая область проекта.
  * Области остальных вкладок остаются в документе скрытыми: их ответы и загрузки продолжаются.
  */
 export default function App() {
@@ -27,11 +28,30 @@ export default function App() {
   );
   const [creating, setCreating] = useState(false);
   const [status, setStatus] = useState<Record<number, TabStatus>>({});
-  const activeRef = useRef(projects.activeId);
-  activeRef.current = projects.activeId;
+  // Выбрана вкладка каталога; без открытых проектов он на экране всегда
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [prefill, setPrefill] = useState<Prefill | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
+
+  const catalog = projects.loaded && (catalogOpen || projects.activeId === null);
+  const shownId = catalog ? null : projects.activeId;
+  const shownRef = useRef(shownId);
+  shownRef.current = shownId;
 
   const loadError = infoError ?? projects.error;
-  const none = projects.activeId === null;
+  const reload = projects.reload;
+
+  // Доступ к проекту и роль в нём меняют другие люди: список перечитывается, когда человек
+  // возвращается в окно и когда открывает каталог
+  useEffect(() => {
+    const refresh = () => void reload().catch(() => undefined);
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
+
+  useEffect(() => {
+    if (catalog) void reload().catch(() => undefined);
+  }, [catalog]);
 
   /** Сворачивает и разворачивает боковую панель. Запоминается только выбор на широком экране. */
   function toggleNav(open: boolean) {
@@ -49,7 +69,7 @@ export default function App() {
     setStatus((all) => {
       const before = all[id];
       const answered = !!before?.running && !s.running;
-      return { ...all, [id]: { ...s, unread: id !== activeRef.current && (answered || !!before?.unread) } };
+      return { ...all, [id]: { ...s, unread: id !== shownRef.current && (answered || !!before?.unread) } };
     });
   }, []);
 
@@ -59,12 +79,37 @@ export default function App() {
 
   function openProject(id: number) {
     projects.open(id);
+    setCatalogOpen(false);
+    setOpenError(null);
     setStatus((all) => (all[id]?.unread ? { ...all, [id]: { ...all[id], unread: false } } : all));
+  }
+
+  /**
+   * Открывает проект из каталога. Каталог мог узнать о проекте раньше, чем список вкладок:
+   * проект открыли минуту назад — тогда список сначала перечитывается.
+   */
+  async function openFromCatalog(id: number, question?: string) {
+    try {
+      const known = projects.projects.some((p) => p.id === id) || (await reload()).some((p) => p.id === id);
+      if (!known) {
+        setOpenError(t("catalog.gone"));
+        return;
+      }
+    } catch {
+      return; // сервер недоступен: об этом уже сказано вверху страницы
+    }
+    openProject(id);
+    if (question) setPrefill({ projectId: id, text: question, stamp: Date.now() });
   }
 
   function closeProject(id: number) {
     projects.close(id);
     forget(id);
+  }
+
+  async function createProject(name: string) {
+    await projects.create(name);
+    setCatalogOpen(false);
   }
 
   async function deleteProject(id: number) {
@@ -73,8 +118,8 @@ export default function App() {
     forget(id);
   }
 
-  // Без открытого проекта файлы принять некуда; слушаем окно, чтобы браузер не открыл брошенный файл сам
-  const dragging = useFileDrop(() => undefined, none);
+  // В каталоге файлы принять некуда; слушаем окно, чтобы браузер не открыл брошенный файл сам
+  const dragging = useFileDrop(() => undefined, catalog);
 
   const uploading = projects.opened.find((p) => status[p.id]?.uploading);
 
@@ -96,21 +141,30 @@ export default function App() {
         </div>
         <ProjectTabs
           opened={projects.opened}
-          closed={projects.closed}
-          activeId={projects.activeId}
+          activeId={shownId}
+          catalog={catalog}
           status={status}
           creating={creating}
           onSelect={openProject}
           onClose={closeProject}
+          onCatalog={() => setCatalogOpen(true)}
           onCreating={setCreating}
-          onCreate={projects.create}
+          onCreate={createProject}
         />
       </header>
 
       {/* Единственное место для сообщений, не связанных с действием пользователя и с проектом */}
-      {loadError && (
+      {(loadError || projects.lost.length > 0) && (
         <div className="banners">
-          <Notice>{t("app.server_down", { error: loadError })}</Notice>
+          {loadError && <Notice>{t("app.server_down", { error: loadError })}</Notice>}
+          {projects.lost.map((name, i) => (
+            <Notice key={i} kind="warning">
+              {t("app.lost", { name })}{" "}
+              <button className="link-btn" onClick={projects.dismissLost}>
+                {t("action.hide")}
+              </button>
+            </Notice>
+          ))}
         </div>
       )}
 
@@ -119,9 +173,10 @@ export default function App() {
           key={p.id}
           project={p}
           info={info}
-          active={p.id === projects.activeId}
+          active={p.id === shownId}
           navOpen={navOpen}
           uploadingElsewhere={uploading && uploading.id !== p.id ? uploading.name : null}
+          prefill={prefill?.projectId === p.id ? prefill : null}
           onLeaveNav={leaveNav}
           onStatus={report}
           onRename={(name) => projects.rename(p.id, name)}
@@ -130,9 +185,10 @@ export default function App() {
         />
       ))}
 
-      {none && (
-        <div className="workspace">
-          <aside className="sidebar" id="sidebar" aria-label={t("settings.title")} hidden={!navOpen}>
+      {/* Каталог не размонтируется, пока открыт проект: набранный запрос и найденное остаются */}
+      {projects.loaded && (
+        <div className="workspace" role="tabpanel" aria-labelledby={CATALOG_TAB} hidden={!catalog}>
+          <aside className="sidebar" id={catalog ? "sidebar" : undefined} aria-label={t("settings.title")} hidden={!navOpen}>
             <div className="sidebar-list" />
             <div className="sidebar-foot">
               <SettingsMenu />
@@ -140,25 +196,18 @@ export default function App() {
           </aside>
           {navOpen && <div className="sidebar-backdrop" onClick={leaveNav} />}
           <main className="main">
-            <div className="chat-scroll">
-              <div className="chat-inner">
-                {projects.loaded && projects.projects.length === 0 && (
-                  <div className="welcome">
-                    <h2>{t("app.create.title")}</h2>
-                    <p>{t("app.create.text")}</p>
-                    <button className="btn btn-primary" disabled={creating} onClick={() => setCreating(true)}>
-                      {t("app.create.button")}
-                    </button>
-                  </div>
-                )}
-                {projects.loaded && projects.projects.length > 0 && (
-                  <div className="welcome">
-                    <h2>{t("app.open.title")}</h2>
-                    <p>{t("app.open.text")}</p>
-                  </div>
-                )}
+            {openError && (
+              <div className="banners">
+                <Notice kind="warning">{openError}</Notice>
               </div>
-            </div>
+            )}
+            <Catalog
+              visible={catalog}
+              advice={info?.advice ?? false}
+              creating={creating}
+              onCreate={() => setCreating(true)}
+              onOpen={openFromCatalog}
+            />
           </main>
           {dragging && (
             <div className="drop-overlay">

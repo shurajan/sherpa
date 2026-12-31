@@ -50,5 +50,17 @@
   "agent.empty_query": "the query is empty (query)",
   "agent.tool_problem": "{name}: {problem}",
   "auth.required": "Sign in to continue",
-  "auth.cross_site": "The request from another site was rejected"
+  "auth.cross_site": "The request from another site was rejected",
+  "project.owners_only": "Only a project owner can do this",
+  "access.needs_description": "To share the project, save a description first: people find the project in the catalog by it",
+  "access.needs_documents": "To share the project, add at least one document",
+  "access.description_required": "A shared project must have a description. To remove the description, make the project private first.",
+  "people.not_found": "The person was not found",
+  "people.bad_email": "Enter the full email address, for example name@example.com",
+  "people.already": "This person is already in the project",
+  "people.last_owner": "The project must keep at least one owner. Add another owner first.",
+  "people.entry_not_found": "The entry was not found: the person may already have been removed from the project",
+  "unanswered.not_found": "The question was not found: it may already have been resolved",
+  "draft.no_documents": "To get a suggested description, add documents to the project",
+  "draft.failed": "The model could not suggest a description. Try again or write it yourself."
 }

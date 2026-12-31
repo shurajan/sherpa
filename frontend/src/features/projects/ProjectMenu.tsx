@@ -2,19 +2,22 @@ import { useState } from "react";
 import { useT } from "../../i18n";
 import Confirm from "../../shared/Confirm";
 import Icon from "../../shared/Icon";
-import Menu from "../../shared/Menu";
+import Menu, { type MenuItem } from "../../shared/Menu";
 import NameInput from "../../shared/NameInput";
 import type { ProjectInfo } from "./api";
 import { documentsLabel } from "./labels";
 import type { ProjectView } from "./ProjectBar";
 
 /**
- * Строка под полем вопроса: кнопка проекта с меню его настроек — документы, контекст, название, удаление.
- * Сюда же встанут выбор модели и участники. Строка видна и на страницах проекта, без поля вопроса.
+ * Строка под полем вопроса: кнопка проекта с меню его страниц и настроек. Меню показывает только
+ * доступное человеку: пользователю проекта — «О проекте» и «Документы», владельцу — всё.
+ * Сюда же встанет выбор модели. Строка видна и на страницах проекта, без поля вопроса.
  */
 export default function ProjectMenu({
   project,
   contextHint,
+  accessHint,
+  unanswered,
   uploading,
   locked,
   note,
@@ -25,6 +28,10 @@ export default function ProjectMenu({
   project: ProjectInfo;
   /** Что загружено в контекст: «справка, словарь (8)» или «не загружен». */
   contextHint: string;
+  /** Кому открыт проект: «Только владельцы». */
+  accessHint: string;
+  /** Сколько вопросов без ответа ждут владельцев. */
+  unanswered: number;
   /** В проект сейчас загружаются документы. */
   uploading: boolean;
   /** Идёт ответ или загрузка: удалять проект нельзя. */
@@ -38,6 +45,29 @@ export default function ProjectMenu({
   const t = useT();
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const owner = project.role === "owner";
+
+  const documents: MenuItem = {
+    key: "documents",
+    label: t("project.documents"),
+    hint: documentsLabel(project.documents),
+    onSelect: () => onView("documents"),
+  };
+  const items: MenuItem[] = owner
+    ? [
+        documents,
+        { key: "context", label: t("project.context"), hint: contextHint, onSelect: () => onView("context") },
+        { key: "access", label: t("project.access"), hint: accessHint, onSelect: () => onView("access") },
+        {
+          key: "unanswered",
+          label: t("project.unanswered"),
+          hint: unanswered > 0 ? t("unanswered.count", { count: unanswered }) : t("unanswered.none"),
+          onSelect: () => onView("unanswered"),
+        },
+        { key: "rename", label: t("action.rename"), separated: true, onSelect: () => setRenaming(true) },
+        { key: "delete", label: t("project.delete"), danger: true, disabled: locked, onSelect: () => setDeleting(true) },
+      ]
+    : [{ key: "about", label: t("project.about"), onSelect: () => onView("about") }, documents];
 
   return (
     <div className="project-foot">
@@ -61,7 +91,7 @@ export default function ProjectMenu({
           />
         ) : (
           <Menu
-            label={t("project.settings", { name: project.name })}
+            label={t(owner ? "project.settings" : "project.menu", { name: project.name })}
             triggerClassName="chip-btn project-menu"
             placement="top-start"
             trigger={
@@ -71,23 +101,7 @@ export default function ProjectMenu({
                 <Icon name="selector" size={14} />
               </>
             }
-            items={[
-              {
-                key: "documents",
-                label: t("project.documents"),
-                hint: documentsLabel(project.documents),
-                onSelect: () => onView("documents"),
-              },
-              { key: "context", label: t("project.context"), hint: contextHint, onSelect: () => onView("context") },
-              { key: "rename", label: t("action.rename"), separated: true, onSelect: () => setRenaming(true) },
-              {
-                key: "delete",
-                label: t("project.delete"),
-                danger: true,
-                disabled: locked,
-                onSelect: () => setDeleting(true),
-              },
-            ]}
+            items={items}
           />
         )}
         <span className="project-foot-meta">{uploading ? t("project.uploading") : documentsLabel(project.documents)}</span>

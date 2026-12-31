@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import Icon from "../../shared/Icon";
 
@@ -20,6 +20,7 @@ export default function Composer({
   formats,
   canAttach,
   onAttach,
+  prefill,
 }: {
   onSend: (q: string) => void;
   disabled: boolean;
@@ -31,12 +32,29 @@ export default function Composer({
   formats: string[];
   /** Документы можно добавить: проект выбран и другая загрузка не идёт. */
   canAttach: boolean;
-  onAttach: (files: File[]) => void;
+  /** null — кнопки нет: документы добавляют только владельцы проекта. */
+  onAttach: ((files: File[]) => void) | null;
+  /** Вопрос, который подставить в поле: из каталога или из примеров. stamp отличает один раз от другого. */
+  prefill: { text: string; stamp: number } | null;
 }) {
   const t = useT();
   const [text, setText] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
+
+  // Подставленный вопрос человек отправляет сам: его можно поправить
+  useEffect(() => {
+    if (!prefill) return;
+    setText(prefill.text);
+    const el = ref.current;
+    if (!el) return;
+    el.focus();
+    // Высота считается после того, как текст попал в поле
+    requestAnimationFrame(() => {
+      el.style.height = "auto";
+      el.style.height = Math.min(el.scrollHeight, 200) + "px";
+    });
+  }, [prefill?.stamp]);
 
   function submit() {
     const q = text.trim();
@@ -70,23 +88,27 @@ export default function Composer({
           }}
         />
         <div className="composer-row">
-          <button className="chip-btn" disabled={!canAttach} onClick={() => files.current?.click()}>
-            <Icon name="attach" size={16} />
-            {t("composer.documents")}
-          </button>
-          <input
-            ref={files}
-            type="file"
-            hidden
-            multiple
-            aria-label={t("composer.attach")}
-            accept={[...formats, ".csv"].join(",")}
-            onChange={(e) => {
-              const picked = Array.from(e.target.files ?? []);
-              e.target.value = ""; // чтобы повторный выбор тех же файлов снова сработал
-              if (picked.length > 0) onAttach(picked);
-            }}
-          />
+          {onAttach && (
+            <>
+              <button className="chip-btn" disabled={!canAttach} onClick={() => files.current?.click()}>
+                <Icon name="attach" size={16} />
+                {t("composer.documents")}
+              </button>
+              <input
+                ref={files}
+                type="file"
+                hidden
+                multiple
+                aria-label={t("composer.attach")}
+                accept={[...formats, ".csv"].join(",")}
+                onChange={(e) => {
+                  const picked = Array.from(e.target.files ?? []);
+                  e.target.value = ""; // чтобы повторный выбор тех же файлов снова сработал
+                  if (picked.length > 0) onAttach(picked);
+                }}
+              />
+            </>
+          )}
           {model && (
             <span className="composer-model" title={t("composer.model", { model })}>
               {shortModel(model)}

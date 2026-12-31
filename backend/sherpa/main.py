@@ -55,7 +55,7 @@ def main() -> None:
     if not (config.OIDC_ISSUER and config.OIDC_CLIENT_ID):
         raise SystemExit(
             "Не настроен вход. Задайте в .env сервис входа организации: OIDC_ISSUER, OIDC_CLIENT_ID, "
-            "OIDC_CLIENT_SECRET.\nДля разработки — учебный сервис с пользователями user1 и user2: OIDC_MOCK=1."
+            "OIDC_CLIENT_SECRET.\nДля разработки — учебный сервис с пользователями от user1 до user5: OIDC_MOCK=1."
         )
     conn = connection.connect()
     connection.init_schema(conn)

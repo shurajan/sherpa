@@ -46,3 +46,35 @@ def take_login(conn, state: str) -> dict | None:
         "DELETE FROM logins WHERE state = %s AND expires_at > now() RETURNING nonce, verifier",
         (state,),
     ).fetchone()
+
+
+# Столько человек показывает поиск людей, и не листается: это подсказка, а не список всех, кто пользуется Sherpa
+SEARCH_LIMIT = 8
+SEARCH_MIN = 2
+
+
+def _like(text: str) -> str:
+    """Текст как начало шаблона LIKE: знаки % и _ в нём — обычные символы."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def search(conn, text: str) -> list[dict]:
+    """Люди, которые уже входили в Sherpa: по началу любого слова имени или по началу адреса почты."""
+    text = " ".join(text.lower().split())
+    if len(text) < SEARCH_MIN:
+        return []
+    return conn.execute(
+        """SELECT id, name, email FROM users
+           WHERE lower(name) LIKE %(start)s OR lower(name) LIKE %(word)s OR lower(email) LIKE %(start)s
+           ORDER BY lower(name), id LIMIT %(limit)s""",
+        {"start": _like(text), "word": "% " + _like(text), "limit": SEARCH_LIMIT},
+    ).fetchall()
+
+
+def get(conn, user_id: int) -> dict | None:
+    return conn.execute("SELECT id, name, email FROM users WHERE id = %s", (user_id,)).fetchone()
+
+
+def by_email(conn, email: str) -> dict | None:
+    return conn.execute("SELECT id, name, email FROM users WHERE lower(email) = %s ORDER BY id LIMIT 1",
+                        (email.lower(),)).fetchone()

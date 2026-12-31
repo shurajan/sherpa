@@ -1,4 +1,8 @@
-"""Общее для маршрутов: соединение с базой на один запрос и поиск проекта, доступного пользователю."""
+"""Общее для маршрутов: соединение с базой на один запрос и проверка доступа к проекту.
+
+Уровней доступа два: project_or_404 — проект виден пользователю, owned_or_403 — он его владелец.
+Каждый маршрут, который называет проект, начинает с одной из этих проверок.
+"""
 from contextlib import contextmanager
 
 from ..storage import connection, projects
@@ -24,8 +28,18 @@ def db():
 
 
 def project_or_404(conn, project_id: int, user: dict) -> dict:
-    """Проект пользователя. Чужой проект отвечает так же, как несуществующий: о нём нельзя даже узнать."""
+    """Проект, который пользователь видит. Недоступный проект отвечает так же, как несуществующий:
+    о нём нельзя даже узнать."""
     current = projects.get(conn, project_id, user["id"])
     if current is None:
         raise ApiError(404, "project.not_found")
+    return current
+
+
+def owned_or_403(conn, project_id: int, user: dict) -> dict:
+    """Проект, которым пользователь владеет. Тому, кто проект видит, но не владеет им, — отказ;
+    остальным, как всегда, «не найдено»."""
+    current = project_or_404(conn, project_id, user)
+    if current["role"] != "owner":
+        raise ApiError(403, "project.owners_only")
     return current

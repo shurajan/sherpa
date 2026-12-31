@@ -1,142 +1,119 @@
-"""Изоляция пользователей: user2 не видит и не меняет ничего из того, что принадлежит user1.
+"""Доступ к проекту по каждому адресу API: посторонний, пользователь проекта и владелец.
 
-Нужна база: проверяются настоящие запросы. Тест выполняется, когда задан адрес тестовой базы,
-и сам пересоздаёт в ней таблицы:
-
-    SHERPA_TEST_DATABASE_URL=postgresql://sherpa:sherpa@localhost:5433/sherpa_test \\
-        .venv/bin/python -m unittest tests.test_isolation -v      (из каталога backend)
+Посторонний не видит и не меняет ничего в чужом проекте — для него проекта нет. Пользователь общего
+проекта спрашивает и читает документы, но ничего не меняет. Владельцы могут всё, и второй владелец —
+то же, что первый. Нужна база: см. tests.support.DbCase.
 """
-import json
-import os
 import re
-import unittest
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from sherpa import config, main
-from sherpa.auth.store import Store
 from sherpa.storage import connection, conversations, documents, projects, query_log
-from tests.support import browser, install, sign_in
+from tests.support import DbCase, call, reply
 
-DATABASE_URL = os.environ.get("SHERPA_TEST_DATABASE_URL")
-NOT_FOUND = 404
+NOT_FOUND, REFUSED = 404, 403
+
+# Кому отвечает адрес: see — каждому, кто видит проект; own — только владельцу;
+# personal — только автору диалога, даже если проект общий
+SEE, OWN, PERSONAL = "see", "own", "personal"
 
 
-def fragment(text: str) -> SimpleNamespace:
-    return SimpleNamespace(section="Раздел 1", path="Раздел 1 > п. 1", text=text)
-
-
-@unittest.skipUnless(DATABASE_URL, "нужна тестовая база: задайте SHERPA_TEST_DATABASE_URL")
-class IsolationTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        patcher = patch.object(config, "DATABASE_URL", DATABASE_URL)
-        patcher.start()
-        cls.addClassCleanup(patcher.stop)
-        conn = connection.connect()
-        conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
-        connection.init_schema(conn)
-        conn.close()
+class AccessCase(DbCase):
+    """Проект user1 со всем, что у проекта бывает: документ, словарь, справка, описание, диалог с ответом."""
 
     def setUp(self):
-        # Каждый тест начинает с пустой базы: пользователи, а каскадом — всё, чем они владеют
-        conn = connection.connect()
-        conn.execute("TRUNCATE users, query_log RESTART IDENTITY CASCADE")
-        conn.commit()
-        conn.close()
-        # Модели до отказа в доступе не вызываются: вопрос к чужому проекту отклоняется раньше
-        main.app.state.llm = main.app.state.embedder = None
-        self.idp = install(self, Store(session_hours=1))
-        self.one, self.two = browser(), browser()
-        sign_in(self.idp, self.one, "user1")
-        sign_in(self.idp, self.two, "user2")
-        self.id1 = self.one.get("/api/me").json()["id"]
-        self.id2 = self.two.get("/api/me").json()["id"]
-        # Всё, чем владеет user1: проект с документом, словарём и справкой, диалог с ответом
-        self.project = self.one.post("/api/projects", json={"name": "Проект user1"}).json()["id"]
-        self.doc, self.chunk = self.add_document(self.project, "policy.md", "Отчёт направляется в срок до 30 дней.")
+        super().setUp()
+        self.project = self.new_project(self.one, "Проект user1")
+        self.doc, (self.chunk,) = self.add_document(self.project, "policy.md", "Отчёт направляется в срок до 30 дней.")
+        self.describe(self.one, self.project, "Сроки отчётности")
         conn = connection.connect()
         self.conversation = conversations.create(conn, self.project, self.id1, "Диалог user1")
         self.log = query_log.add(conn, self.id1, "model", "Проект user1", "вопрос", [], [self.chunk], "ответ",
-                                 self.conversation)
+                                 self.conversation, project_id=self.project)
         conn.execute("UPDATE projects SET note = 'справка user1' WHERE id = %s", (self.project,))
         conn.execute("INSERT INTO glossary (project_id, term, definition) VALUES (%s, 'ОЦВ', 'оценка')",
                      (self.project,))
         conn.commit()
         conn.close()
-
-    def add_document(self, project_id: int, name: str, text: str) -> tuple[str, int]:
-        conn = connection.connect()
-        conn.autocommit = True
-        meta = {"title": name, "doc_type": "unknown", "issuer": None, "number": None, "edition_date": None,
-                "source_file": name}
-        documents.save(conn, project_id, meta, [fragment(text)], [[0.1, 0.2, 0.3]])
-        row = conn.execute(
-            "SELECT d.id AS doc, c.id AS chunk FROM documents d JOIN chunks c ON c.doc_id = d.id "
-            "WHERE d.project_id = %s AND d.source_file = %s", (project_id, name)).fetchone()
-        conn.close()
-        return row["doc"], row["chunk"]
+        # Вопрос пользователя без ответа и запись о человеке — то, что называют адреса людей и разбора вопросов
+        self.person = self.add_person(self.one, self.project, "user", email="later@sherpa.test")[-1]["id"]
+        self.unanswered = self.log_question(self.project, self.id2, "вопрос без ответа")
 
     def snapshot(self) -> dict:
-        """Состояние всего, что принадлежит user1: после запросов user2 оно должно остаться прежним."""
+        """Состояние всего, что принадлежит проекту: после запросов без права оно должно остаться прежним."""
         conn = connection.connect()
         try:
             return {
                 "project": projects.get(conn, self.project, self.id1),
+                "about": projects.about(conn, self.project),
                 "documents": documents.list_for_project(conn, self.project),
                 "glossary": conn.execute("SELECT term FROM glossary WHERE project_id = %s", (self.project,)).fetchall(),
                 "note": conn.execute("SELECT note FROM projects WHERE id = %s", (self.project,)).fetchone(),
+                "people": conn.execute("SELECT user_id, email, role FROM project_people WHERE project_id = %s "
+                                       "ORDER BY id", (self.project,)).fetchall(),
                 "conversation": conversations.get(conn, self.conversation, self.id1),
-                "log": conn.execute("SELECT rating, comment, user_id FROM query_log WHERE id = %s",
-                                    (self.log,)).fetchone(),
-                "log_rows": conn.execute("SELECT count(*) AS n FROM query_log").fetchone(),
+                "log": conn.execute("SELECT id, rating, comment, user_id, resolved_at FROM query_log ORDER BY id")
+                           .fetchall(),
             }
         finally:
             conn.close()
 
-    def requests(self) -> dict[tuple[str, str], dict]:
-        """Запрос user2 к каждому адресу, который называет чужую вещь по номеру."""
+    def requests(self) -> dict[tuple[str, str], tuple[str, dict]]:
+        """Каждый адрес, который называет проект или его часть по номеру: кому он отвечает и с каким запросом.
+        Порядок важен для владельца: то, что удаляет, стоит после того, что читает."""
         file = {"file": ("x.csv", b"term,definition\nA,b\n")}
         return {
-            ("PATCH", "/api/projects/{project_id}"): {"json": {"name": "Захвачен"}},
-            ("DELETE", "/api/projects/{project_id}"): {},
-            ("GET", "/api/projects/{project_id}/documents"): {},
-            ("POST", "/api/projects/{project_id}/documents"): {"files": [("files", ("a.md", b"1. text"))]},
-            ("DELETE", "/api/documents/{doc_id}"): {},
-            ("GET", "/api/documents/{doc_id}/chunks"): {},
-            ("GET", "/api/chunks/{chunk_id}"): {},
-            ("GET", "/api/projects/{project_id}/context"): {},
-            ("PUT", "/api/projects/{project_id}/glossary"): {"files": file},
-            ("DELETE", "/api/projects/{project_id}/glossary"): {},
-            ("PUT", "/api/projects/{project_id}/note"): {"files": {"file": ("n.txt", b"note")}},
-            ("DELETE", "/api/projects/{project_id}/note"): {},
-            ("GET", "/api/projects/{project_id}/conversations"): {},
-            ("GET", "/api/conversations/{conversation_id}"): {},
-            ("PATCH", "/api/conversations/{conversation_id}"): {"json": {"title": "Захвачен"}},
-            ("DELETE", "/api/conversations/{conversation_id}"): {},
+            ("GET", "/api/projects/{project_id}/documents"): (SEE, {}),
+            ("GET", "/api/documents/{doc_id}/chunks"): (SEE, {}),
+            ("GET", "/api/chunks/{chunk_id}"): (SEE, {}),
+            ("GET", "/api/projects/{project_id}/about"): (SEE, {}),
+            ("GET", "/api/projects/{project_id}/conversations"): (SEE, {}),
+            ("GET", "/api/conversations/{conversation_id}"): (PERSONAL, {}),
+            ("PATCH", "/api/conversations/{conversation_id}"): (PERSONAL, {"json": {"title": "Захвачен"}}),
+            ("GET", "/api/projects/{project_id}/access"): (OWN, {}),
+            ("GET", "/api/projects/{project_id}/context"): (OWN, {}),
+            ("GET", "/api/projects/{project_id}/search-check"): (OWN, {"params": {"q": "отчёт"}}),
+            ("GET", "/api/projects/{project_id}/unanswered"): (OWN, {}),
+            ("POST", "/api/projects/{project_id}/unanswered/{log_id}/resolve"): (OWN, {}),
+            ("PUT", "/api/projects/{project_id}/about"): (OWN, {"json": {"description": "Захвачен", "examples": []}}),
+            ("POST", "/api/projects/{project_id}/about/draft"): (OWN, {}),
+            ("PUT", "/api/projects/{project_id}/audience"): (OWN, {"json": {"audience": "listed"}}),
+            ("POST", "/api/projects/{project_id}/people"): (OWN, {"json": {"role": "owner", "email": "x@sherpa.test"}}),
+            ("PATCH", "/api/projects/{project_id}/people/{person_id}"): (OWN, {"json": {"role": "owner"}}),
+            ("DELETE", "/api/projects/{project_id}/people/{person_id}"): (OWN, {}),
+            ("PATCH", "/api/projects/{project_id}"): (OWN, {"json": {"name": "Захвачен"}}),
+            ("POST", "/api/projects/{project_id}/documents"): (OWN, {"files": [("files", ("a.md", b"1. text"))]}),
+            ("PUT", "/api/projects/{project_id}/glossary"): (OWN, {"files": file}),
+            ("DELETE", "/api/projects/{project_id}/glossary"): (OWN, {}),
+            ("PUT", "/api/projects/{project_id}/note"): (OWN, {"files": {"file": ("n.txt", b"note")}}),
+            ("DELETE", "/api/projects/{project_id}/note"): (OWN, {}),
+            ("DELETE", "/api/documents/{doc_id}"): (OWN, {}),
+            ("DELETE", "/api/conversations/{conversation_id}"): (PERSONAL, {}),
+            ("DELETE", "/api/projects/{project_id}"): (OWN, {}),
         }
 
     def fill(self, path: str) -> str:
         ids = {"project_id": self.project, "doc_id": self.doc, "chunk_id": self.chunk,
-               "conversation_id": self.conversation}
+               "conversation_id": self.conversation, "person_id": self.person, "log_id": self.unanswered}
         return re.sub(r"\{(\w+)\}", lambda m: str(ids[m.group(1)]), path)
+
+    def fatal(self, client, body: dict) -> str:
+        events = self.events(client.post("/api/chat", json=body))
+        self.assertEqual([e["type"] for e in events], ["fatal"])
+        return events[0]["message"]
+
+
+class StrangerTests(AccessCase):
+    """user2 и личный проект user1: проекта для него нет."""
 
     def test_every_address_with_a_number_is_checked(self):
         with_number = {(method.upper(), path) for path, methods in main.app.openapi()["paths"].items()
                        for method in methods if "{" in path}
         self.assertEqual(with_number, set(self.requests()))
 
-    def test_owner_reaches_everything(self):
-        """Те же адреса у владельца работают: иначе «не найдено» для чужого ничего бы не доказывало."""
-        for (method, path), _ in self.requests().items():
-            if method != "GET":
-                continue
-            with self.subTest(path=path):
-                self.assertEqual(self.one.request(method, self.fill(path)).status_code, 200)
-
     def test_stranger_gets_not_found_and_changes_nothing(self):
         before = self.snapshot()
-        for (method, path), body in self.requests().items():
+        for (method, path), (_, body) in self.requests().items():
             with self.subTest(method=method, path=path):
                 answer = self.two.request(method, self.fill(path), **body)
                 self.assertEqual(answer.status_code, NOT_FOUND, answer.text)
@@ -144,7 +121,8 @@ class IsolationTests(unittest.TestCase):
 
     def test_lists_show_only_own(self):
         self.assertEqual(self.two.get("/api/projects").json(), [])
-        own = self.two.post("/api/projects", json={"name": "Проект user2"}).json()["id"]
+        self.assertEqual(self.catalog(self.two), [])
+        own = self.new_project(self.two, "Проект user2")
         self.assertEqual([p["id"] for p in self.two.get("/api/projects").json()], [own])
         self.assertEqual([p["id"] for p in self.one.get("/api/projects").json()], [self.project])
 
@@ -155,13 +133,6 @@ class IsolationTests(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(self.one.post("/api/rate", json={"log_id": self.log, "rating": "correct"}).status_code, 200)
 
-    def fatal(self, client, body: dict) -> str:
-        answer = client.post("/api/chat", json=body)
-        self.assertEqual(answer.status_code, 200)
-        events = [json.loads(line[6:]) for line in answer.text.split("\n") if line.startswith("data: ")]
-        self.assertEqual([e["type"] for e in events], ["fatal"])
-        return events[0]["message"]
-
     def test_stranger_cannot_ask_a_project(self):
         before = self.snapshot()
         message = self.fatal(self.two, {"project_id": self.project, "question": "что в документах?"})
@@ -169,34 +140,131 @@ class IsolationTests(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
 
     def test_stranger_cannot_continue_a_conversation(self):
-        own = self.two.post("/api/projects", json={"name": "Проект user2"}).json()["id"]
+        own = self.new_project(self.two, "Проект user2")
         self.add_document(own, "own.md", "Свой документ.")
         before = self.snapshot()
-        with patch.object(config, "EMBED_MODEL", self.two.get("/api/projects").json()[0]["embed_model"]):
-            message = self.fatal(self.two, {"project_id": own, "conversation_id": self.conversation,
-                                            "question": "а дальше?"})
+        message = self.fatal(self.two, {"project_id": own, "conversation_id": self.conversation,
+                                        "question": "а дальше?"})
         self.assertEqual(message, "Диалог не найден: возможно, он удалён. Начните новый диалог.")
         self.assertEqual(self.snapshot(), before)
 
-    def test_question_is_logged_with_its_author(self):
-        self.assertEqual(self.snapshot()["log"]["user_id"], self.id1)
+    def test_question_is_logged_with_its_author_and_project(self):
+        row = self.run_sql("SELECT user_id, project_id FROM query_log WHERE id = %s", (self.log,))[0]
+        self.assertEqual((row["user_id"], row["project_id"]), (self.id1, self.project))
 
     def test_session_ends_at_its_time(self):
-        conn = connection.connect()
-        conn.execute("UPDATE sessions SET expires_at = now() - interval '1 second' WHERE user_id = %s", (self.id2,))
-        conn.commit()
-        conn.close()
+        self.run_sql("UPDATE sessions SET expires_at = now() - interval '1 second' WHERE user_id = %s", (self.id2,))
         self.assertEqual(self.two.get("/api/me").status_code, 401)
         self.assertEqual(self.one.get("/api/me").status_code, 200)
 
     def test_session_survives_only_in_the_database_as_a_hash(self):
         from sherpa.api.auth import SESSION_COOKIE
         token = self.one.cookies[SESSION_COOKIE]
-        conn = connection.connect()
-        stored = [row["token_hash"] for row in conn.execute("SELECT token_hash FROM sessions").fetchall()]
-        conn.close()
+        stored = [row["token_hash"] for row in self.run_sql("SELECT token_hash FROM sessions")]
         self.assertNotIn(token, stored)
 
 
+class ProjectUserTests(AccessCase):
+    """user2 и проект user1, открытый всем: спрашивать и читать можно, менять нельзя."""
+
+    def setUp(self):
+        super().setUp()
+        self.open_project(self.one, self.project, "all")
+
+    def test_user_reads_but_changes_nothing(self):
+        before = self.snapshot()
+        expected = {SEE: 200, OWN: REFUSED, PERSONAL: NOT_FOUND}
+        for (method, path), (level, body) in self.requests().items():
+            with self.subTest(method=method, path=path):
+                answer = self.two.request(method, self.fill(path), **body)
+                self.assertEqual(answer.status_code, expected[level], answer.text)
+                if level == OWN:
+                    self.assertEqual(answer.json(), {"detail": "Это может только владелец проекта"})
+        self.assertEqual(self.snapshot(), before)
+
+    def test_refusal_is_in_the_request_language(self):
+        answer = self.two.delete(f"/api/projects/{self.project}", headers={"Accept-Language": "en"})
+        self.assertEqual(answer.json(), {"detail": "Only a project owner can do this"})
+
+    def test_project_is_listed_with_the_role(self):
+        listed = {p["id"]: p for p in self.two.get("/api/projects").json()}
+        self.assertEqual((listed[self.project]["role"], listed[self.project]["audience"]), ("user", "all"))
+        self.assertEqual(self.one.get("/api/projects").json()[0]["role"], "owner")
+
+    def test_user_asks_and_gets_an_answer_with_a_source(self):
+        self.llm.replies += [reply(tool_calls=[call("search", {"query": "срок отчёта"})]),
+                             reply(f"Отчёт направляется за 30 дней [#{self.chunk}].")]
+        with patch.object(config, "EMBED_MODEL", self.one.get("/api/projects").json()[0]["embed_model"]):
+            events = self.events(self.two.post("/api/chat", json={"project_id": self.project, "question": "Срок?"}))
+        done = events[-1]
+        self.assertEqual(done["type"], "done", done)
+        self.assertEqual([s["id"] for s in done["sources"]], [self.chunk])
+        row = self.run_sql("SELECT user_id, project_id FROM query_log WHERE id = %s", (done["log_id"],))[0]
+        self.assertEqual((row["user_id"], row["project_id"]), (self.id2, self.project))
+
+    def test_conversations_and_ratings_are_personal(self):
+        """Двое спрашивают в одном общем проекте и не видят диалоги и оценки друг друга."""
+        conn = connection.connect()
+        theirs = conversations.create(conn, self.project, self.id2, "Диалог user2")
+        their_log = query_log.add(conn, self.id2, "model", "Проект user1", "вопрос user2", [], [], "ответ", theirs,
+                                  project_id=self.project)
+        conn.commit()
+        conn.close()
+        mine = [c["id"] for c in self.one.get(f"/api/projects/{self.project}/conversations").json()]
+        yours = [c["id"] for c in self.two.get(f"/api/projects/{self.project}/conversations").json()]
+        self.assertEqual((mine, yours), ([self.conversation], [theirs]))
+        # Владелец проекта — не исключение: чужой диалог и чужая оценка ему недоступны даже по номеру
+        self.assertEqual(self.one.get(f"/api/conversations/{theirs}").status_code, NOT_FOUND)
+        self.assertEqual(self.one.delete(f"/api/conversations/{theirs}").status_code, NOT_FOUND)
+        self.assertEqual(self.one.post("/api/rate", json={"log_id": their_log, "rating": "correct"}).status_code,
+                         NOT_FOUND)
+        self.assertEqual(self.two.get(f"/api/conversations/{self.conversation}").status_code, NOT_FOUND)
+        self.assertEqual(self.two.post("/api/rate", json={"log_id": their_log, "rating": "incorrect",
+                                                          "comment": "не та редакция"}).status_code, 200)
+
+    def test_closing_the_project_hides_it_again(self):
+        self.assertEqual(self.two.get(f"/api/projects/{self.project}/documents").status_code, 200)
+        self.open_project(self.one, self.project, "private")
+        self.assertEqual(self.two.get(f"/api/projects/{self.project}/documents").status_code, NOT_FOUND)
+        self.assertEqual(self.two.get(f"/api/chunks/{self.chunk}").status_code, NOT_FOUND)
+        self.assertEqual(self.catalog(self.two), [])
+        message = self.fatal(self.two, {"project_id": self.project, "question": "что в документах?"})
+        self.assertEqual(message, "Проект не найден: возможно, он удалён")
+
+
+class SecondOwnerTests(AccessCase):
+    """user3 — второй владелец личного проекта user1: ему отвечает всё то же, что первому."""
+
+    def setUp(self):
+        super().setUp()
+        self.add_person(self.one, self.project, "owner", user_id=self.id3)
+        # Свой диалог: чужой не открыть и владельцу
+        conn = connection.connect()
+        self.conversation = conversations.create(conn, self.project, self.id3, "Диалог user3")
+        conn.commit()
+        conn.close()
+
+    def test_second_owner_can_do_everything(self):
+        self.llm.replies.append(reply(tool_calls=[call("propose", {"description": "Черновик", "examples": ["Срок?"]})]))
+        with patch.object(config, "EMBED_MODEL", self.one.get("/api/projects").json()[0]["embed_model"]):
+            for (method, path), (_, body) in self.requests().items():
+                with self.subTest(method=method, path=path):
+                    answer = self.three.request(method, self.fill(path), **body)
+                    self.assertEqual(answer.status_code, 200, answer.text)
+        self.assertEqual(self.one.get("/api/projects").json(), [])   # проект удалён вторым владельцем
+
+    def test_owner_sees_who_changed_what(self):
+        self.three.put(f"/api/projects/{self.project}/note", files={"file": ("n.txt", "новая справка".encode())})
+        self.describe(self.three, self.project, "Описание от второго владельца")
+        self.add_document(self.project, "new.md", "Новый документ.", user_id=self.id3)
+        context = self.one.get(f"/api/projects/{self.project}/context").json()
+        self.assertEqual((context["note"], context["note_by"]), ("новая справка", "Анна Третья"))
+        self.assertIsNotNone(context["note_at"])
+        self.assertEqual(self.one.get(f"/api/projects/{self.project}/about").json()["about_by"], "Анна Третья")
+        added = {d["source_file"]: d["added_by"] for d in self.one.get(f"/api/projects/{self.project}/documents").json()}
+        self.assertEqual(added, {"policy.md": None, "new.md": "Анна Третья"})
+
+
 if __name__ == "__main__":
+    import unittest
     unittest.main()

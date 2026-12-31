@@ -1,4 +1,7 @@
-"""Маршруты документов: список, загрузка в проект, удаление, просмотр фрагментов."""
+"""Маршруты документов: список, загрузка в проект, удаление, просмотр фрагментов.
+
+Читать документы может каждый, кто видит проект; добавлять и удалять — владелец.
+"""
 import shutil
 import tempfile
 import threading
@@ -10,9 +13,9 @@ from .. import config
 from ..events import Emit
 from ..ingest import convert, pipeline
 from ..ingest.registry import REGISTRY_FILE, normalize_name, read_registry
-from ..storage import documents
+from ..storage import documents, projects
 from .auth import current_user
-from .deps import connect, db, project_or_404
+from .deps import connect, db, owned_or_403, project_or_404
 from .errors import ApiError, language
 from .schemas import document_json, source_json
 from .sse import stream
@@ -68,7 +71,7 @@ def add_documents(project_id: int, request: Request, files: list[UploadFile] = F
     folder = Path(tempfile.mkdtemp(prefix="sherpa-upload-"))
     try:
         with db() as conn:
-            current = project_or_404(conn, project_id, user)
+            current = owned_or_403(conn, project_id, user)
         saved, registry_text = save_uploads(files, folder)
         registry = read_registry(registry_text) if registry_text is not None else {}
         if not saved and not registry:
@@ -84,7 +87,7 @@ def add_documents(project_id: int, request: Request, files: list[UploadFile] = F
             conn = connect()
             conn.autocommit = True   # каждый документ — своя транзакция
             try:
-                pipeline.add_documents(conn, embedder, current, saved, registry, emit)
+                pipeline.add_documents(conn, embedder, current, saved, registry, emit, user["id"])
             finally:
                 conn.close()
         finally:
@@ -97,6 +100,11 @@ def add_documents(project_id: int, request: Request, files: list[UploadFile] = F
 @router.delete("/documents/{doc_id}")
 def delete_document(doc_id: str, user: dict = Depends(current_user)):
     with db() as conn:
+        project_id = documents.project_of(conn, doc_id)
+        # Проект документа не виден — документа для пользователя нет; виден, но не свой — отказ
+        if project_id is None or projects.get(conn, project_id, user["id"]) is None:
+            raise ApiError(404, "document.not_found")
+        owned_or_403(conn, project_id, user)
         if not documents.delete(conn, doc_id, user["id"]):
             raise ApiError(404, "document.not_found")
     return {"ok": True}

@@ -17,7 +17,8 @@ export type IconName =
   | "prev"
   | "next"
   | "close"
-  | "project";
+  | "project"
+  | "catalog";
 
 const THUMB = (
   <>
@@ -70,6 +71,14 @@ const SHAPES: Record<IconName, ReactNode> = {
   next: <path d="M9 6l6 6-6 6" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   project: <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
+  catalog: (
+    <>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+    </>
+  ),
 };
 
 /**

@@ -1,4 +1,7 @@
-"""Маршруты контекста команды: справка о проекте и словарь терминов. Оба загружаются файлом."""
+"""Маршруты контекста команды: справка о проекте и словарь терминов. Оба загружаются файлом.
+
+Контекст — подсказка модели, а не документ: его видят и меняют только владельцы проекта.
+"""
 import shutil
 import tempfile
 from pathlib import Path
@@ -9,7 +12,7 @@ from ..ingest import context as files
 from ..ingest.registry import normalize_name
 from ..storage import context
 from .auth import current_user
-from .deps import db, project_or_404
+from .deps import db, owned_or_403
 from .errors import ApiError
 
 router = APIRouter()
@@ -28,8 +31,16 @@ def read_upload(upload: UploadFile) -> bytes:
 @router.get("/projects/{project_id}/context")
 def project_context(project_id: int, user: dict = Depends(current_user)):
     with db() as conn:
-        project_or_404(conn, project_id, user)
-        return {"note": context.note(conn, project_id), "terms": context.terms(conn, project_id)}
+        owned_or_403(conn, project_id, user)
+        changes = context.changes(conn, project_id)
+        return {
+            "note": context.note(conn, project_id),
+            "terms": context.terms(conn, project_id),
+            "note_by": changes["note_by"],
+            "note_at": changes["note_at"].isoformat() if changes["note_at"] else None,
+            "glossary_by": changes["glossary_by"],
+            "glossary_at": changes["glossary_at"].isoformat() if changes["glossary_at"] else None,
+        }
 
 
 @router.put("/projects/{project_id}/glossary")
@@ -37,15 +48,15 @@ def upload_glossary(project_id: int, file: UploadFile = File(), user: dict = Dep
     """Заменяет словарь проекта содержимым файла."""
     rows = files.read_glossary(read_upload(file))
     with db() as conn:
-        project_or_404(conn, project_id, user)
-        return {"terms": context.replace_glossary(conn, project_id, rows)}
+        owned_or_403(conn, project_id, user)
+        return {"terms": context.replace_glossary(conn, project_id, rows, user["id"])}
 
 
 @router.delete("/projects/{project_id}/glossary")
 def delete_glossary(project_id: int, user: dict = Depends(current_user)):
     with db() as conn:
-        project_or_404(conn, project_id, user)
-        context.clear_glossary(conn, project_id)
+        owned_or_403(conn, project_id, user)
+        context.clear_glossary(conn, project_id, user["id"])
     return {"ok": True}
 
 
@@ -61,14 +72,14 @@ def upload_note(project_id: int, file: UploadFile = File(), user: dict = Depends
     finally:
         shutil.rmtree(folder, ignore_errors=True)
     with db() as conn:
-        project_or_404(conn, project_id, user)
-        context.set_note(conn, project_id, text)
+        owned_or_403(conn, project_id, user)
+        context.set_note(conn, project_id, text, user["id"])
     return {"note": text}
 
 
 @router.delete("/projects/{project_id}/note")
 def delete_note(project_id: int, user: dict = Depends(current_user)):
     with db() as conn:
-        project_or_404(conn, project_id, user)
-        context.set_note(conn, project_id, None)
+        owned_or_403(conn, project_id, user)
+        context.set_note(conn, project_id, None, user["id"])
     return {"ok": True}

@@ -1,20 +1,31 @@
-"""Общее для тестов входа: учебный сервис входа внутри процесса и хранилище сессий в памяти."""
+"""Общее для тестов: учебный сервис входа внутри процесса, хранилище сессий в памяти,
+подставные модели и основа тестов, которым нужна база."""
+import hashlib
 import itertools
+import json
 import logging
+import os
+import types
+import unittest
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 from urllib.parse import parse_qsl, urlsplit
 
 from fastapi.testclient import TestClient
 
 import mock_oidc
-from sherpa import main
+from sherpa import config, main
 from sherpa.api.auth import Auth
 from sherpa.auth import oidc
-from sherpa.auth.store import digest
+from sherpa.auth.store import Store, digest
+from sherpa.storage import connection, documents, query_log
 
 IDP_URL = "http://idp.test"
 
 # Причины неудачных входов пишутся в журнал сервера; в выводе тестов они только мешают
 logging.getLogger("sherpa.auth").setLevel(logging.CRITICAL)
+# То же — сбои подставных моделей в тестах каталога
+logging.getLogger("sherpa.catalog").setLevel(logging.CRITICAL)
 
 
 class MemoryStore:
@@ -105,3 +116,186 @@ def sign_in(idp: Idp, client: TestClient, user: str = "user1"):
     assert start.status_code == 302, start.text
     back = idp.choose(start.headers["location"], user)
     return client.get(back[len("http://testserver"):])
+
+
+# --- Подставные модели ---
+
+def reply(content=None, tool_calls=None):
+    """Ответ модели в том виде, в каком его отдаёт OpenAI-совместимый API."""
+    message = types.SimpleNamespace(content=content, tool_calls=tool_calls)
+    return types.SimpleNamespace(choices=[types.SimpleNamespace(message=message)])
+
+
+def call(name: str, arguments: dict | str, call_id: str = "c1"):
+    """Вызов инструмента моделью. arguments — словарь или готовая строка (для неправильного JSON)."""
+    raw = arguments if isinstance(arguments, str) else json.dumps(arguments, ensure_ascii=False)
+    return types.SimpleNamespace(id=call_id, function=types.SimpleNamespace(name=name, arguments=raw))
+
+
+class FakeLLM:
+    """Отдаёт заготовленные ответы по очереди и запоминает, что ей прислали. Ответ-исключение бросается."""
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.requests: list[list[dict]] = []
+        self.chat = types.SimpleNamespace(completions=types.SimpleNamespace(create=self._create))
+
+    def _create(self, **kwargs):
+        self.requests.append(list(kwargs["messages"]))
+        answer = self.replies.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+class FakeEmbedder:
+    """Эмбеддинги по темам: у каждой темы своя ось, текст получает вектор тем, слова которых в нём есть.
+
+    Тексты одной темы близки по смыслу, даже если общих слов у них нет, — как у настоящей модели.
+    Остальные оси у каждого текста свои и случайные по виду: два текста без общей темы друг от друга далеки.
+    broken=True — сервис эмбеддингов недоступен.
+    """
+    TOPIC_WEIGHT = 3.0
+
+    def __init__(self, topics: dict[str, list[str]]):
+        self.topics = topics
+        self.broken = False
+        self.embeddings = types.SimpleNamespace(create=self._create)
+
+    def vector(self, text: str) -> list[float]:
+        lowered = text.lower()
+        axes = [self.TOPIC_WEIGHT if any(word in lowered for word in words) else 0.0
+                for words in self.topics.values()]
+        seed = hashlib.sha512(lowered.encode()).digest()
+        return axes + [(byte / 127.5 - 1) / 8 for byte in seed]
+
+    def _create(self, model, input):
+        if self.broken:
+            raise RuntimeError("embedding service is down")
+        return types.SimpleNamespace(data=[types.SimpleNamespace(embedding=self.vector(text)) for text in input])
+
+
+# --- Тесты с базой ---
+
+DATABASE_URL = os.environ.get("SHERPA_TEST_DATABASE_URL")
+THIRD = {"sub": "user3", "name": "Анна Третья", "preferred_username": "user3", "email": "user3@sherpa.test"}
+
+
+@unittest.skipUnless(DATABASE_URL, "нужна тестовая база: задайте SHERPA_TEST_DATABASE_URL")
+class DbCase(unittest.TestCase):
+    """Основа тестов с настоящими запросами к базе. Тест выполняется, когда задан адрес тестовой базы,
+    и сам пересоздаёт в ней таблицы:
+
+        SHERPA_TEST_DATABASE_URL=postgresql://sherpa:sherpa@localhost:5433/sherpa_test \\
+            ../.venv/bin/python -m unittest discover -s tests -t .      (из каталога backend)
+
+    Вошли трое: one, two и three (user1, user2, user3). Третьему на время теста дано имя из двух слов —
+    на нём проверяется поиск людей.
+    """
+    TOPICS: dict[str, list[str]] = {}
+
+    @classmethod
+    def setUpClass(cls):
+        patcher = patch.object(config, "DATABASE_URL", DATABASE_URL)
+        patcher.start()
+        cls.addClassCleanup(patcher.stop)
+        conn = connection.connect()
+        conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+        connection.init_schema(conn)
+        conn.close()
+
+    def setUp(self):
+        # Каждый тест начинает с пустой базы: пользователи и проекты, а каскадом — всё, что им принадлежит
+        self.run_sql("TRUNCATE users, projects, query_log RESTART IDENTITY CASCADE")
+        self.embedder = FakeEmbedder(self.TOPICS)
+        self.llm = FakeLLM()
+        before = (getattr(main.app.state, "llm", None), getattr(main.app.state, "embedder", None))
+        main.app.state.llm, main.app.state.embedder = self.llm, self.embedder
+        self.addCleanup(lambda: setattr(main.app.state, "llm", before[0]))
+        self.addCleanup(lambda: setattr(main.app.state, "embedder", before[1]))
+        users = patch.dict(mock_oidc.USERS, {"user3": THIRD})
+        users.start()
+        self.addCleanup(users.stop)
+        self.idp = install(self, Store(session_hours=1))
+        self.one, self.two, self.three = browser(), browser(), browser()
+        for client, name in ((self.one, "user1"), (self.two, "user2"), (self.three, "user3")):
+            sign_in(self.idp, client, name)
+        self.id1, self.id2, self.id3 = (c.get("/api/me").json()["id"] for c in (self.one, self.two, self.three))
+
+    def run_sql(self, sql: str, params=None) -> list[dict]:
+        conn = connection.connect()
+        try:
+            cursor = conn.execute(sql, params)
+            rows = cursor.fetchall() if cursor.description else []
+            conn.commit()
+            return rows
+        finally:
+            conn.close()
+
+    def new_project(self, client, name: str) -> int:
+        answer = client.post("/api/projects", json={"name": name})
+        self.assertEqual(answer.status_code, 200, answer.text)
+        return answer.json()["id"]
+
+    def add_document(self, project_id: int, name: str, *texts: str, user_id: int | None = None) -> tuple[str, list[int]]:
+        """Документ с фрагментами texts, минуя разбор файла. Возвращает номер документа и номера фрагментов."""
+        conn = connection.connect()
+        conn.autocommit = True
+        meta = {"title": name, "doc_type": "unknown", "issuer": None, "number": None, "edition_date": None,
+                "source_file": name}
+        chunks = [types.SimpleNamespace(section="Раздел 1", path=f"Раздел 1 > п. {i}", text=text)
+                  for i, text in enumerate(texts, 1)]
+        documents.save(conn, project_id, meta, chunks, [self.embedder.vector(text) for text in texts], user_id)
+        rows = conn.execute(
+            "SELECT d.id AS doc, c.id AS chunk FROM documents d JOIN chunks c ON c.doc_id = d.id "
+            "WHERE d.project_id = %s AND d.source_file = %s ORDER BY c.seq", (project_id, name)).fetchall()
+        conn.close()
+        return rows[0]["doc"], [row["chunk"] for row in rows]
+
+    def describe(self, client, project_id: int, description: str, examples: list[str] | None = None):
+        answer = client.put(f"/api/projects/{project_id}/about",
+                            json={"description": description, "examples": examples or []})
+        self.assertEqual(answer.status_code, 200, answer.text)
+        return answer.json()
+
+    def open_project(self, client, project_id: int, audience: str = "all"):
+        answer = client.put(f"/api/projects/{project_id}/audience", json={"audience": audience})
+        self.assertEqual(answer.status_code, 200, answer.text)
+
+    def shared_project(self, client, name: str, description: str, audience: str = "all") -> int:
+        """Проект с одним документом и описанием, открытый другим."""
+        project_id = self.new_project(client, name)
+        self.add_document(project_id, "policy.md", "Отчёт направляется в срок до 30 дней.")
+        self.describe(client, project_id, description)
+        self.open_project(client, project_id, audience)
+        return project_id
+
+    def add_person(self, client, project_id: int, role: str, user_id: int | None = None, email: str | None = None):
+        answer = client.post(f"/api/projects/{project_id}/people",
+                             json={"role": role, "user_id": user_id, "email": email})
+        self.assertEqual(answer.status_code, 200, answer.text)
+        return answer.json()
+
+    def log_question(self, project_id: int, user_id: int, question: str = "вопрос", sources: list | None = None,
+                     rating: str | None = None, comment: str | None = None, days_ago: float = 0) -> int:
+        """Запись журнала, как после вопроса в проекте. sources пуст — ответа в документах не нашлось."""
+        conn = connection.connect()
+        try:
+            log_id = query_log.add(conn, user_id, "model", "проект", question, [], [], "ответ",
+                                   sources=sources, project_id=project_id)
+            conn.execute("UPDATE query_log SET rating = %s, comment = %s, created_at = %s WHERE id = %s",
+                         (rating, comment, datetime.now(timezone.utc) - timedelta(days=days_ago), log_id))
+            conn.commit()
+            return log_id
+        finally:
+            conn.close()
+
+    def catalog(self, client, query: str = "") -> list[dict]:
+        answer = client.get("/api/catalog", params={"q": query})
+        self.assertEqual(answer.status_code, 200, answer.text)
+        return answer.json()["projects"]
+
+    def events(self, answer) -> list[dict]:
+        """События потока SSE."""
+        self.assertEqual(answer.status_code, 200, answer.text)
+        return [json.loads(line[6:]) for line in answer.text.split("\n") if line.startswith("data: ")]
