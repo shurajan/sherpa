@@ -14,6 +14,8 @@ export interface ProjectInfo {
   role: Role;
   documents: number;
   chunks: number;
+  /** Сколько вопросов без ответа ждут владельца; пользователю проекта — всегда 0. */
+  unanswered: number;
 }
 
 export async function fetchProjects(): Promise<ProjectInfo[]> {

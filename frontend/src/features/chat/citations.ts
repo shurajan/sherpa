@@ -16,12 +16,12 @@ export const UNKNOWN_MARK = "?";
  * Порядковые номера источников ответа. Модель ссылается на фрагменты по номерам из базы (#339),
  * читателю они ничего не говорят: в тексте и в панели источник виден под номером по порядку — 1, 2, 3.
  */
-export function ordinals(sources: Source[]): Map<number, number> {
+export function ordinals(sources: { id: number }[]): Map<number, number> {
   return new Map(sources.map((s, i) => [s.id, i + 1]));
 }
 
 /** Ответ для буфера обмена: ссылки порядковыми номерами и список источников под текстом. */
-export function answerAsText(answer: string, sources: Source[]): string {
+export function answerAsText(answer: string, sources: Omit<Source, "text" | "stale">[]): string {
   const order = ordinals(sources);
   const text = answer.replace(CITATION_GROUP, (group) =>
     group.replace(/#(\d+)/g, (_, id: string) => String(order.get(Number(id)) ?? UNKNOWN_MARK)),

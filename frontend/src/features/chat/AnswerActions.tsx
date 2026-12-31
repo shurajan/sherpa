@@ -22,6 +22,7 @@ export default function AnswerActions({
   onToggleSteps,
   onOpenSources,
   onRated,
+  onCommented,
 }: {
   turn: Turn;
   /** id блока шагов, которым управляет кнопка. */
@@ -30,15 +31,15 @@ export default function AnswerActions({
   onToggleSteps: () => void;
   onOpenSources: () => void;
   onRated: (r: Rating) => void;
+  onCommented: (text: string | null) => void;
 }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [comment, setComment] = useState("");
-  const [saved, setSaved] = useState(turn.commented);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const { logId, rating } = turn;
+  const { logId, rating, comment: saved } = turn;
 
   async function copy() {
     setErr(null);
@@ -65,18 +66,25 @@ export default function AnswerActions({
     }
   }
 
+  /** Открывает поле комментария; сохранённый текст подставляется для правки. */
+  function editComment() {
+    setComment(saved ?? "");
+    setCommentOpen(true);
+  }
+
   async function saveComment() {
     if (logId === null) return;
     const text = comment.trim();
-    if (!text) {
-      setCommentOpen(false); // сохранять нечего: пустое поле не должно стирать комментарий, оставленный раньше
+    if (text === (saved ?? "")) {
+      setCommentOpen(false); // менять нечего
       return;
     }
     setBusy(true);
     setErr(null);
     try {
-      await rate(logId, rating, text);
-      setSaved(true);
+      // Оценка в запросе не нужна: комментарий сохраняется отдельно. Пустой текст стирает прежний
+      await rate(logId, null, text);
+      onCommented(text || null);
       setCommentOpen(false);
     } catch (e) {
       setErr(errorText(e));
@@ -131,20 +139,30 @@ export default function AnswerActions({
         )}
         {/* Комментарий оставляют и без оценки: замечание к ответу не всегда значит «верно» или «неверно» */}
         {turn.answer && logId !== null && !saved && !commentOpen && (
-          <button className="link-btn" onClick={() => setCommentOpen(true)}>
+          <button className="link-btn" onClick={() => editComment()}>
             {t("answer.add_comment")}
           </button>
         )}
-        {saved && <span className="answer-actions-saved">{t("answer.comment_saved")}</span>}
         <span className="sr-only" role="status">
           {copied ? t("answer.copied") : ""}
         </span>
       </div>
       {err && <Notice compact>{err}</Notice>}
+      {/* Свой комментарий остаётся под ответом: видно, что он сохранён и что в нём написано */}
+      {saved && !commentOpen && (
+        <div className="answer-comment">
+          <span className="answer-comment-text">{t("answer.your_comment", { text: saved })}</span>
+          <button className="link-btn" onClick={() => editComment()}>
+            {t("action.edit")}
+          </button>
+        </div>
+      )}
       {commentOpen && (
         <div className="rating-comment">
           <textarea
             autoFocus
+            // Сохранённый текст правят с конца, а не с начала
+            onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder={t("answer.comment.placeholder")}

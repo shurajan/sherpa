@@ -71,7 +71,8 @@ def turn_json(row: dict, alive: set[int]) -> dict:
         # Что из контекста команды учла модель: была ли справка и какие термины словаря
         "context": {"note": bool(used.get("note")), "terms": [t["term"] for t in used.get("terms") or []]},
         "rating": row["rating"],
-        "commented": bool(row["comment"]),
+        # Диалог видит только автор: комментарий — его собственный
+        "comment": row["comment"],
     }
 
 
@@ -88,6 +89,11 @@ class AboutRequest(BaseModel):
 
 class AudienceRequest(BaseModel):
     audience: Literal["private", "listed", "all"]
+
+
+class ResolveRequest(BaseModel):
+    """Чем владелец закрывает вопрос без ответа: разобрал или оставил без ответа."""
+    resolution: Literal["handled", "dismissed"]
 
 
 class PersonRequest(BaseModel):

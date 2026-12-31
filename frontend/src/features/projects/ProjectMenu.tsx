@@ -17,7 +17,6 @@ export default function ProjectMenu({
   project,
   contextHint,
   accessHint,
-  unanswered,
   uploading,
   locked,
   note,
@@ -30,8 +29,6 @@ export default function ProjectMenu({
   contextHint: string;
   /** Кому открыт проект: «Только владельцы». */
   accessHint: string;
-  /** Сколько вопросов без ответа ждут владельцев. */
-  unanswered: number;
   /** В проект сейчас загружаются документы. */
   uploading: boolean;
   /** Идёт ответ или загрузка: удалять проект нельзя. */
@@ -58,12 +55,6 @@ export default function ProjectMenu({
         documents,
         { key: "context", label: t("project.context"), hint: contextHint, onSelect: () => onView("context") },
         { key: "access", label: t("project.access"), hint: accessHint, onSelect: () => onView("access") },
-        {
-          key: "unanswered",
-          label: t("project.unanswered"),
-          hint: unanswered > 0 ? t("unanswered.count", { count: unanswered }) : t("unanswered.none"),
-          onSelect: () => onView("unanswered"),
-        },
         { key: "rename", label: t("action.rename"), separated: true, onSelect: () => setRenaming(true) },
         { key: "delete", label: t("project.delete"), danger: true, disabled: locked, onSelect: () => setDeleting(true) },
       ]

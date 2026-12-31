@@ -189,5 +189,8 @@ export function useChat(project: ProjectInfo | null) {
     rate: (idx: number, r: Rating) => {
       if (key !== null) setTurns(key, (ts) => ts.map((t, i) => (i === idx ? { ...t, rating: r } : t)));
     },
+    comment: (idx: number, text: string | null) => {
+      if (key !== null) setTurns(key, (ts) => ts.map((t, i) => (i === idx ? { ...t, comment: text } : t)));
+    },
   };
 }

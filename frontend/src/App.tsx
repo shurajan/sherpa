@@ -3,7 +3,8 @@ import { useInfo } from "./api/info";
 import Catalog from "./features/catalog/Catalog";
 import { forgetOpenConversation } from "./features/chat/useChat";
 import { useFileDrop } from "./features/documents/useFileDrop";
-import ProjectTabs, { CATALOG_TAB, type TabStatus } from "./features/projects/ProjectTabs";
+import UnansweredView from "./features/access/UnansweredView";
+import ProjectTabs, { PINNED_TAB, type Pinned, type TabStatus } from "./features/projects/ProjectTabs";
 import { useProjects } from "./features/projects/useProjects";
 import SettingsMenu from "./features/settings/SettingsMenu";
 import { useT } from "./i18n";
@@ -16,8 +17,9 @@ import Workspace, { type Prefill, type WorkspaceStatus } from "./Workspace";
 const NAV_KEY = "sherpa.nav";
 
 /**
- * Каркас: полоса вкладок — каталог и открытые проекты — и под ней каталог или рабочая область проекта.
- * Области остальных вкладок остаются в документе скрытыми: их ответы и загрузки продолжаются.
+ * Каркас: полоса вкладок — каталог, вопросы без ответа и открытые проекты — и под ней закреплённая
+ * страница или рабочая область проекта. Области остальных вкладок остаются в документе скрытыми:
+ * их ответы и загрузки продолжаются.
  */
 export default function App() {
   const t = useT();
@@ -28,21 +30,34 @@ export default function App() {
   );
   const [creating, setCreating] = useState(false);
   const [status, setStatus] = useState<Record<number, TabStatus>>({});
-  // Выбрана вкладка каталога; без открытых проектов он на экране всегда
-  const [catalogOpen, setCatalogOpen] = useState(false);
+  // Выбрана закреплённая вкладка; без открытых проектов на экране каталог
+  const [pinned, setPinned] = useState<Pinned | null>(null);
   const [prefill, setPrefill] = useState<Prefill | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
 
-  const catalog = projects.loaded && (catalogOpen || projects.activeId === null);
-  const shownId = catalog ? null : projects.activeId;
+  // Вопросы без ответа бывают только в проекте, открытом другим людям: вкладка есть у его владельцев.
+  // Проект могли снова закрыть от всех — ждущие вопросы остаются, и вкладка с ними
+  const owned = projects.projects.filter((p) => p.role === "owner");
+  const waiting = owned.reduce((sum, p) => sum + p.unanswered, 0);
+  const unanswered = owned.some((p) => p.audience !== "private") || waiting > 0 ? waiting : null;
+
+  const page: Pinned | null = !projects.loaded
+    ? null
+    : pinned === "unanswered" && unanswered !== null
+      ? "unanswered"
+      : pinned !== null || projects.activeId === null
+        ? "catalog"
+        : null;
+  const catalog = page === "catalog";
+  const shownId = page ? null : projects.activeId;
   const shownRef = useRef(shownId);
   shownRef.current = shownId;
 
   const loadError = infoError ?? projects.error;
   const reload = projects.reload;
 
-  // Доступ к проекту и роль в нём меняют другие люди: список перечитывается, когда человек
-  // возвращается в окно и когда открывает каталог
+  // Доступ к проекту и роль в нём меняют другие люди, а вопросы без ответа появляются, пока владелец
+  // занят другим: список перечитывается, когда человек возвращается в окно и когда переходит на вкладку
   useEffect(() => {
     const refresh = () => void reload().catch(() => undefined);
     window.addEventListener("focus", refresh);
@@ -50,8 +65,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (catalog) void reload().catch(() => undefined);
-  }, [catalog]);
+    if (projects.loaded) void reload().catch(() => undefined);
+  }, [page, shownId]);
 
   /** Сворачивает и разворачивает боковую панель. Запоминается только выбор на широком экране. */
   function toggleNav(open: boolean) {
@@ -79,7 +94,7 @@ export default function App() {
 
   function openProject(id: number) {
     projects.open(id);
-    setCatalogOpen(false);
+    setPinned(null);
     setOpenError(null);
     setStatus((all) => (all[id]?.unread ? { ...all, [id]: { ...all[id], unread: false } } : all));
   }
@@ -109,7 +124,7 @@ export default function App() {
 
   async function createProject(name: string) {
     await projects.create(name);
-    setCatalogOpen(false);
+    setPinned(null);
   }
 
   async function deleteProject(id: number) {
@@ -142,12 +157,13 @@ export default function App() {
         <ProjectTabs
           opened={projects.opened}
           activeId={shownId}
-          catalog={catalog}
+          pinned={page}
+          unanswered={unanswered}
           status={status}
           creating={creating}
           onSelect={openProject}
           onClose={closeProject}
-          onCatalog={() => setCatalogOpen(true)}
+          onPinned={setPinned}
           onCreating={setCreating}
           onCreate={createProject}
         />
@@ -185,10 +201,11 @@ export default function App() {
         />
       ))}
 
-      {/* Каталог не размонтируется, пока открыт проект: набранный запрос и найденное остаются */}
+      {/* Каталог не размонтируется, пока открыт проект: набранный запрос и найденное остаются.
+          Вопросы без ответа читаются заново при каждом открытии вкладки */}
       {projects.loaded && (
-        <div className="workspace" role="tabpanel" aria-labelledby={CATALOG_TAB} hidden={!catalog}>
-          <aside className="sidebar" id={catalog ? "sidebar" : undefined} aria-label={t("settings.title")} hidden={!navOpen}>
+        <div className="workspace" role="tabpanel" aria-labelledby={PINNED_TAB[page ?? "catalog"]} hidden={!page}>
+          <aside className="sidebar" id={page ? "sidebar" : undefined} aria-label={t("settings.title")} hidden={!navOpen}>
             <div className="sidebar-list" />
             <div className="sidebar-foot">
               <SettingsMenu />
@@ -196,7 +213,7 @@ export default function App() {
           </aside>
           {navOpen && <div className="sidebar-backdrop" onClick={leaveNav} />}
           <main className="main">
-            {openError && (
+            {catalog && openError && (
               <div className="banners">
                 <Notice kind="warning">{openError}</Notice>
               </div>
@@ -208,6 +225,9 @@ export default function App() {
               onCreate={() => setCreating(true)}
               onOpen={openFromCatalog}
             />
+            {page === "unanswered" && (
+              <UnansweredView onOpen={openProject} onChanged={() => void reload().catch(() => undefined)} />
+            )}
           </main>
           {dragging && (
             <div className="drop-overlay">

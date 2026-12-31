@@ -61,7 +61,7 @@ export interface StoredTurn {
   /** Что из контекста команды получила модель: была ли справка и какие термины словаря. */
   context: { note: boolean; terms: string[] };
   rating: Rating | null;
-  commented: boolean;
+  comment: string | null;
 }
 
 export interface Turn {
@@ -76,8 +76,8 @@ export interface Turn {
   logId: number | null;
   error: string | null;
   rating: Rating | null;
-  /** К оценке уже сохранён комментарий. */
-  commented: boolean;
+  /** Комментарий автора к ответу; null — не оставлен. */
+  comment: string | null;
 }
 
 let counter = 0;
@@ -94,7 +94,7 @@ export function newTurn(question: string): Turn {
     logId: null,
     error: null,
     rating: null,
-    commented: false,
+    comment: null,
   };
 }
 
@@ -114,7 +114,7 @@ export function storedTurn(t: StoredTurn): Turn {
     logId: t.log_id,
     error: null,
     rating: t.rating,
-    commented: t.commented,
+    comment: t.comment,
   };
 }
 

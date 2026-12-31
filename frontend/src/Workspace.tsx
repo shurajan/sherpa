@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import type { Info } from "./api/info";
 import AboutView from "./features/access/AboutView";
 import AccessView from "./features/access/AccessView";
-import UnansweredView from "./features/access/UnansweredView";
 import { useAccess } from "./features/access/useAccess";
 import Composer from "./features/chat/Composer";
 import ConversationsList from "./features/chat/ConversationsList";
@@ -224,6 +223,7 @@ export default function Workspace({
                 openSource={chat.openSource}
                 onCite={chat.showSource}
                 onRated={chat.rate}
+                onCommented={chat.comment}
               />
             </div>
           </div>
@@ -232,8 +232,6 @@ export default function Workspace({
           <ProjectPage project={project} model={info?.model ?? null}>
             {view === "access" ? (
               <AccessView project={project} access={access} reloadProjects={reloadProjects} />
-            ) : view === "unanswered" ? (
-              <UnansweredView project={project} onChanged={access.reload} />
             ) : view === "about" ? (
               <AboutView project={project} access={access} onExample={putExample} />
             ) : view === "documents" ? (
@@ -300,7 +298,6 @@ export default function Workspace({
                   ? "access.audience.listed"
                   : "access.audience.all",
             )}
-            unanswered={access.unanswered}
             uploading={documents.uploading}
             locked={chat.running || documents.uploading}
             note={view === "chat" ? t("composer.keys") : null}

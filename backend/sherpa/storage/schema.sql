@@ -163,10 +163,15 @@ CREATE TABLE IF NOT EXISTS query_log (
   context     jsonb,
   rating      text,                -- correct / incorrect
   comment     text,
-  -- Вопрос без ответа разобран владельцем проекта: в списке «Вопросы без ответа» его больше нет
+  -- Вопрос без ответа закрыт владельцем проекта: в списке «Вопросы без ответа» его больше нет.
+  -- resolution — чем закрыт: handled (разобрано) или dismissed (оставлен без ответа)
   resolved_at timestamptz,
-  resolved_by bigint REFERENCES users(id) ON DELETE SET NULL
+  resolved_by bigint REFERENCES users(id) ON DELETE SET NULL,
+  resolution  text
 );
+
+-- База, созданная до появления колонки, получает её при запуске: журнал и проекты остаются
+ALTER TABLE query_log ADD COLUMN IF NOT EXISTS resolution text;
 
 CREATE INDEX IF NOT EXISTS query_log_conversation_idx ON query_log (conversation_id, id);
 CREATE INDEX IF NOT EXISTS query_log_project_idx ON query_log (project_id, created_at);

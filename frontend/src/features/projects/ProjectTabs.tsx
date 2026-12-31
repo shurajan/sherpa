@@ -19,41 +19,51 @@ export const tabId = (projectId: number) => `project-tab-${projectId}`;
 
 /** id вкладки каталога. */
 export const CATALOG_TAB = "catalog-tab";
+export const UNANSWERED_TAB = "unanswered-tab";
+
+/** Закреплённые вкладки: они не закрываются и стоят перед проектами. */
+export type Pinned = "catalog" | "unanswered";
+export const PINNED_TAB: Record<Pinned, string> = { catalog: CATALOG_TAB, unanswered: UNANSWERED_TAB };
 
 /**
- * Полоса вкладок. Первая вкладка — каталог: она есть всегда и не закрывается. За ней открытые
+ * Полоса вкладок. Первая вкладка — каталог: она есть всегда и не закрывается. У владельца общего
+ * проекта рядом вторая закреплённая вкладка — вопросы без ответа, с числом ждущих. За ними открытые
  * проекты, как открытые файлы в редакторе; «+» после вкладок создаёт проект. Закрыть вкладку
  * не значит удалить проект: он остаётся в каталоге.
  */
 export default function ProjectTabs({
   opened,
   activeId,
-  catalog,
+  pinned,
+  unanswered,
   status,
   creating,
   onSelect,
   onClose,
-  onCatalog,
+  onPinned,
   onCreating,
   onCreate,
 }: {
   /** Проекты открытых вкладок, по порядку. */
   opened: ProjectInfo[];
-  /** Вкладка на экране; null — на экране каталог. */
+  /** Вкладка проекта на экране; null — на экране закреплённая вкладка. */
   activeId: number | null;
-  /** На экране каталог. */
-  catalog: boolean;
+  /** Закреплённая вкладка на экране; null — на экране проект. */
+  pinned: Pinned | null;
+  /** Сколько вопросов без ответа ждут человека; null — он не владелец общего проекта, вкладки нет. */
+  unanswered: number | null;
   status: Record<number, TabStatus>;
   /** После вкладок — поле названия нового проекта. */
   creating: boolean;
   onSelect: (id: number) => void;
   onClose: (id: number) => void;
-  /** Показывает каталог. */
-  onCatalog: () => void;
+  /** Показывает закреплённую вкладку. */
+  onPinned: (tab: Pinned) => void;
   onCreating: (on: boolean) => void;
   onCreate: (name: string) => Promise<void>;
 }) {
   const t = useT();
+  const fixed: Pinned[] = unanswered === null ? ["catalog"] : ["catalog", "unanswered"];
   // Активная вкладка могла оказаться за краем полосы: показываем её целиком, вместе с крестиком
   useEffect(() => {
     if (activeId === null) return;
@@ -63,43 +73,66 @@ export default function ProjectTabs({
   /** Стрелки, Home и End переходят по вкладкам и сразу открывают их. */
   function onKeys(e: KeyboardEvent<HTMLDivElement>) {
     if (!(e.target instanceof HTMLElement) || e.target.getAttribute("role") !== "tab") return;
-    // Каталог — нулевая вкладка, проекты идут за ним
-    const at = catalog ? 0 : opened.findIndex((p) => p.id === activeId) + 1;
-    const last = opened.length;
+    // Сначала закреплённые вкладки, проекты идут за ними
+    const tabs: { id: string; open: () => void }[] = [
+      ...fixed.map((tab) => ({ id: PINNED_TAB[tab], open: () => onPinned(tab) })),
+      ...opened.map((p) => ({ id: tabId(p.id), open: () => onSelect(p.id) })),
+    ];
+    const at = tabs.findIndex((tab) => tab.id === (pinned ? PINNED_TAB[pinned] : activeId === null ? "" : tabId(activeId)));
+    const last = tabs.length - 1;
     const next = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: last }[e.key];
     if (next === undefined) return;
     e.preventDefault();
     const to = Math.max(0, Math.min(next, last));
     if (to === at) return;
-    if (to === 0) {
-      onCatalog();
-      document.getElementById(CATALOG_TAB)?.focus();
-      return;
-    }
-    const target = opened[to - 1];
-    onSelect(target.id);
-    document.getElementById(tabId(target.id))?.focus();
+    tabs[to].open();
+    document.getElementById(tabs[to].id)?.focus();
   }
 
   return (
     <>
       <div className="ptabs" role="tablist" aria-label={t("tabs.list")} onKeyDown={onKeys}>
-        {/* Вне полосы с прокруткой: каталог остаётся на месте, сколько бы проектов ни было открыто */}
-        <div className={`ptab ptab-catalog ${catalog ? "active" : ""}`}>
+        {/* Вне полосы с прокруткой: закреплённые вкладки остаются на месте, сколько бы проектов ни было открыто */}
+        <div className={`ptab ptab-pinned ${pinned === "catalog" ? "active" : ""}`}>
           <button
             type="button"
             role="tab"
             id={CATALOG_TAB}
             className="ptab-main"
-            aria-selected={catalog}
-            tabIndex={catalog || activeId === null ? 0 : -1}
+            aria-selected={pinned === "catalog"}
+            tabIndex={pinned === "catalog" ? 0 : -1}
             title={t("catalog.title")}
-            onClick={onCatalog}
+            onClick={() => onPinned("catalog")}
           >
             <Icon name="catalog" size={16} />
             <span className="ptab-name">{t("tabs.catalog")}</span>
           </button>
         </div>
+        {unanswered !== null && (
+          <div className={`ptab ptab-pinned ${pinned === "unanswered" ? "active" : ""}`}>
+            <button
+              type="button"
+              role="tab"
+              id={UNANSWERED_TAB}
+              className="ptab-main"
+              aria-selected={pinned === "unanswered"}
+              tabIndex={pinned === "unanswered" ? 0 : -1}
+              title={unanswered > 0 ? t("unanswered.waiting", { count: unanswered }) : t("unanswered.title")}
+              onClick={() => onPinned("unanswered")}
+            >
+              <Icon name="unanswered" size={16} />
+              <span className="ptab-name ptab-name-wide">{t("tabs.unanswered")}</span>
+              {unanswered > 0 && (
+                <>
+                  <span className="ptab-count" aria-hidden="true">
+                    {unanswered > 99 ? "99+" : unanswered}
+                  </span>
+                  <span className="sr-only">, {t("unanswered.waiting", { count: unanswered })}</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
         {opened.length > 0 && (
           <div className="ptabs-scroll" role="presentation">
             {opened.map((p) => {

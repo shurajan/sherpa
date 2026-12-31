@@ -1,4 +1,5 @@
 import { json, jsonOrThrow, request } from "../../api/http";
+import type { Source } from "../../shared/source";
 import type { Match } from "../catalog/api";
 import type { Audience, Role } from "../projects/api";
 
@@ -31,10 +32,9 @@ export interface Member {
   me: boolean;
 }
 
-/** Страница «Доступ»: описание, люди проекта и сколько вопросов без ответа. */
+/** Страница «Доступ»: описание и люди проекта. */
 export interface Access extends About {
   members: Member[];
-  unanswered: number;
 }
 
 /** Человек, который уже входил в Sherpa. */
@@ -54,11 +54,20 @@ export interface SearchCheck {
 /** Вопрос пользователя проекта, на который не нашлось ответа. Кто спросил, не сообщается. */
 export interface UnansweredQuestion {
   id: number;
+  /** Проект, в котором задан вопрос. */
+  project_id: number;
+  project_name: string;
   created_at: string;
   question: string;
   comment: string | null;
+  /** Ответ, который получил человек, и то, на что модель в нём сослалась. */
+  answer: string;
+  sources: Omit<Source, "text" | "stale">[];
   reason: "no_sources" | "incorrect" | "comment";
 }
+
+/** Чем владелец закрывает вопрос: разобрал или оставил без ответа — исправлять нечего. */
+export type Resolution = "handled" | "dismissed";
 
 const base = (projectId: number) => `/api/projects/${projectId}`;
 
@@ -117,10 +126,11 @@ export async function removePerson(projectId: number, memberId: number): Promise
   return (await jsonOrThrow(await request(`${base(projectId)}/people/${memberId}`, { method: "DELETE" }))) as Member[];
 }
 
-export async function fetchUnanswered(projectId: number): Promise<UnansweredQuestion[]> {
-  return (await jsonOrThrow(await request(`${base(projectId)}/unanswered`))) as UnansweredQuestion[];
+/** Вопросы без ответа по всем проектам, где человек владелец, сначала ранние. */
+export async function fetchUnanswered(): Promise<UnansweredQuestion[]> {
+  return (await jsonOrThrow(await request("/api/unanswered"))) as UnansweredQuestion[];
 }
 
-export async function resolveUnanswered(projectId: number, logId: number): Promise<void> {
-  await jsonOrThrow(await request(`${base(projectId)}/unanswered/${logId}/resolve`, { method: "POST" }));
+export async function resolveUnanswered(projectId: number, logId: number, resolution: Resolution): Promise<void> {
+  await jsonOrThrow(await request(`${base(projectId)}/unanswered/${logId}/resolve`, json("POST", { resolution })));
 }

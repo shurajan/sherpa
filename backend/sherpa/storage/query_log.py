@@ -35,36 +35,41 @@ def set_comment(conn, log_id: int, comment: str | None, user_id: int) -> bool:
                         (comment, log_id, user_id)).rowcount > 0
 
 
-# Вопрос q без ответа: в ответе нет ни одной проверенной ссылки на источник, ответ оценён «неверно»
+# Вопрос q ждёт владельцев: в ответе нет ни одной проверенной ссылки на источник, ответ оценён «неверно»
 # или к нему оставлен комментарий без оценки — замечание, которое человек не стал называть ошибкой.
-# Вопросы владельцев не считаются: ими проект проверяют.
+# Вопросы владельцев не считаются: ими проект проверяют. Закрытый вопрос больше не ждёт.
 _NO_SOURCES = "CASE WHEN jsonb_typeof(q.sources) = 'array' THEN jsonb_array_length(q.sources) ELSE 0 END = 0"
-_UNANSWERED = f"""q.project_id = %(project)s AND q.resolved_at IS NULL
+WAITING = f"""q.resolved_at IS NULL
   AND (q.rating = 'incorrect' OR {_NO_SOURCES} OR (q.rating IS NULL AND q.comment IS NOT NULL))
-  AND NOT EXISTS (SELECT 1 FROM project_people m
-                  WHERE m.project_id = q.project_id AND m.user_id = q.user_id AND m.role = 'owner')"""
+  AND NOT EXISTS (SELECT 1 FROM project_people a
+                  WHERE a.project_id = q.project_id AND a.user_id = q.user_id AND a.role = 'owner')"""
+
+# Как владелец закрыл вопрос: handled — что-то исправил; dismissed — оставил без ответа
+# (вопрос ошибочный, грубый или бессмысленный, исправлять нечего)
+RESOLUTIONS = ("handled", "dismissed")
 
 
-def unanswered(conn, project_id: int, limit: int = 200) -> list[dict]:
-    """Вопросы пользователей проекта, на которые не нашлось ответа, сначала новые. Спросившего в ответе нет."""
+def unanswered(conn, user_id: int, limit: int = 200) -> list[dict]:
+    """Вопросы, которые ждут владельца, по всем его проектам, сначала ранние: с ответом, который
+    человек получил, и его источниками. Спросившего в ответе нет."""
     return conn.execute(
-        f"""SELECT q.id, q.created_at, q.question, q.comment,
+        f"""SELECT q.id, q.project_id, p.name AS project_name, q.created_at, q.question, q.answer, q.sources,
+                   q.comment,
                    CASE WHEN q.rating = 'incorrect' THEN 'incorrect'
                         WHEN {_NO_SOURCES} THEN 'no_sources' ELSE 'comment' END AS reason
-            FROM query_log q WHERE {_UNANSWERED} ORDER BY q.created_at DESC, q.id DESC LIMIT %(limit)s""",
-        {"project": project_id, "limit": limit},
+            FROM query_log q JOIN projects p ON p.id = q.project_id
+            WHERE {WAITING}
+              AND EXISTS (SELECT 1 FROM project_people m
+                          WHERE m.project_id = p.id AND m.user_id = %(user)s AND m.role = 'owner')
+            ORDER BY q.created_at, q.id LIMIT %(limit)s""",
+        {"user": user_id, "limit": limit},
     ).fetchall()
 
 
-def unanswered_count(conn, project_id: int) -> int:
-    return conn.execute(f"SELECT count(*) AS n FROM query_log q WHERE {_UNANSWERED}",
-                        {"project": project_id}).fetchone()["n"]
-
-
-def resolve(conn, project_id: int, log_id: int, user_id: int) -> bool:
-    """Отмечает вопрос без ответа разобранным: он уходит из списка у всех владельцев."""
+def resolve(conn, project_id: int, log_id: int, user_id: int, resolution: str) -> bool:
+    """Закрывает вопрос: он уходит из списка у всех владельцев. Чем закрыт, остаётся в журнале."""
     return conn.execute(
-        f"""UPDATE query_log q SET resolved_at = now(), resolved_by = %(user)s
-            WHERE q.id = %(id)s AND {_UNANSWERED}""",
-        {"project": project_id, "id": log_id, "user": user_id},
+        f"""UPDATE query_log q SET resolved_at = now(), resolved_by = %(user)s, resolution = %(resolution)s
+            WHERE q.id = %(id)s AND q.project_id = %(project)s AND {WAITING}""",
+        {"project": project_id, "id": log_id, "user": user_id, "resolution": resolution},
     ).rowcount > 0

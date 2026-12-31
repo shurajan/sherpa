@@ -67,12 +67,14 @@ export default function Message({
   openSource,
   onCite,
   onRated,
+  onCommented,
 }: {
   turn: Turn;
   /** Источник этого ответа, открытый в панели; null — панель закрыта или показывает другой ответ. */
   openSource: number | null;
   onCite: (id: number) => void;
   onRated: (r: Rating) => void;
+  onCommented: (text: string | null) => void;
 }) {
   const t = useT();
   const stepsId = useId();
@@ -123,6 +125,7 @@ export default function Message({
             onToggleSteps={() => setStepsChoice(!stepsOpen)}
             onOpenSources={() => turn.sources[0] && onCite(turn.sources[0].id)}
             onRated={onRated}
+            onCommented={onCommented}
           />
         )}
         {stepsOpen && <StepsTrace id={stepsId} trace={turn.trace} />}

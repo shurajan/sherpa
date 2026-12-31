@@ -210,14 +210,28 @@ summary:focus-visible {
   scrollbar-width: none;
 }
 
-/* Вкладка каталога — по ширине подписи и без крестика: закрыть её нельзя */
-.ptab.ptab-catalog {
+/* Закреплённые вкладки — каталог и вопросы без ответа — по ширине подписи и без крестика: закрыть их нельзя */
+.ptab.ptab-pinned {
   flex: none;
   min-width: 0;
 }
 
-.ptab-catalog .ptab-main {
+.ptab-pinned .ptab-main {
   padding: 0 var(--space-6);
+}
+
+/* Сколько вопросов ждут владельца */
+.ptab-count {
+  flex: none;
+  min-width: var(--space-8);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  padding: 0 var(--space-3);
+  color: var(--color-on-accent);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--space-8);
+  text-align: center;
 }
 
 .ptab {
@@ -1032,8 +1046,7 @@ button.cite:hover,
 }
 
 .answer-actions-row .chip-btn,
-.answer-actions-row .link-btn,
-.answer-actions-saved {
+.answer-actions-row .link-btn {
   margin-left: var(--space-3);
 }
 
@@ -1047,9 +1060,21 @@ button.cite:hover,
   color: var(--color-danger);
 }
 
-.answer-actions-saved {
-  color: var(--color-success);
+/* Сохранённый комментарий автора под ответом */
+.answer-comment {
+  margin-top: var(--space-4);
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
   font-size: var(--font-size-small);
+  color: var(--color-text-muted);
+}
+
+.answer-comment-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .rating-comment {
@@ -1948,12 +1973,48 @@ textarea.field {
   padding-left: 0;
 }
 
+/* Кнопка остаётся у вопроса, когда под ним раскрыт ответ */
+.people-row.unanswered-row {
+  align-items: flex-start;
+}
+
+/* Проект вопроса — в размер строки с датой, в которой стоит */
+.unanswered-project {
+  font-size: inherit;
+  font-weight: var(--font-weight-strong);
+}
+
+/* Два способа закрыть вопрос — одна под другой, одной ширины */
+.unanswered-close {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.unanswered-close .btn {
+  justify-content: center;
+}
+
+/* Вопрос — главное в строке: жирнее комментария и пояснения под ним */
 .unanswered-question {
   font-size: var(--font-size-control);
+  font-weight: var(--font-weight-strong);
 }
 
 .unanswered-comment {
   font-size: var(--font-size-small);
+}
+
+/* Ответ модели — приведённый текст: на утопленной поверхности, с переносами как в ответе */
+.unanswered-answer {
+  margin-top: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  padding: var(--space-5) var(--space-6);
+  font-size: var(--font-size-small);
+  white-space: pre-wrap;
 }
 
 .about-text {
@@ -2181,6 +2242,16 @@ textarea.field {
 
   .tabbar.nav-open .tabbar-brand {
     width: auto;
+  }
+
+  /* Вкладка вопросов без ответа на телефоне — значок и число: подпись уступает место проектам.
+     Подпись остаётся в названии вкладки для читающих с экрана */
+  .ptab-name-wide {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .project-bar {

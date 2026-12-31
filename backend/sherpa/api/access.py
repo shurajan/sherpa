@@ -17,7 +17,7 @@ from .auth import current_user
 from .catalog import match_json
 from .deps import db, owned_or_403, project_or_404
 from .errors import ApiError
-from .schemas import AboutRequest, AudienceRequest, PersonRequest, RoleRequest, iso
+from .schemas import AboutRequest, AudienceRequest, PersonRequest, ResolveRequest, RoleRequest, iso
 
 log = logging.getLogger("sherpa.catalog")
 
@@ -58,11 +58,10 @@ def project_about(project_id: int, user: dict = Depends(current_user)):
 
 @router.get("/projects/{project_id}/access")
 def project_access(project_id: int, user: dict = Depends(current_user)):
-    """Страница «Доступ»: описание, кому проект открыт, люди проекта, сколько вопросов без ответа."""
+    """Страница «Доступ»: описание, кому проект открыт, люди проекта."""
     with db() as conn:
         current = owned_or_403(conn, project_id, user)
-        return {**about_json(conn, current), "members": people_json(conn, project_id, user),
-                "unanswered": query_log.unanswered_count(conn, project_id)}
+        return {**about_json(conn, current), "members": people_json(conn, project_id, user)}
 
 
 @router.put("/projects/{project_id}/about")
@@ -171,18 +170,27 @@ def remove_person(project_id: int, person_id: int, user: dict = Depends(current_
         return people_json(conn, project_id, user)
 
 
-@router.get("/projects/{project_id}/unanswered")
-def unanswered(project_id: int, user: dict = Depends(current_user)):
-    """Вопросы пользователей проекта, на которые не нашлось ответа. Кто спросил, владельцам не показывается."""
+def unanswered_json(row: dict) -> dict:
+    """Вопрос без ответа для владельцев: что спросили, что ответила модель и на что она сослалась.
+    Текст источников не нужен: документы проекта владельцу открыты и так."""
+    sources = [{key: s.get(key) for key in ("id", "title", "doc_type", "number", "edition_date", "path")}
+               for s in row["sources"] or []]
+    return {**row, "created_at": iso(row["created_at"]), "answer": row["answer"] or "", "sources": sources}
+
+
+@router.get("/unanswered")
+def unanswered(user: dict = Depends(current_user)):
+    """Вопросы без ответа по всем проектам, где человек владелец, сначала ранние. Кто спросил, не показывается.
+    Проектов без права владельца в списке нет: у того, кто ничем не владеет, он пуст."""
     with db() as conn:
-        owned_or_403(conn, project_id, user)
-        return [{**row, "created_at": iso(row["created_at"])} for row in query_log.unanswered(conn, project_id)]
+        return [unanswered_json(row) for row in query_log.unanswered(conn, user["id"])]
 
 
 @router.post("/projects/{project_id}/unanswered/{log_id}/resolve")
-def resolve(project_id: int, log_id: int, user: dict = Depends(current_user)):
+def resolve(project_id: int, log_id: int, req: ResolveRequest, user: dict = Depends(current_user)):
+    """Закрывает вопрос: разобран или оставлен без ответа. Из списка он уходит у всех владельцев."""
     with db() as conn:
         owned_or_403(conn, project_id, user)
-        if not query_log.resolve(conn, project_id, log_id, user["id"]):
+        if not query_log.resolve(conn, project_id, log_id, user["id"], req.resolution):
             raise ApiError(404, "unanswered.not_found")
     return {"ok": True}

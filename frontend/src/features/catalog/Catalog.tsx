@@ -200,7 +200,7 @@ export default function Catalog({
   const nothingYet = data !== null && !searching && data.projects.length === 0;
 
   return (
-    <div className="catalog-scroll">
+    <div className="catalog-scroll" hidden={!visible}>
       <div className="catalog">
         <h1 className="catalog-title">{t("catalog.title")}</h1>
         <div className="catalog-top">

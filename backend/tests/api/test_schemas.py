@@ -39,8 +39,7 @@ class TestTurnJson(unittest.TestCase):
         self.assertEqual([(s["id"], s["stale"]) for s in out["sources"]], [(5, False), (6, True)])
         self.assertEqual(out["log_id"], 3)
         self.assertEqual(out["unknown_citations"], [9])
-        self.assertTrue(out["commented"])
-        self.assertNotIn("comment", out)          # текст комментария интерфейсу не нужен
+        self.assertEqual(out["comment"], self.ROW["comment"])   # автор видит свой комментарий под ответом
         self.assertEqual(out["context"], {"note": False, "terms": []})
 
     def test_team_context_used_for_the_answer(self):
@@ -53,7 +52,7 @@ class TestTurnJson(unittest.TestCase):
                "comment": None, "answer": None}
         out = turn_json(row, alive=set())
         self.assertEqual((out["sources"], out["unknown_citations"], out["tool_calls"], out["answer"]), ([], [], [], ""))
-        self.assertFalse(out["commented"])
+        self.assertIsNone(out["comment"])
 
 
 if __name__ == "__main__":

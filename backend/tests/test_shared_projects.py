@@ -196,9 +196,18 @@ class UnansweredTests(DbCase):
         self.add_person(self.one, self.project, "owner", user_id=self.id3)
 
     def unanswered(self, client=None) -> list[dict]:
-        answer = (client or self.one).get(f"/api/projects/{self.project}/unanswered")
+        answer = (client or self.one).get("/api/unanswered")
         self.assertEqual(answer.status_code, 200, answer.text)
         return answer.json()
+
+    def waiting(self, client=None) -> int:
+        """Сколько вопросов ждут владельца: число на проекте в списке проектов."""
+        projects = (client or self.one).get("/api/projects").json()
+        return next(p["unanswered"] for p in projects if p["id"] == self.project)
+
+    def close(self, client, log_id: int, resolution: str = "handled", project: int | None = None):
+        return client.post(f"/api/projects/{project or self.project}/unanswered/{log_id}/resolve",
+                           json={"resolution": resolution})
 
     def test_shows_questions_without_sources_or_rated_incorrect(self):
         source = [{"id": 1, "title": "Документ"}]
@@ -226,7 +235,7 @@ class UnansweredTests(DbCase):
         (question,) = self.unanswered()
         self.assertEqual((question["id"], question["reason"], question["comment"]),
                          (noted, "comment", "не хватает приложения 2"))
-        self.assertEqual(self.one.get(f"/api/projects/{self.project}/access").json()["unanswered"], 1)
+        self.assertEqual(self.waiting(), 1)
         # Человек поставил «верно»: замечание перестало быть поводом для владельцев
         self.assertEqual(self.two.post("/api/rate", json={"log_id": noted, "rating": "correct"}).status_code, 200)
         self.assertEqual(self.unanswered(), [])
@@ -234,28 +243,72 @@ class UnansweredTests(DbCase):
     def test_asker_is_never_shown(self):
         self.log_question(self.project, self.id2, "без источника")
         (question,) = self.unanswered()
-        self.assertEqual(set(question), {"id", "created_at", "question", "comment", "reason"})
+        self.assertEqual(set(question), {"id", "project_id", "project_name", "created_at", "question", "answer",
+                                         "sources", "comment", "reason"})
+        self.assertEqual((question["project_id"], question["project_name"]), (self.project, "Правила"))
         self.assertNotIn("user2", str(question))
 
-    def test_resolved_question_leaves_the_list_for_every_owner(self):
-        log_id = self.log_question(self.project, self.id2, "без источника")
-        self.assertEqual(self.one.get(f"/api/projects/{self.project}/access").json()["unanswered"], 1)
-        done = self.three.post(f"/api/projects/{self.project}/unanswered/{log_id}/resolve")
-        self.assertEqual(done.status_code, 200)
-        self.assertEqual(self.unanswered(), [])
-        self.assertEqual(self.unanswered(self.three), [])
-        again = self.one.post(f"/api/projects/{self.project}/unanswered/{log_id}/resolve")
-        self.assertEqual(again.status_code, NOT_FOUND)
+    def test_owners_see_the_answer_the_person_got(self):
+        source = [{"id": 7, "title": "Регламент", "doc_type": "law", "number": "648", "edition_date": None,
+                   "path": "Статья 9 > п. 1", "text": "полный текст пункта"}]
+        self.log_question(self.project, self.id2, "неверно", sources=source, rating="incorrect", days_ago=1)
+        self.log_question(self.project, self.id2, "без источника")
+        wrong, without = self.unanswered()
+        self.assertEqual(wrong["answer"], "ответ")
+        self.assertEqual(wrong["sources"], [{"id": 7, "title": "Регламент", "doc_type": "law", "number": "648",
+                                             "edition_date": None, "path": "Статья 9 > п. 1"}])
+        self.assertEqual((without["answer"], without["sources"]), ("ответ", []))
 
-    def test_question_of_another_project_cannot_be_resolved_here(self):
+    def test_one_list_for_all_owned_projects_earliest_first(self):
+        second = self.shared_project(self.one, "Отпуска", "Отпуска и больничные")
+        theirs = self.shared_project(self.two, "Чужой", "Другое")
+        late = self.log_question(self.project, self.id2, "поздний")
+        early = self.log_question(second, self.id2, "ранний", days_ago=3)
+        middle = self.log_question(self.project, self.id2, "средний", days_ago=1)
+        self.log_question(theirs, self.id3, "в чужом проекте")
+        found = self.unanswered()
+        self.assertEqual([q["id"] for q in found], [early, middle, late])
+        self.assertEqual([q["project_name"] for q in found], ["Отпуска", "Правила", "Правила"])
+        # Каждый видит вопросы только своих проектов; пользователь проекта и посторонний — ничего
+        self.assertEqual([q["question"] for q in self.unanswered(self.two)], ["в чужом проекте"])
+        self.assertEqual([q["id"] for q in self.unanswered(self.three)], [middle, late])
+
+    def test_waiting_number_is_for_owners_only(self):
+        self.log_question(self.project, self.id2, "без источника")
+        self.assertEqual((self.waiting(), self.waiting(self.three), self.waiting(self.two)), (1, 1, 0))
+        self.assertNotIn("unanswered", self.one.get(f"/api/projects/{self.project}/access").json())
+
+    def test_closed_question_leaves_the_list_for_every_owner(self):
+        handled = self.log_question(self.project, self.id2, "без источника")
+        rude = self.log_question(self.project, self.id2, "ерунда")
+        self.assertEqual(self.waiting(), 2)
+        self.assertEqual(self.close(self.three, handled).status_code, 200)
+        self.assertEqual(self.close(self.one, rude, "dismissed").status_code, 200)   # оставлен без ответа
+        self.assertEqual((self.unanswered(), self.unanswered(self.three), self.waiting()), ([], [], 0))
+        self.assertEqual(self.close(self.one, handled).status_code, NOT_FOUND)       # закрыт: закрывать нечего
+        closed = self.run_sql("SELECT id, resolution, resolved_by FROM query_log ORDER BY id")
+        self.assertEqual([(r["id"], r["resolution"], r["resolved_by"]) for r in closed],
+                         [(handled, "handled", self.id3), (rude, "dismissed", self.id1)])
+
+    def test_closing_needs_a_known_way(self):
+        log_id = self.log_question(self.project, self.id2, "без источника")
+        for body in ({}, {"resolution": "deleted"}):
+            answer = self.one.post(f"/api/projects/{self.project}/unanswered/{log_id}/resolve", json=body)
+            self.assertEqual(answer.status_code, 422)
+        self.assertEqual(self.waiting(), 1)
+
+    def test_question_of_another_project_cannot_be_closed_here(self):
         other = self.shared_project(self.two, "Чужой", "Другое")
         log_id = self.log_question(other, self.id3, "без источника")
-        self.assertEqual(self.one.post(f"/api/projects/{self.project}/unanswered/{log_id}/resolve").status_code,
-                         NOT_FOUND)
-        self.assertEqual(len(self.two.get(f"/api/projects/{other}/unanswered").json()), 1)
+        self.assertEqual(self.close(self.one, log_id).status_code, NOT_FOUND)
+        self.assertEqual(self.close(self.one, log_id, project=other).status_code, REFUSED)   # не владелец
+        self.assertEqual(len(self.unanswered(self.two)), 1)
 
-    def test_project_user_cannot_read_the_list(self):
-        self.assertEqual(self.two.get(f"/api/projects/{self.project}/unanswered").status_code, REFUSED)
+    def test_project_user_cannot_close_a_question(self):
+        log_id = self.log_question(self.project, self.id2, "без источника")
+        self.assertEqual(self.close(self.two, log_id).status_code, REFUSED)
+        self.assertEqual(self.unanswered(self.two), [])
+        self.assertEqual(self.waiting(), 1)
 
 
 class PopularityTests(DbCase):

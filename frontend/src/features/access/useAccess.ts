@@ -4,14 +4,13 @@ import type { ProjectInfo } from "../projects/api";
 import { fetchAbout, fetchAccess, type About, type Member } from "./api";
 
 /**
- * Сведения о проекте: описание, владельцы и доступ. Владельцу — ещё люди проекта и число вопросов
- * без ответа. Перечитывается, когда у человека меняется роль или у проекта — доступ.
+ * Сведения о проекте: описание, владельцы и доступ. Владельцу — ещё люди проекта.
+ * Перечитывается, когда у человека меняется роль или у проекта — доступ.
  */
 export function useAccess(project: ProjectInfo) {
   const owner = project.role === "owner";
   const [about, setAbout] = useState<About | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
-  const [unanswered, setUnanswered] = useState(0);
   const [error, setError] = useState<string | null>(null);
   // Ответ на устаревший запрос не должен затереть более свежий
   const request = useRef(0);
@@ -22,16 +21,14 @@ export function useAccess(project: ProjectInfo) {
       if (owner) {
         const access = await fetchAccess(project.id);
         if (mine !== request.current) return;
-        const { members: people, unanswered: count, ...rest } = access;
+        const { members: people, ...rest } = access;
         setAbout(rest);
         setMembers(people);
-        setUnanswered(count);
       } else {
         const found = await fetchAbout(project.id);
         if (mine !== request.current) return;
         setAbout(found);
         setMembers([]);
-        setUnanswered(0);
       }
       setError(null);
     } catch (e) {
@@ -43,7 +40,7 @@ export function useAccess(project: ProjectInfo) {
     void reload();
   }, [reload, project.audience]);
 
-  return { about, members, unanswered, error, reload, setAbout, setMembers };
+  return { about, members, error, reload, setAbout, setMembers };
 }
 
 export type AccessState = ReturnType<typeof useAccess>;
