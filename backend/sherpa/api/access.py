@@ -175,12 +175,16 @@ def unanswered_json(row: dict) -> dict:
     Текст источников не нужен: документы проекта владельцу открыты и так."""
     sources = [{key: s.get(key) for key in ("id", "title", "doc_type", "number", "edition_date", "path")}
                for s in row["sources"] or []]
-    return {**row, "created_at": iso(row["created_at"]), "answer": row["answer"] or "", "sources": sources}
+    name, email = row.pop("asker_name"), row.pop("asker_email")
+    # Кто спросил: вопрос бывает проще выяснить разговором. None — человека в Sherpa уже нет
+    asker = {"name": name, "email": email} if name is not None else None
+    return {**row, "created_at": iso(row["created_at"]), "answer": row["answer"] or "", "sources": sources,
+            "asker": asker}
 
 
 @router.get("/unanswered")
 def unanswered(user: dict = Depends(current_user)):
-    """Вопросы без ответа по всем проектам, где человек владелец, сначала ранние. Кто спросил, не показывается.
+    """Вопросы без ответа по всем проектам, где человек владелец, сначала ранние, с именем и почтой спросившего.
     Проектов без права владельца в списке нет: у того, кто ничем не владеет, он пуст."""
     with db() as conn:
         return [unanswered_json(row) for row in query_log.unanswered(conn, user["id"])]

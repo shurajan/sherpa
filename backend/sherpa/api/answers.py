@@ -10,11 +10,11 @@ from fastapi import APIRouter, Depends, Request
 from .. import config, llm
 from ..errors import ProjectError
 from ..ingest import language
-from ..storage import answers
+from ..storage import answers, query_log
 from .auth import current_user
 from .deps import db, owned_or_403, project_or_404
 from .errors import ApiError
-from .schemas import AnswerRequest, iso
+from .schemas import AnswerRequest, ReplyRequest, iso
 
 log = logging.getLogger("sherpa.answers")
 
@@ -72,6 +72,52 @@ def add_answer(project_id: int, req: AnswerRequest, request: Request, user: dict
     with db() as conn:
         owned_or_403(conn, project_id, user)
         return answer_json(answers.create(conn, project_id, question, answer, lang, vector, user["id"]), True)
+
+
+@router.post("/projects/{project_id}/answers/similar")
+def similar_answers(project_id: int, req: AnswerRequest, request: Request, user: dict = Depends(current_user)):
+    """Записи проекта, похожие на ту, что владелец собирается сохранить: дополнить существующую
+    лучше, чем завести вторую о том же. Один вызов эмбеддингов."""
+    with db() as conn:
+        current = owned_or_403(conn, project_id, user)
+    vector = prepared(req, current, request.app.state.embedder)[3]
+    with db() as conn:
+        owned_or_403(conn, project_id, user)
+        found = answers.similar(conn, project_id, vector, config.ANSWERS_SIMILAR_MIN)
+        return [{**row, "updated_at": iso(row["updated_at"])} for row in found]
+
+
+@router.post("/projects/{project_id}/unanswered/{log_id}/answer")
+def answer_question(project_id: int, log_id: int, req: ReplyRequest, request: Request,
+                    user: dict = Depends(current_user)):
+    """Владелец отвечает на вопрос без ответа: ответ становится записью знаний проекта — новой или
+    дополненной существующей, — а вопрос закрывается и уходит из списка у всех владельцев.
+    Кто задал вопрос, в запись не попадает."""
+    with db() as conn:
+        current = owned_or_403(conn, project_id, user)
+        if not query_log.waits(conn, project_id, log_id):
+            raise ApiError(404, "unanswered.not_found")
+        before = answers.get(conn, project_id, req.answer_id) if req.answer_id is not None else None
+    if req.answer_id is not None and before is None:
+        raise ApiError(404, "answers.not_found")
+    # Дополняемая запись осталась слово в слово: вопрос просто получает её в ответ
+    same = before is not None and answers.clean(req.question, req.answer) == (before["question"], before["answer"])
+    if not same:
+        question, answer, lang, vector = prepared(req, current, request.app.state.embedder)
+    with db() as conn:
+        owned_or_403(conn, project_id, user)
+        if same:
+            saved = answers.get(conn, project_id, before["id"])
+        elif before is not None:
+            saved = answers.update(conn, project_id, before["id"], question, answer, lang, vector, user["id"])
+        else:
+            saved = answers.create(conn, project_id, question, answer, lang, vector, user["id"])
+        if saved is None:
+            raise ApiError(404, "answers.not_found")
+        # Вопрос успел закрыть другой владелец: запись не сохраняется, транзакция откатывается
+        if not query_log.resolve(conn, project_id, log_id, user["id"], "answered", answer_id=saved["id"]):
+            raise ApiError(404, "unanswered.not_found")
+        return answer_json(saved, True)
 
 
 @router.put("/projects/{project_id}/answers/{answer_id}")

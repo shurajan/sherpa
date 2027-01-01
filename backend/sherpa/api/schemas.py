@@ -134,6 +134,12 @@ class AnswerRequest(BaseModel):
     answer: str = Field(max_length=20000)
 
 
+class ReplyRequest(AnswerRequest):
+    """Ответ владельца на вопрос без ответа. answer_id — запись, которую он дополняет этим ответом;
+    без него ответ становится новой записью."""
+    answer_id: int | None = None
+
+
 class AdviceRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
 

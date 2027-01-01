@@ -1,0 +1,212 @@
+"""Владелец отвечает на вопрос без ответа (фича 23, этап 4): ответ становится записью знаний
+проекта, вопрос закрывается, спросивший владельцам назван. Нужна база: см. tests.support.DbCase.
+"""
+from unittest.mock import patch
+
+from sherpa import config
+from tests.support import DbCase, browser, call, reply, sign_in
+
+NOT_FOUND, REFUSED = 404, 403
+ASKED = "Привет! Я из отдела продаж, когда мне сдавать отчёт?"
+QUESTION = "В какой срок направляется отчёт?"
+ANSWER = "Отчёт направляется в течение 30 дней после окончания квартала."
+
+
+class ReplyCase(DbCase):
+    TOPICS = {"report": ["отчёт", "report"], "fee": ["комисси"]}
+
+    def setUp(self):
+        super().setUp()
+        self.project = self.shared_project(self.one, "Правила", "Правила отчётности")
+        self.add_person(self.one, self.project, "owner", user_id=self.id3)
+        self.log = self.log_question(self.project, self.id2, ASKED)
+
+    def unanswered(self, client=None) -> list[dict]:
+        answer = (client or self.one).get("/api/unanswered")
+        self.assertEqual(answer.status_code, 200, answer.text)
+        return answer.json()
+
+    def waiting(self, client=None) -> int:
+        projects = (client or self.one).get("/api/projects").json()
+        return next(p["unanswered"] for p in projects if p["id"] == self.project)
+
+    def answer(self, client=None, log_id: int | None = None, question: str = QUESTION, answer: str = ANSWER,
+               project: int | None = None, **extra):
+        return (client or self.one).post(
+            f"/api/projects/{project or self.project}/unanswered/{log_id or self.log}/answer",
+            json={"question": question, "answer": answer, **extra})
+
+    def entries(self, client=None) -> list[dict]:
+        return (client or self.one).get(f"/api/projects/{self.project}/answers").json()
+
+    def similar(self, question: str, answer: str, client=None):
+        return (client or self.one).post(f"/api/projects/{self.project}/answers/similar",
+                                         json={"question": question, "answer": answer})
+
+    def fourth(self):
+        """Четвёртый человек: проект открыт всем, поэтому он его пользователь."""
+        client = browser()
+        sign_in(self.idp, client, "user4")
+        return client
+
+    def log_row(self, log_id: int | None = None) -> dict:
+        return self.run_sql("SELECT resolution, resolved_by, answer_id FROM query_log WHERE id = %s",
+                            (log_id or self.log,))[0]
+
+
+class AskerTests(ReplyCase):
+    def test_owners_see_who_asked(self):
+        (question,) = self.unanswered()
+        self.assertEqual(question["asker"], {"name": "user2", "email": "user2@sherpa.test"})
+        self.assertEqual(self.unanswered(self.three)[0]["asker"], question["asker"])
+
+    def test_nobody_else_gets_the_question_or_the_name(self):
+        """Пользователь проекта и сам спросивший владельцами не являются: список у них пуст."""
+        self.assertEqual(self.unanswered(self.two), [])
+        self.assertEqual(self.unanswered(self.fourth()), [])
+
+    def test_question_of_a_person_who_is_gone_has_no_asker(self):
+        self.run_sql("UPDATE query_log SET user_id = NULL WHERE id = %s RETURNING id", (self.log,))
+        self.assertIsNone(self.unanswered()[0]["asker"])
+
+
+class ReplyTests(ReplyCase):
+    def test_answer_becomes_an_entry_and_closes_the_question(self):
+        saved = self.answer(self.three)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        (entry,) = self.entries()
+        self.assertEqual((entry["id"], entry["question"], entry["answer"], entry["kind"], entry["created_by"]),
+                         (saved.json()["id"], QUESTION, ANSWER, "clarification", "Анна Третья"))
+        self.assertEqual(self.log_row(), {"resolution": "answered", "resolved_by": self.id3, "answer_id": entry["id"]})
+        # Из списка вопрос уходит у всех владельцев, и число на вкладке — тоже
+        self.assertEqual((self.unanswered(), self.unanswered(self.three), self.waiting(), self.waiting(self.three)),
+                         ([], [], 0, 0))
+
+    def test_entry_does_not_name_the_asker(self):
+        """Запись видят все пользователи проекта: в ней только то, что написал владелец."""
+        self.answer()
+        for client in (self.one, self.two):
+            text = str(self.entries(client))
+            self.assertNotIn("user2", text)
+            self.assertNotIn("отдела продаж", text)
+        fragment = self.run_sql("SELECT path, text FROM chunks WHERE doc_type = 'project_answer'")
+        self.assertEqual(fragment, [{"path": QUESTION, "text": ANSWER}])
+
+    def test_the_same_question_from_another_person_is_answered_with_the_entry(self):
+        entry = self.answer().json()
+        self.llm.replies += [reply(tool_calls=[call("search", {"query": "когда сдавать отчёт"})]),
+                             reply(f"В течение 30 дней после квартала [#{entry['fragment_id']}].")]
+        events = self.events(self.fourth().post("/api/chat", json={"project_id": self.project, "question": ASKED}))
+        (source,) = events[-1]["sources"]
+        self.assertEqual((source["answer_id"], source["path"], source["text"]), (entry["id"], QUESTION, ANSWER))
+        self.assertEqual(self.unanswered(), [])   # ответ с источником владельцев не ждёт
+
+    def test_only_an_owner_answers(self):
+        self.assertEqual(self.answer(self.two).status_code, REFUSED)
+        self.assertEqual(self.answer(self.fourth()).status_code, REFUSED)
+        self.assertEqual((self.entries(), self.waiting()), ([], 1))
+
+    def test_closed_question_cannot_be_answered(self):
+        self.one.post(f"/api/projects/{self.project}/unanswered/{self.log}/resolve", json={"resolution": "dismissed"})
+        self.assertEqual(self.answer().status_code, NOT_FOUND)
+        self.assertEqual(self.entries(), [])
+        self.assertEqual(self.log_row()["resolution"], "dismissed")
+
+    def test_question_is_answered_once(self):
+        self.assertEqual(self.answer().status_code, 200)
+        self.assertEqual(self.answer(self.three, answer="Другой ответ.").status_code, NOT_FOUND)
+        self.assertEqual([e["answer"] for e in self.entries()], [ANSWER])
+
+    def test_question_that_does_not_wait_cannot_be_answered(self):
+        """Ответ с источником и вопрос владельца в список не попадают: отвечать на них этим путём нельзя."""
+        fine = self.log_question(self.project, self.id2, "с источником", sources=[{"id": 1, "title": "Документ"}])
+        own = self.log_question(self.project, self.id1, "вопрос владельца")
+        for log_id in (fine, own):
+            self.assertEqual(self.answer(log_id=log_id).status_code, NOT_FOUND)
+        self.assertEqual(self.entries(), [])
+
+    def test_question_of_another_project_cannot_be_answered_here(self):
+        other = self.shared_project(self.two, "Чужой", "Другое")
+        theirs = self.log_question(other, self.id3, "без источника")
+        self.assertEqual(self.answer(log_id=theirs).status_code, NOT_FOUND)
+        self.assertEqual(self.answer(log_id=theirs, project=other).status_code, REFUSED)
+        self.assertEqual(len(self.unanswered(self.two)), 1)
+
+    def test_empty_or_long_answer_leaves_the_question_waiting(self):
+        for body in ({"question": " ", "answer": ANSWER}, {"question": QUESTION, "answer": ""},
+                     {"question": QUESTION, "answer": "а" * 2501}):
+            self.assertEqual(self.answer(**body).status_code, 400)
+        self.assertEqual((self.entries(), self.waiting()), ([], 1))
+
+    def test_embedding_failure_saves_nothing(self):
+        self.embedder.broken = True
+        self.assertEqual(self.answer().status_code, 502)
+        self.assertEqual((self.entries(), self.waiting(), self.log_row()["resolution"]), ([], 1, None))
+
+    def test_closing_by_hand_does_not_take_answered(self):
+        closed = self.one.post(f"/api/projects/{self.project}/unanswered/{self.log}/resolve",
+                               json={"resolution": "answered"})
+        self.assertEqual(closed.status_code, 422)
+        self.assertEqual(self.waiting(), 1)
+
+    def test_deleted_entry_leaves_the_question_closed(self):
+        entry = self.answer().json()
+        self.one.delete(f"/api/projects/{self.project}/answers/{entry['id']}")
+        self.assertEqual(self.log_row(), {"resolution": "answered", "resolved_by": self.id1, "answer_id": None})
+        self.assertEqual(self.unanswered(), [])
+
+
+class ExtendTests(ReplyCase):
+    """Похожая запись уже есть: владелец дополняет её, а не заводит вторую о том же."""
+
+    def setUp(self):
+        super().setUp()
+        saved = self.one.post(f"/api/projects/{self.project}/answers", json={"question": QUESTION, "answer": ANSWER})
+        self.entry = saved.json()
+        self.fee = self.one.post(f"/api/projects/{self.project}/answers",
+                                 json={"question": "Какая комиссия?", "answer": "Комиссия — 1 %."}).json()
+
+    def test_similar_entries_are_those_about_the_same(self):
+        found = self.similar("Когда сдавать отчёт отделу продаж?", "До 30-го числа.")
+        self.assertEqual(found.status_code, 200, found.text)
+        self.assertEqual(found.json(), [{"id": self.entry["id"], "question": QUESTION, "answer": ANSWER,
+                                         "updated_at": self.entry["updated_at"]}])
+
+    def test_nothing_similar_about_another_topic(self):
+        self.assertEqual(self.similar("Сколько дней отпуска?", "28 дней.").json(), [])
+
+    def test_threshold_comes_from_settings(self):
+        with patch.object(config, "ANSWERS_SIMILAR_MIN", -1.0):
+            found = self.similar("Когда сдавать отчёт?", "До 30-го числа.").json()
+        self.assertEqual([e["id"] for e in found], [self.entry["id"], self.fee["id"]])   # сначала самая близкая
+
+    def test_similar_is_for_owners_and_changes_nothing(self):
+        self.assertEqual(self.similar(QUESTION, ANSWER, self.two).status_code, REFUSED)
+        self.assertEqual(self.similar(" ", ANSWER).status_code, 400)
+        self.similar(QUESTION, ANSWER)
+        self.assertEqual(len(self.entries()), 2)
+
+    def test_answer_extends_an_entry(self):
+        longer = ANSWER + "\n\nОтдел продаж сдаёт его в тот же срок."
+        saved = self.answer(answer=longer, answer_id=self.entry["id"])
+        self.assertEqual(saved.status_code, 200, saved.text)
+        extended = next(e for e in self.entries() if e["id"] == self.entry["id"])
+        self.assertEqual((extended["answer"], extended["updated_by"], len(self.entries())), (longer, "user1", 2))
+        self.assertNotEqual(extended["fragment_id"], self.entry["fragment_id"])   # правка заменяет фрагмент
+        self.assertEqual(self.log_row(), {"resolution": "answered", "resolved_by": self.id1,
+                                          "answer_id": self.entry["id"]})
+
+    def test_entry_that_already_answers_is_linked_as_it_is(self):
+        """Запись подошла слово в слово: менять её и считать вектор заново незачем."""
+        self.embedder.broken = True
+        saved = self.answer(answer_id=self.entry["id"])
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(saved.json()["fragment_id"], self.entry["fragment_id"])
+        self.assertEqual(self.log_row()["answer_id"], self.entry["id"])
+
+    def test_unknown_entry_leaves_the_question_waiting(self):
+        other = self.new_project(self.one, "Другой")
+        theirs = self.one.post(f"/api/projects/{other}/answers", json={"question": "Чужой?", "answer": "Да."}).json()
+        for answer_id in (99999, theirs["id"]):
+            self.assertEqual(self.answer(answer_id=answer_id).status_code, NOT_FOUND)
+        self.assertEqual(self.waiting(), 1)

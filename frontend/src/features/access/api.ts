@@ -64,6 +64,8 @@ export interface UnansweredQuestion {
   answer: string;
   sources: Omit<Source, "text" | "stale">[];
   reason: "no_sources" | "incorrect" | "comment";
+  /** Кто спросил: владелец может выяснить вопрос разговором. null — человека в Sherpa уже нет. */
+  asker: { name: string; email: string | null } | null;
 }
 
 /** Чем владелец закрывает вопрос: разобрал или оставил без ответа — исправлять нечего. */

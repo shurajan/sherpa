@@ -64,6 +64,19 @@ def get(conn, project_id: int, answer_id: int) -> dict | None:
                         {"project": project_id, "id": answer_id, "days": config.POPULARITY_DAYS}).fetchone()
 
 
+def similar(conn, project_id: int, vector: list[float], floor: float, limit: int = 3) -> list[dict]:
+    """Записи проекта, близкие по смыслу к тексту с вектором vector, сначала самые близкие.
+    floor — близость, ниже которой сходство считается случайным."""
+    return conn.execute(
+        """SELECT a.id, c.path AS question, c.text AS answer, a.updated_at
+           FROM answers a JOIN chunks c ON c.id = a.chunk_id
+           WHERE a.project_id = %(project)s AND 1 - (c.embedding <=> %(vector)s::vector) >= %(floor)s
+           ORDER BY c.embedding <=> %(vector)s::vector, a.id
+           LIMIT %(limit)s""",
+        {"project": project_id, "vector": to_pgvector(vector), "floor": floor, "limit": limit},
+    ).fetchall()
+
+
 def _document(conn, project_id: int) -> str:
     """Служебный документ проекта; создаётся с первой записью. Номер с двоеточием не совпадёт
     с номером загруженного файла: в тех двоеточия не бывает."""

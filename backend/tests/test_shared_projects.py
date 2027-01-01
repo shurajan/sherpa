@@ -240,13 +240,14 @@ class UnansweredTests(DbCase):
         self.assertEqual(self.two.post("/api/rate", json={"log_id": noted, "rating": "correct"}).status_code, 200)
         self.assertEqual(self.unanswered(), [])
 
-    def test_asker_is_never_shown(self):
+    def test_question_names_its_project_and_asker(self):
+        """Спросивший владельцам назван (фича 23): вопрос бывает проще выяснить разговором."""
         self.log_question(self.project, self.id2, "без источника")
         (question,) = self.unanswered()
         self.assertEqual(set(question), {"id", "project_id", "project_name", "created_at", "question", "answer",
-                                         "sources", "comment", "reason"})
+                                         "sources", "comment", "reason", "asker"})
         self.assertEqual((question["project_id"], question["project_name"]), (self.project, "Правила"))
-        self.assertNotIn("user2", str(question))
+        self.assertEqual(question["asker"]["name"], "user2")
 
     def test_owners_see_the_answer_the_person_got(self):
         source = [{"id": 7, "title": "Регламент", "doc_type": "law", "number": "648", "edition_date": None,
@@ -292,7 +293,7 @@ class UnansweredTests(DbCase):
 
     def test_closing_needs_a_known_way(self):
         log_id = self.log_question(self.project, self.id2, "без источника")
-        for body in ({}, {"resolution": "deleted"}):
+        for body in ({}, {"resolution": "deleted"}, {"resolution": "answered"}):
             answer = self.one.post(f"/api/projects/{self.project}/unanswered/{log_id}/resolve", json=body)
             self.assertEqual(answer.status_code, 422)
         self.assertEqual(self.waiting(), 1)

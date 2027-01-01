@@ -6,99 +6,8 @@ import Icon from "../../shared/Icon";
 import Menu from "../../shared/Menu";
 import Notice from "../../shared/Notice";
 import type { ProjectInfo } from "../projects/api";
-import { addAnswer, ANSWER_MAX, changeAnswer, deleteAnswer, fetchAnswers, QUESTION_MAX, type Answer } from "./api";
-
-/** Форма записи: вопрос и ответ. Служит и для новой записи, и для правки. */
-function AnswerForm({
-  id,
-  initial,
-  onSave,
-  onCancel,
-}: {
-  /** Отличает поля этой формы от полей другой на той же странице. */
-  id: string;
-  initial: { question: string; answer: string };
-  onSave: (question: string, answer: string) => Promise<void>;
-  onCancel: () => void;
-}) {
-  const t = useT();
-  const [question, setQuestion] = useState(initial.question);
-  const [answer, setAnswer] = useState(initial.answer);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const ready = question.trim() !== "" && answer.trim() !== "";
-  const tooLong = question.trim().length > QUESTION_MAX || answer.trim().length > ANSWER_MAX;
-
-  async function save() {
-    setBusy(true);
-    setError(null);
-    try {
-      await onSave(question, answer);
-    } catch (e) {
-      setError(errorText(e));
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form
-      className="answer-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (ready && !tooLong && !busy) void save();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onCancel();
-      }}
-    >
-      <label className="field-label" htmlFor={`${id}-question`}>
-        {t("answers.form.question")}
-      </label>
-      <textarea
-        id={`${id}-question`}
-        className="field"
-        rows={2}
-        autoFocus
-        value={question}
-        disabled={busy}
-        aria-describedby={`${id}-question-hint`}
-        onChange={(e) => setQuestion(e.target.value)}
-      />
-      <p className="context-hint" id={`${id}-question-hint`}>
-        {t("answers.form.question_hint")} {t("answers.form.length", { length: question.trim().length, limit: QUESTION_MAX })}
-      </p>
-      <label className="field-label" htmlFor={`${id}-answer`}>
-        {t("answers.form.answer")}
-      </label>
-      <textarea
-        id={`${id}-answer`}
-        className="field"
-        rows={6}
-        value={answer}
-        disabled={busy}
-        aria-describedby={`${id}-answer-hint`}
-        onChange={(e) => setAnswer(e.target.value)}
-      />
-      <p className="context-hint" id={`${id}-answer-hint`}>
-        {t("answers.form.answer_hint")} {t("answers.form.length", { length: answer.trim().length, limit: ANSWER_MAX })}
-      </p>
-      {tooLong && (
-        <Notice kind="warning" compact>
-          {t("answers.form.too_long")}
-        </Notice>
-      )}
-      {error && <Notice compact>{error}</Notice>}
-      <div className="answer-form-actions">
-        <button type="submit" className="btn btn-small btn-primary" disabled={!ready || tooLong || busy}>
-          {busy ? t("answers.form.saving") : t("action.save")}
-        </button>
-        <button type="button" className="btn btn-small" disabled={busy} onClick={onCancel}>
-          {t("action.cancel")}
-        </button>
-      </div>
-    </form>
-  );
-}
+import AnswerForm from "./AnswerForm";
+import { addAnswer, changeAnswer, deleteAnswer, fetchAnswers, type Answer } from "./api";
 
 /**
  * Страница «Вопросы и ответы»: знания проекта, которые пишут его владельцы. Модель находит запись
@@ -224,7 +133,7 @@ export default function AnswersView({
                   />
                 )}
               </div>
-              <div className="answer-text">{a.answer}</div>
+              <div className="entry-text">{a.answer}</div>
               <div className="source-meta">{meta(a)}</div>
               {deleting === a.id && (
                 <Confirm className="answer-confirm" onConfirm={() => remove(a.id)} onCancel={() => setDeleting(null)}>

@@ -176,6 +176,11 @@ CATALOG_ADVICE = _setting("CATALOG_ADVICE", "catalog", "advice", True, bool)
 # Сколько секунд ждать совета; дольше — каталог остаётся со списком без совета
 ADVICE_TIMEOUT = _setting("ADVICE_TIMEOUT", "catalog", "advice_timeout", 30.0, float)
 
+# --- Записи «вопрос — ответ» ---
+# Запись с близостью по смыслу не ниже этой показывается владельцу как похожая, когда он отвечает
+# на вопрос: дополнить её или сохранить новую. Зависит от модели эмбеддингов.
+ANSWERS_SIMILAR_MIN = _setting("ANSWERS_SIMILAR_MIN", "answers", "similar_min", 0.6, float)
+
 # --- Вход (OpenID Connect) ---
 # Учебный сервис входа с пользователями от user1 до user5: только для разработки и тестов.
 # Его запускает ./start.sh; адрес, клиент и секрет ниже по умолчанию берутся его.

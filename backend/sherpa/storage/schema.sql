@@ -192,7 +192,8 @@ CREATE TABLE IF NOT EXISTS query_log (
   rating      text,                -- correct / incorrect
   comment     text,
   -- Вопрос без ответа закрыт владельцем проекта: в списке «Вопросы без ответа» его больше нет.
-  -- resolution — чем закрыт: handled (разобрано) или dismissed (оставлен без ответа)
+  -- resolution — чем закрыт: handled (разобрано), dismissed (оставлен без ответа)
+  -- или answered (владелец ответил: ответ стал записью знаний, см. answer_id)
   resolved_at timestamptz,
   resolved_by bigint REFERENCES users(id) ON DELETE SET NULL,
   resolution  text
@@ -200,6 +201,10 @@ CREATE TABLE IF NOT EXISTS query_log (
 
 -- База, созданная до появления колонки, получает её при запуске: журнал и проекты остаются
 ALTER TABLE query_log ADD COLUMN IF NOT EXISTS resolution text;
+-- Запись знаний, которой владелец ответил на этот вопрос. Запись удалили — ссылка обнуляется,
+-- вопрос остаётся закрытым.
+ALTER TABLE query_log ADD COLUMN IF NOT EXISTS answer_id bigint REFERENCES answers(id) ON DELETE SET NULL;
 
 CREATE INDEX IF NOT EXISTS query_log_conversation_idx ON query_log (conversation_id, id);
 CREATE INDEX IF NOT EXISTS query_log_project_idx ON query_log (project_id, created_at);
+CREATE INDEX IF NOT EXISTS query_log_answer_idx ON query_log (answer_id) WHERE answer_id IS NOT NULL;

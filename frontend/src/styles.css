@@ -1996,6 +1996,49 @@ textarea.field {
   justify-content: center;
 }
 
+/* Ответ владельца открывается под вопросом во всю ширину строки */
+.unanswered-reply {
+  flex-basis: 100%;
+  min-width: 0;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  padding: var(--space-5) var(--space-6);
+}
+
+.unanswered-reply .context-lead {
+  margin-bottom: var(--space-5);
+}
+
+.reply-similar {
+  margin: var(--space-4) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reply-similar li {
+  border-top: 1px solid var(--color-border);
+  padding: var(--space-4) 0;
+}
+
+.reply-similar .entry-text {
+  font-size: var(--font-size-small);
+}
+
+.reply-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-control);
+  font-weight: var(--font-weight-strong);
+}
+
+.unanswered-asker a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.unanswered-asker a:hover {
+  text-decoration: underline;
+}
+
 /* Вопрос — главное в строке: жирнее комментария и пояснения под ним */
 .unanswered-question {
   font-size: var(--font-size-control);
@@ -2110,7 +2153,8 @@ textarea.field {
   overflow-wrap: anywhere;
 }
 
-.answer-text {
+/* Текст записи. Не .answer-text: так назван ответ модели в диалоге */
+.entry-text {
   margin: var(--space-2) 0 var(--space-3);
   font-size: var(--font-size-control);
   line-height: var(--line-height-body);

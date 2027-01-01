@@ -39,6 +39,8 @@ class AccessCase(DbCase):
         # Вопрос пользователя без ответа и запись о человеке — то, что называют адреса людей и разбора вопросов
         self.person = self.add_person(self.one, self.project, "user", email="later@sherpa.test")[-1]["id"]
         self.unanswered = self.log_question(self.project, self.id2, "вопрос без ответа")
+        # Закрыть вопрос можно один раз: у ответа владельца — свой
+        self.to_answer = self.log_question(self.project, self.id2, "вопрос, на который ответят")
         self.answer = self.one.post(f"/api/projects/{self.project}/answers",
                                     json={"question": "Срок отчёта?", "answer": "30 дней."}).json()["id"]
 
@@ -79,6 +81,8 @@ class AccessCase(DbCase):
             ("GET", "/api/projects/{project_id}/context"): (OWN, {}),
             ("GET", "/api/projects/{project_id}/search-check"): (OWN, {"params": {"q": "отчёт"}}),
             ("POST", "/api/projects/{project_id}/unanswered/{log_id}/resolve"): (OWN, {"json": {"resolution": "handled"}}),
+            ("POST", "/api/projects/{project_id}/unanswered/{log_id}/answer"): (OWN, {"json": {"question": "Захвачен?", "answer": "Да."}}),
+            ("POST", "/api/projects/{project_id}/answers/similar"): (OWN, {"json": {"question": "Захвачен?", "answer": "Да."}}),
             ("PUT", "/api/projects/{project_id}/about"): (OWN, {"json": {"description": "Захвачен", "examples": []}}),
             ("POST", "/api/projects/{project_id}/about/draft"): (OWN, {}),
             ("PUT", "/api/projects/{project_id}/audience"): (OWN, {"json": {"audience": "listed"}}),
@@ -104,7 +108,8 @@ class AccessCase(DbCase):
 
     def fill(self, path: str) -> str:
         ids = {"project_id": self.project, "doc_id": self.doc, "chunk_id": self.chunk,
-               "conversation_id": self.conversation, "person_id": self.person, "log_id": self.unanswered,
+               "conversation_id": self.conversation, "person_id": self.person,
+               "log_id": self.to_answer if path.endswith("/answer") else self.unanswered,
                "answer_id": self.answer}
         return re.sub(r"\{(\w+)\}", lambda m: str(ids[m.group(1)]), path)
 

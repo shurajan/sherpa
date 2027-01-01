@@ -39,6 +39,40 @@ export async function changeAnswer(projectId: number, id: number, question: stri
   )) as Answer;
 }
 
+/** Запись, похожая на ту, что владелец собирается сохранить. */
+export interface SimilarAnswer {
+  id: number;
+  question: string;
+  answer: string;
+  updated_at: string;
+}
+
+/** Записи проекта о том же, сначала самые близкие. Один вызов эмбеддингов. */
+export async function similarAnswers(projectId: number, question: string, answer: string): Promise<SimilarAnswer[]> {
+  return (await jsonOrThrow(
+    await request(`/api/projects/${projectId}/answers/similar`, json("POST", { question, answer })),
+  )) as SimilarAnswer[];
+}
+
+/**
+ * Ответ владельца на вопрос без ответа: становится записью знаний и закрывает вопрос.
+ * answerId — запись, которую владелец дополняет; без него ответ сохраняется новой записью.
+ */
+export async function replyToQuestion(
+  projectId: number,
+  logId: number,
+  question: string,
+  answer: string,
+  answerId?: number,
+): Promise<Answer> {
+  return (await jsonOrThrow(
+    await request(
+      `/api/projects/${projectId}/unanswered/${logId}/answer`,
+      json("POST", { question, answer, answer_id: answerId ?? null }),
+    ),
+  )) as Answer;
+}
+
 export async function deleteAnswer(projectId: number, id: number): Promise<void> {
   await jsonOrThrow(await request(`/api/projects/${projectId}/answers/${id}`, { method: "DELETE" }));
 }

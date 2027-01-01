@@ -4,6 +4,7 @@ import { formatDayTime, useT, type Key } from "../../i18n";
 import Notice from "../../shared/Notice";
 import { answerAsText } from "../chat/citations";
 import { fetchUnanswered, resolveUnanswered, type Resolution, type UnansweredQuestion } from "./api";
+import ReplyForm from "./ReplyForm";
 
 /** Почему вопрос попал в список. */
 const REASON: Record<UnansweredQuestion["reason"], Key> = {
@@ -15,7 +16,8 @@ const REASON: Record<UnansweredQuestion["reason"], Key> = {
 /**
  * Вкладка «Вопросы без ответа»: вопросы пользователей всех проектов, где человек владелец, на которые
  * в документах не нашлось ответа, ответ оценён как неверный или к ответу оставлен комментарий без
- * оценки. Сначала ранние: они ждут дольше всех. Кто спросил, владельцам не сообщается.
+ * оценки. Сначала ранние: они ждут дольше всех. У вопроса названо, кто спросил. Владелец отвечает
+ * сам — ответ становится записью знаний проекта — или закрывает вопрос без ответа.
  */
 export default function UnansweredView({
   onOpen,
@@ -23,12 +25,14 @@ export default function UnansweredView({
 }: {
   /** Открывает вкладку проекта, к которому относится вопрос. */
   onOpen: (projectId: number) => void;
-  /** Вопрос закрыт: число на вкладке нужно перечитать. */
+  /** Вопрос закрыт: число на вкладке и число записей проекта нужно перечитать. */
   onChanged: () => void;
 }) {
   const t = useT();
   const [questions, setQuestions] = useState<UnansweredQuestion[] | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
+  // Вопрос, на который владелец сейчас пишет ответ
+  const [replying, setReplying] = useState<number | null>(null);
   // Ответы длинные: каждый открывается по ссылке в своей строке
   const [shown, setShown] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +79,17 @@ export default function UnansweredView({
                   </button>{" "}
                   · {formatDayTime(q.created_at)} · {t(REASON[q.reason])}
                 </span>
+                {q.asker && (
+                  <span className="people-meta unanswered-asker">
+                    {t("unanswered.asker", { name: q.asker.name })}
+                    {q.asker.email && (
+                      <>
+                        {" · "}
+                        <a href={`mailto:${q.asker.email}`}>{q.asker.email}</a>
+                      </>
+                    )}
+                  </span>
+                )}
                 <span className="unanswered-question">{q.question}</span>
                 {q.comment && <span className="unanswered-comment">{t("unanswered.comment", { text: q.comment })}</span>}
                 <span className="people-meta">
@@ -95,13 +110,31 @@ export default function UnansweredView({
                 )}
               </div>
               <div className="unanswered-close">
-                <button className="btn btn-small" disabled={busy !== null} onClick={() => close(q, "handled")}>
+                <button
+                  className="btn btn-small btn-primary"
+                  disabled={busy !== null || replying !== null}
+                  onClick={() => setReplying(q.id)}
+                >
+                  {t("unanswered.answer")}
+                </button>
+                <button className="btn btn-small" disabled={busy !== null || replying === q.id} onClick={() => close(q, "handled")}>
                   {t("unanswered.resolve")}
                 </button>
-                <button className="btn btn-small" disabled={busy !== null} onClick={() => close(q, "dismissed")}>
+                <button className="btn btn-small" disabled={busy !== null || replying === q.id} onClick={() => close(q, "dismissed")}>
                   {t("unanswered.dismiss")}
                 </button>
               </div>
+              {replying === q.id && (
+                <ReplyForm
+                  question={q}
+                  onDone={() => {
+                    setReplying(null);
+                    setQuestions((list) => (list ?? []).filter((other) => other.id !== q.id));
+                    onChanged();
+                  }}
+                  onCancel={() => setReplying(null)}
+                />
+              )}
             </li>
           ))}
         </ul>

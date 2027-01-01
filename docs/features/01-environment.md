@@ -113,6 +113,7 @@ PYTHONPATH=backend .venv/bin/python -m mock_oidc &   # учебный серви
 | `[search] limit` | `SEARCH_LIMIT` | `8` (в образце — `20`) | Сколько фрагментов поиск отдаёт модели, см. [06](06-search.md) |
 | `[search] pool` | `SEARCH_POOL` | `50` | Сколько кандидатов берёт каждый из двух поисков |
 | `[catalog] …` | `CATALOG_…`, `POPULARITY_DAYS`, `ADVICE_TIMEOUT` | | Каталог проектов, см. [16](16-shared-projects.md#настройки) |
+| `[answers] similar_min` | `ANSWERS_SIMILAR_MIN` | `0.6` | Близость по смыслу, с которой запись «вопрос — ответ» показывается владельцу как похожая, см. [23](23-owner-answers.md) |
 | `[local_model] enabled` | `LOCAL_MODEL` | `false` | Запускать ли локальную модель при каждом `./start.sh`; разово — параметры `--model` и `--no-model` |
 | `[local_model] gguf`, `name` | `LOCAL_MODEL_GGUF`, `LOCAL_MODEL_NAME` | первый файл в `models/`, имя файла | Файл локальной модели и её имя на сервере |
 | `[local_model] port`, `context` | `LOCAL_MODEL_PORT`, `LOCAL_MODEL_CONTEXT` | `8080`, `16384` | Порт сервера модели и её контекст в токенах |

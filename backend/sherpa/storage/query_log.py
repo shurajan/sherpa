@@ -58,19 +58,21 @@ WAITING = f"""q.resolved_at IS NULL
                   WHERE a.project_id = q.project_id AND a.user_id = q.user_id AND a.role = 'owner')"""
 
 # Как владелец закрыл вопрос: handled — что-то исправил; dismissed — оставил без ответа
-# (вопрос ошибочный, грубый или бессмысленный, исправлять нечего)
-RESOLUTIONS = ("handled", "dismissed")
+# (вопрос ошибочный, грубый или бессмысленный, исправлять нечего); answered — ответил сам,
+# и ответ стал записью знаний проекта (storage.answers)
+RESOLUTIONS = ("handled", "dismissed", "answered")
 
 
 def unanswered(conn, user_id: int, limit: int = 200) -> list[dict]:
     """Вопросы, которые ждут владельца, по всем его проектам, сначала ранние: с ответом, который
-    человек получил, и его источниками. Спросившего в ответе нет."""
+    человек получил, его источниками и тем, кто спросил: владелец может выяснить вопрос разговором."""
     return conn.execute(
         f"""SELECT q.id, q.project_id, p.name AS project_name, q.created_at, q.question, q.answer, q.sources,
-                   q.comment,
+                   q.comment, u.name AS asker_name, u.email AS asker_email,
                    CASE WHEN q.rating = 'incorrect' THEN 'incorrect'
                         WHEN {_NO_SOURCES} THEN 'no_sources' ELSE 'comment' END AS reason
             FROM query_log q JOIN projects p ON p.id = q.project_id
+            LEFT JOIN users u ON u.id = q.user_id
             WHERE {WAITING}
               AND EXISTS (SELECT 1 FROM project_people m
                           WHERE m.project_id = p.id AND m.user_id = %(user)s AND m.role = 'owner')
@@ -79,10 +81,19 @@ def unanswered(conn, user_id: int, limit: int = 200) -> list[dict]:
     ).fetchall()
 
 
-def resolve(conn, project_id: int, log_id: int, user_id: int, resolution: str) -> bool:
-    """Закрывает вопрос: он уходит из списка у всех владельцев. Чем закрыт, остаётся в журнале."""
+def waits(conn, project_id: int, log_id: int) -> bool:
+    """Ждёт ли вопрос владельцев проекта: не закрыт и попал в список по одному из признаков."""
+    return conn.execute(f"SELECT 1 FROM query_log q WHERE q.id = %s AND q.project_id = %s AND {WAITING}",
+                        (log_id, project_id)).fetchone() is not None
+
+
+def resolve(conn, project_id: int, log_id: int, user_id: int, resolution: str,
+            answer_id: int | None = None) -> bool:
+    """Закрывает вопрос: он уходит из списка у всех владельцев. Чем закрыт, остаётся в журнале.
+    answer_id — запись знаний, которой владелец на него ответил."""
     return conn.execute(
-        f"""UPDATE query_log q SET resolved_at = now(), resolved_by = %(user)s, resolution = %(resolution)s
+        f"""UPDATE query_log q SET resolved_at = now(), resolved_by = %(user)s, resolution = %(resolution)s,
+                                    answer_id = %(answer)s
             WHERE q.id = %(id)s AND q.project_id = %(project)s AND {WAITING}""",
-        {"project": project_id, "id": log_id, "user": user_id, "resolution": resolution},
+        {"project": project_id, "id": log_id, "user": user_id, "resolution": resolution, "answer": answer_id},
     ).rowcount > 0
