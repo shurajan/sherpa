@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useT } from "../../i18n";
 import Icon from "../../shared/Icon";
+import Markdown from "../../shared/markdown/Markdown";
 import { isAnswer, sourceMeta, sourceTitle, type Source } from "../../shared/source";
 
 /**
@@ -99,7 +100,7 @@ export default function SourcePanel({
         {source.stale && (
           <div className="source-stale-note">{t(isAnswer(source) ? "source.answer.stale" : "source.stale")}</div>
         )}
-        <div className="source-text">{source.text}</div>
+        <Markdown className="source-text" text={source.text} origin="source" />
         <div className="source-id" title={t("source.id_hint")}>
           {t("source.id", { id: source.id })}
         </div>

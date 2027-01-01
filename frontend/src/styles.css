@@ -920,9 +920,239 @@ summary:focus-visible {
   }
 }
 
-.answer-text {
-  white-space: pre-wrap;
+/* --- Текст с разметкой Markdown: ответ модели и фрагмент документа --- */
+
+.md {
   overflow-wrap: anywhere;
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md .md-table,
+.md .code-block,
+.md .diagram {
+  margin: 0 0 var(--space-5);
+}
+
+.md ul,
+.md ol {
+  padding-left: var(--space-12);
+}
+
+.md li > p {
+  margin: 0;
+}
+
+/* Заголовки в ответе — подзаголовки текста, а не страницы: чуть крупнее текста и жирнее */
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  margin: var(--space-7) 0 var(--space-3);
+  font-size: 1em;
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-body);
+}
+
+.md h1,
+.md h2 {
+  font-size: 1.1em;
+}
+
+.md a {
+  color: var(--color-accent);
+}
+
+.md blockquote {
+  padding-left: var(--space-6);
+  border-left: 3px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.md hr {
+  margin: var(--space-6) 0;
+  border: none;
+  border-top: 1px solid var(--color-border);
+}
+
+/* Код внутри строки */
+.md :not(pre) > code {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+/* Широкая таблица прокручивается сама, а не растягивает ответ */
+.md-table {
+  overflow-x: auto;
+}
+
+.md-table table {
+  border-collapse: collapse;
+  font-size: var(--font-size-control);
+  overflow-wrap: normal;
+}
+
+.md-table th,
+.md-table td {
+  padding: var(--space-2) var(--space-5);
+  border: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.md-table th {
+  background: var(--color-surface-sunken);
+  font-weight: var(--font-weight-strong);
+}
+
+/* Картинки из документов пока не показываются: на месте картинки — её подпись */
+.md-image {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+/* Блок кода: язык и кнопка копирования над кодом */
+.code-block {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  overflow: hidden;
+}
+
+.code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-6);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.code-copy {
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  padding: var(--space-1) var(--space-3);
+}
+
+.code-copy:hover {
+  color: var(--color-accent);
+}
+
+.code-body {
+  margin: 0;
+  padding: var(--space-5) var(--space-6);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  line-height: 1.5;
+  white-space: pre;
+  overflow-wrap: normal;
+  tab-size: 4;
+}
+
+.code-body code {
+  font-family: inherit;
+}
+
+/* Подсветка кода: четыре цвета из палитры темы, остальное — цветом текста */
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: var(--color-text-muted);
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in,
+.hljs-type {
+  color: var(--color-accent);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: var(--color-success);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-deletion {
+  color: var(--color-warning);
+}
+
+.hljs-title,
+.hljs-attr,
+.hljs-attribute,
+.hljs-section,
+.hljs-name {
+  color: var(--color-accent-strong);
+}
+
+/* Диаграмма: рисунок и подпись о том, чья она */
+.diagram {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.diagram-figure {
+  padding: var(--space-6);
+  overflow-x: auto;
+  text-align: center;
+}
+
+.diagram-figure svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.diagram-caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-6);
+  padding: var(--space-2) var(--space-6);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.diagram-caption .link-btn {
+  flex: none;
+  font-size: var(--font-size-caption);
+}
+
+.diagram > .notice {
+  margin: var(--space-4) var(--space-6);
+}
+
+/* Внутри рамки диаграммы у кода своей рамки нет */
+.diagram .code-block {
+  margin: 0;
+  border: none;
+  border-radius: 0;
 }
 
 /* Ссылка на источник: порядковый номер источника в этом ответе */
@@ -1389,8 +1619,6 @@ button.cite:hover,
   border-top: 1px solid var(--color-border);
   padding-top: var(--space-6);
   font-size: var(--font-size-control);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .source-id {
@@ -2134,7 +2362,6 @@ a.btn {
   background: var(--color-surface-sunken);
   padding: var(--space-5) var(--space-6);
   font-size: var(--font-size-small);
-  white-space: pre-wrap;
 }
 
 .about-text {

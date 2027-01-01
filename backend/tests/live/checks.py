@@ -17,6 +17,13 @@ NOT_FOUND = {"ru": re.compile(r"ответ[а]? не найден|не найд�
              "en": re.compile(r"no answer was found|not found|no answer|does not contain|do not contain", re.IGNORECASE)}
 _CITATION = re.compile(r"\[#?[\d,\s#]+\]")
 _QUOTED = re.compile(r"«[^»]*»|“[^”]*”|\"[^\"]*\"")
+# Блок кода в оградах: язык и содержимое. Диаграмма — блок с языком mermaid
+_CODE_BLOCK = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})[ ]*(\S*)[^\n]*\n(.*?)^[ ]{0,3}\1[ ]*$", re.MULTILINE | re.DOTALL)
+_INLINE_CODE = re.compile(r"`[^`\n]+`")
+_FENCE_WITH_CITATION = re.compile(r"^([ ]{0,3}(?:`{3,}|~{3,}))[ \t]+(\[[^\]\n]*#\d+[^\]\n]*\][ \t.]*)$", re.MULTILINE)
+# Виды диаграмм, которые модели разрешены (правило 7 системного промпта); graph — старое имя flowchart
+_DIAGRAM_KIND = re.compile(r"^\s*(sequenceDiagram|flowchart|graph)\b")
+DIAGRAM_MODES = ("drawn", "none")
 
 
 @dataclass(frozen=True)
@@ -29,6 +36,8 @@ class Question:
     path: str | None = None
     facts: tuple[str, ...] = ()
     search_language: str | None = None
+    code: tuple[str, ...] = ()        # что должно стоять в ответе внутри блока кода
+    diagram: str | None = None        # "drawn" — диаграмму просили; "none" — не просили, и её быть не должно
 
 
 @dataclass
@@ -59,16 +68,32 @@ class Verdict:
 def load(path: Path) -> tuple[str, list[Question]]:
     """Файл эталонных вопросов: папка примера и вопросы к нему."""
     data = tomllib.loads(path.read_text(encoding="utf-8"))
-    questions = [Question(**{**entry, "facts": tuple(entry.get("facts", ()))}) for entry in data["questions"]]
+    questions = [Question(**{**entry, "facts": tuple(entry.get("facts", ())), "code": tuple(entry.get("code", ()))})
+                 for entry in data["questions"]]
+    for question in questions:
+        if question.diagram not in (None, *DIAGRAM_MODES):
+            raise ValueError(f"{path.name}: у вопроса {question.id} неизвестное значение diagram")
     ids = [q.id for q in questions]
     if len(set(ids)) != len(ids):
         raise ValueError(f"{path.name}: повторяется id вопроса")
     return data["corpus"], questions
 
 
+def tidy_fences(answer: str) -> str:
+    """Ссылка в строке, закрывающей блок кода («``` [#12]»), переносится на следующую строку — так же,
+    как это делает интерфейс (shared/markdown/plugins.ts): проверяется то, что увидит человек."""
+    return _FENCE_WITH_CITATION.sub(r"\1\n\2", answer)
+
+
+def code_blocks(answer: str) -> list[tuple[str, str]]:
+    """Блоки кода ответа: (язык, содержимое). Диаграммы сюда тоже входят — с языком mermaid."""
+    return [(m.group(2).lower(), m.group(3)) for m in _CODE_BLOCK.finditer(tidy_fences(answer))]
+
+
 def answer_language(answer: str) -> str:
-    """Язык самого ответа: цитаты остаются на языке документа и в счёт не идут."""
-    own = _QUOTED.sub(" ", _CITATION.sub(" ", answer))
+    """Язык самого ответа: цитаты, код и диаграммы остаются на языке документа и в счёт не идут."""
+    own = _INLINE_CODE.sub(" ", _CODE_BLOCK.sub(" ", tidy_fences(answer)))
+    own = _QUOTED.sub(" ", _CITATION.sub(" ", own))
     return language.detect(own if re.search(r"[^\W\d_]", own) else answer)
 
 
@@ -96,9 +121,23 @@ def evaluate(question: Question, outcome: Outcome) -> Verdict:
             quality["path"] = any(question.path.lower() in s["path"].lower() for s in wanted)
         for number, fact in enumerate(question.facts, start=1):
             quality[f"fact{number}"] = re.search(fact, answer, re.IGNORECASE) is not None
+        blocks = code_blocks(answer)
+        code = "\n".join(text for lang, text in blocks if lang != "mermaid")
+        for number, wanted_code in enumerate(question.code, start=1):
+            # Код приводится дословно и блоком: в пересказе словами его не скопировать
+            quality[f"code{number}"] = re.search(wanted_code, code, re.IGNORECASE) is not None
+        diagrams = [text for lang, text in blocks if lang == "mermaid"]
+        if question.diagram == "drawn":
+            quality["diagram"] = bool(diagrams)
+            quality["diagram_kind"] = bool(diagrams) and all(_DIAGRAM_KIND.match(text) for text in diagrams)
+            # Ссылки стоят в тексте перед диаграммой, а не внутри неё
+            quality["diagram_cited"] = (bool(diagrams)
+                                        and _CITATION.search(_CODE_BLOCK.sub(" ", tidy_fences(answer))) is not None)
     else:
         quality["no_sources"] = not outcome.sources
         quality["says_not_found"] = NOT_FOUND[question.language].search(answer) is not None
+    if question.diagram == "none":
+        quality["no_diagram"] = not any(lang == "mermaid" for lang, _ in code_blocks(answer))
     queries = [q for q in search_queries(outcome.tool_calls) if q.strip()]
     if question.search_language and queries:
         # Достаточно одного запроса на языке документа: в смешанном проекте модель вправе искать дважды

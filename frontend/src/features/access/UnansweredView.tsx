@@ -5,6 +5,7 @@ import Notice from "../../shared/Notice";
 import { answerAsText } from "../chat/citations";
 import { fetchUnanswered, resolveUnanswered, type Resolution, type UnansweredQuestion } from "./api";
 import ReplyForm from "./ReplyForm";
+import Markdown from "../../shared/markdown/Markdown";
 
 /** Почему вопрос попал в список. */
 const REASON: Record<UnansweredQuestion["reason"], Key> = {
@@ -105,7 +106,11 @@ export default function UnansweredView({
                 {/* Что человек получил в ответ: без этого комментарий и оценку не понять */}
                 {shown.includes(q.id) && (
                   <div className="unanswered-answer" id={`unanswered-answer-${q.id}`}>
-                    {q.answer ? answerAsText(q.answer, q.sources) : t("unanswered.no_answer")}
+                    {q.answer ? (
+                      <Markdown text={answerAsText(q.answer, q.sources)} origin="answer" />
+                    ) : (
+                      t("unanswered.no_answer")
+                    )}
                   </div>
                 )}
               </div>

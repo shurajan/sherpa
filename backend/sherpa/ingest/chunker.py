@@ -6,7 +6,9 @@
   текста на ней заканчиваются, пункты приложения получают путь «Приложение 1 > п. 3»;
 - строка вида «3.2. Текст» начинает новый пункт;
 - к каждому фрагменту сохраняется путь: «Раздел 3. Хранение > п. 3.2»;
-- слишком длинный пункт делится по абзацам на части.
+- слишком длинный пункт делится по абзацам на части;
+- блок кода в оградах (``` или ~~~) — текст как есть: структура в нём не ищется, отступы сохраняются,
+  при делении длинного пункта блок остаётся целым.
 
 Общий разбор один, а слова, по которым распознаётся структура, и подписи в пути — свои у каждого языка
 документа. У английского документа иерархию задают «Title», «Part», «Chapter», «Section», «Article»,
@@ -18,6 +20,10 @@ from dataclasses import dataclass
 
 MAX_CHARS = 2500
 
+# Ограда блока кода: три и больше обратных апострофа или тильды, после открывающей — язык
+_FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})(.*)$")
+# Что стоит вместо строки кода там, где по соседним строкам распознаётся структура
+_CODE_LINE = "`"
 _MD_HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*$")
 _APPENDIX_LEVEL = 1    # выше «Раздела»: приложение закрывает все разделы основного текста
 _APPENDIX_MAX_CHARS = 200
@@ -104,6 +110,36 @@ def _plain(line: str) -> str:
     return italic.group(2).strip() if italic else line
 
 
+def _code_blocks(lines: list[str]) -> list[int]:
+    """Для каждой строки — номер блока кода, в который она входит (с оградами), или 0.
+
+    Ограда без закрывающей пары блока не начинает: иначе одна забытая строка спрятала бы от разбора
+    весь остаток документа.
+    """
+    block = [0] * len(lines)
+    number = 0
+    i = 0
+    while i < len(lines):
+        opener = _FENCE.match(lines[i])
+        # В строке с оградой из апострофов после неё апострофов нет: иначе это код внутри строки
+        if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
+            mark = opener.group(1)
+            close = next((j for j in range(i + 1, len(lines)) if _closes(lines[j], mark)), None)
+            if close is not None:
+                number += 1
+                block[i:close + 1] = [number] * (close + 1 - i)
+                i = close + 1
+                continue
+        i += 1
+    return block
+
+
+def _closes(line: str, mark: str) -> bool:
+    """Закрывающая ограда: те же знаки, не короче открывающей, и больше ничего в строке."""
+    line = line.strip()
+    return len(line) >= len(mark) and set(line) == {mark[0]}
+
+
 def split(markdown: str, lang: str = "ru") -> tuple[str | None, list[Chunk]]:
     """Возвращает (заголовок документа, если найден; список фрагментов).
 
@@ -111,8 +147,13 @@ def split(markdown: str, lang: str = "ru") -> tuple[str | None, list[Chunk]]:
     режется по русским правилам: заголовки Markdown и нумерованные пункты от языка не зависят.
     """
     rules = _RULES.get(lang, _RU)
-    lines = [_plain(l) for l in markdown.splitlines()]
-    lines = [l for l in lines if not _RULE.match(l)]
+    source = markdown.splitlines()
+    # Строка кода остаётся как есть: отступы, звёздочки и линии из дефисов в коде — часть кода
+    marked = [(l.rstrip(), True) if block else (_plain(l), False) for l, block in zip(source, _code_blocks(source))]
+    marked = [(l, code) for l, code in marked if code or not _RULE.match(l)]
+    lines = [l for l, _ in marked]
+    is_code = [code for _, code in marked]
+    outline = [_CODE_LINE if code else l for l, code in marked]   # для взгляда на строки ниже: кода в нём нет
     taken: set[int] = set()                # строки, ушедшие в заголовок предыдущей строки
 
     doc_title: str | None = None
@@ -148,6 +189,9 @@ def split(markdown: str, lang: str = "ru") -> tuple[str | None, list[Chunk]]:
     for i, line in enumerate(lines):
         if i in taken:
             continue
+        if is_code[i]:
+            buffer.append(line)
+            continue
         if not line:
             buffer.append("")
             continue
@@ -175,7 +219,7 @@ def split(markdown: str, lang: str = "ru") -> tuple[str | None, list[Chunk]]:
             title = line
             if rules.loose_heading and not named:
                 # В актах ЕС название стоит строкой ниже: «Article 9», затем «Reporting obligation»
-                below = _title_below(lines, i, rules)
+                below = _title_below(outline, i, rules)
                 if below is not None:
                     taken.add(below)
                     title = f"{line} — {lines[below]}"
@@ -185,7 +229,7 @@ def split(markdown: str, lang: str = "ru") -> tuple[str | None, list[Chunk]]:
         cl = next((m for m in (pattern.match(line) for pattern in rules.clauses) if m), None)
         if cl:
             number, rest = cl.group(1), cl.group(2)
-            if cl.re is _CLAUSE and _is_numbered_heading(number, rest, lines, i):
+            if cl.re is _CLAUSE and _is_numbered_heading(number, rest, outline, i):
                 # «3. Порядок хранения», за которым идёт «3.1. …» — это заголовок раздела
                 push_heading(rules.numbered_level, line)
                 continue
@@ -256,20 +300,63 @@ def _split_long(text: str) -> list[str]:
         return [text]
     parts: list[str] = []
     current = ""
-    for paragraph in re.split(r"\n\s*\n", text):
-        while len(paragraph) > MAX_CHARS:
-            if current.strip():
+    for paragraph, code in _paragraphs(text):
+        for piece in (_split_code(paragraph) if code else [paragraph]):
+            while not code and len(piece) > MAX_CHARS:
+                if current.strip():
+                    parts.append(current.strip())
+                    current = ""
+                cut = piece.rfind(" ", 0, MAX_CHARS)
+                if cut <= 0:
+                    cut = MAX_CHARS
+                parts.append(piece[:cut].strip())
+                piece = piece[cut:].strip()
+            if current and len(current) + len(piece) > MAX_CHARS:
                 parts.append(current.strip())
                 current = ""
-            cut = paragraph.rfind(" ", 0, MAX_CHARS)
-            if cut <= 0:
-                cut = MAX_CHARS
-            parts.append(paragraph[:cut].strip())
-            paragraph = paragraph[cut:].strip()
-        if current and len(current) + len(paragraph) > MAX_CHARS:
-            parts.append(current.strip())
-            current = ""
-        current += paragraph + "\n\n"
+            current += piece + "\n\n"
     if current.strip():
         parts.append(current.strip())
     return parts
+
+
+def _paragraphs(text: str) -> list[tuple[str, bool]]:
+    """Абзацы текста по порядку; блок кода — один абзац с признаком кода, пустые строки в нём не делят."""
+    lines = text.split("\n")
+    blocks = _code_blocks(lines)
+    result: list[tuple[str, bool]] = []
+    i = 0
+    while i < len(lines):
+        end = i
+        while end < len(lines) and blocks[end] == blocks[i]:
+            end += 1
+        run = "\n".join(lines[i:end])
+        if blocks[i]:
+            result.append((run, True))
+        else:
+            result += [(p.strip("\n"), False) for p in re.split(r"\n\s*\n", run) if p.strip("\n")]
+        i = end
+    return result
+
+
+def _split_code(block: str) -> list[str]:
+    """Блок кода длиннее предела делится по строкам. У каждой части свои ограды: она остаётся кодом
+    и в поиске, и на экране."""
+    if len(block) <= MAX_CHARS:
+        return [block]
+    opener, *body, closer = block.split("\n")
+    room = max(MAX_CHARS - len(opener) - len(closer) - 2, 1)
+    pieces: list[list[str]] = []
+    current: list[str] = []
+    size = 0
+    for line in body:
+        # Строка длиннее предела (сжатый код) режется по знакам: иначе часть не уложится в предел
+        for cut in [line[at:at + room] for at in range(0, len(line), room)] or [""]:
+            if current and size + len(cut) + 1 > room:
+                pieces.append(current)
+                current, size = [], 0
+            current.append(cut)
+            size += len(cut) + 1
+    if current:
+        pieces.append(current)
+    return ["\n".join([opener, *piece, closer]) for piece in pieces]

@@ -195,6 +195,15 @@ class RunTests(unittest.TestCase):
     def test_prompt_asks_for_the_language_of_the_question(self):
         self.assertIn("Отвечай на языке вопроса", agent.SYSTEM_PROMPT)
         self.assertNotIn("Отвечай по-русски", agent.SYSTEM_PROMPT)
+
+    def test_prompt_tells_how_to_show_code_and_when_to_draw(self):
+        """Фича 24: код — дословно и блоком; диаграмма — только по прямой просьбе, из документа — ссылкой."""
+        for rule in ("приводи дословно, в блоке кода с названием языка",
+                     "только когда пользователь прямо попросил",
+                     "sequenceDiagram или flowchart",
+                     "Без прямой просьбы диаграмм не рисуй",
+                     "не перерисовывай и не переноси в ответ"):
+            self.assertIn(rule, agent.SYSTEM_PROMPT)
         self.assertIn("No answer was found in the uploaded documents", agent.SYSTEM_PROMPT)
 
     def test_without_team_context_prompt_is_unchanged(self):

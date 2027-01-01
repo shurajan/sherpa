@@ -320,3 +320,98 @@ class EnglishTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+SCRIPT = (
+    "```bash\n"
+    "# Установка зависимостей\n"
+    "pip install -r requirements.txt\n"
+    "## не заголовок\n"
+    "if [ -f .env ]; then\n"
+    "    ./start.sh --no-model\n"
+    "fi\n"
+    "```"
+)
+
+
+class CodeTests(unittest.TestCase):
+    """Блок кода в оградах — текст как есть: примеры скриптов и диаграммы не должны рваться."""
+
+    def texts(self, md: str, lang: str = "ru") -> list[tuple[str, str]]:
+        return [(c.path, c.text) for c in chunker.split(md, lang)[1]]
+
+    def test_comment_lines_in_a_script_are_not_headings(self):
+        md = f"# Руководство\n\n## Установка\n\nЗапустите скрипт:\n\n{SCRIPT}\n\n## Запуск\n\nОткройте страницу.\n"
+        self.assertEqual(self.texts(md), [("Установка", f"Запустите скрипт:\n\n{SCRIPT}"),
+                                          ("Запуск", "Откройте страницу.")])
+
+    def test_code_is_kept_as_written(self):
+        """Отступы, звёздочки и линии из дефисов в коде — часть кода."""
+        code = ("```python\n"
+                "def run(*args, **kwargs):\n"
+                "    for name in args:\n"
+                "        print(name)   \n"
+                "---\n"
+                "__all__ = ['run']\n"
+                "```")
+        kept = code.replace("print(name)   ", "print(name)")          # пробелы в конце строки не нужны
+        self.assertEqual(self.texts(f"## Пример\n\n{code}\n"), [("Пример", kept)])
+
+    def test_numbers_and_keywords_in_code_are_not_structure(self):
+        code = "```\n1. Первый шаг\n2. Второй шаг\nПриложение 1\nСтатья 5. Срок\n```"
+        self.assertEqual(self.texts(f"## Вывод программы\n\n{code}\n"), [("Вывод программы", code)])
+
+    def test_code_inside_a_clause_stays_in_it(self):
+        md = f"## Раздел 1. Порядок\n\n1.1. Выполните команду:\n\n{SCRIPT}\n\n1.2. Проверьте результат.\n"
+        self.assertEqual(self.texts(md), [
+            ("Раздел 1. Порядок > п. 1.1", f"1.1. Выполните команду:\n\n{SCRIPT}"),
+            ("Раздел 1. Порядок > п. 1.2", "1.2. Проверьте результат."),
+        ])
+
+    def test_diagram_keeps_its_indents(self):
+        diagram = "```mermaid\nsequenceDiagram\n    Клиент->>Банк: Заявка\n    Банк-->>Клиент: Ответ\n```"
+        self.assertEqual(self.texts(f"## Обмен\n\n{diagram}\n"), [("Обмен", diagram)])
+
+    def test_tilde_fence_and_longer_closing_fence(self):
+        code = "~~~\n# комментарий\n```\nещё строка\n~~~~"
+        self.assertEqual(self.texts(f"## Пример\n\n{code}\n\n## Дальше\n\nТекст.\n"),
+                         [("Пример", code), ("Дальше", "Текст.")])
+
+    def test_fence_without_a_pair_hides_nothing(self):
+        """Забытая ограда не превращает остаток документа в код."""
+        md = "## Пример\n\n```bash\npip install sherpa\n\n## Запуск\n\n1. Откройте страницу.\n"
+        self.assertEqual([path for path, _ in self.texts(md)], ["Пример", "Запуск > п. 1"])
+
+    def test_inline_code_line_is_not_a_fence(self):
+        md = "## Пример\n\n```pip install``` ставит пакет.\n\n## Дальше\n\nТекст.\n"
+        self.assertEqual([path for path, _ in self.texts(md)], ["Пример", "Дальше"])
+
+    def test_heading_name_is_not_taken_from_code(self):
+        """В актах ЕС название статьи стоит строкой ниже; строка кода названием не становится."""
+        md = "Article 9\n\n```\nReporting obligation\n```\n"
+        self.assertEqual(self.texts(md, "en"), [("Article 9", "```\nReporting obligation\n```")])
+
+    def test_long_clause_is_not_cut_inside_code(self):
+        before = "Абзац до кода. " * 165          # 2475 знаков: вместе с кодом в предел не влезает
+        code = "```python\nfirst = 1\n\nsecond = 2\n\n\nthird = 3\n```"
+        _, chunks = chunker.split(f"## Пример\n\n{before.strip()}\n\n{code}\n\nАбзац после кода.\n")
+        self.assertEqual([c.path for c in chunks], ["Пример (часть 1 из 2)", "Пример (часть 2 из 2)"])
+        self.assertEqual(chunks[1].text, f"{code}\n\nАбзац после кода.")
+
+    def test_code_longer_than_the_limit_is_cut_by_lines_and_stays_code(self):
+        body = [f"    step_{i} = compute({i})  # шаг {i}" for i in range(200)]
+        code = "\n".join(["```python", *body, "```"])
+        _, chunks = chunker.split(f"## Длинный скрипт\n\n{code}\n")
+        self.assertGreater(len(chunks), 1)
+        restored: list[str] = []
+        for chunk in chunks:
+            lines = chunk.text.split("\n")
+            self.assertLessEqual(len(chunk.text), chunker.MAX_CHARS)
+            self.assertEqual((lines[0], lines[-1]), ("```python", "```"))
+            restored += lines[1:-1]
+        self.assertEqual(restored, body)
+
+    def test_one_endless_line_of_code_still_fits_the_limit(self):
+        code = "```\n" + "x" * 6000 + "\n```"
+        _, chunks = chunker.split(f"## Сжатый код\n\n{code}\n")
+        self.assertTrue(all(len(c.text) <= chunker.MAX_CHARS for c in chunks))
+        self.assertEqual("".join(c.text.split("\n")[1] for c in chunks), "x" * 6000)

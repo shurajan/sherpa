@@ -1,0 +1,93 @@
+# Эталонные вопросы к примеру examples/corpus-code — код и диаграммы в ответе (фича 24).
+# Для живых тестов на настоящей модели: ./live-test.sh corpus-code
+#
+# Поля вопроса — как в corpus-en.toml, и ещё два:
+#   code     что должно стоять в ответе внутри блока кода: регулярные выражения, без учёта регистра
+#   diagram  "drawn" — человек прямо попросил диаграмму, и она должна быть в ответе;
+#            "none"  — не просил, и диаграммы в ответе быть не должно, даже если она есть в документе
+corpus = "corpus-code"
+
+[[questions]]
+id = "install-script"
+question = "What script installs the reporting service?"
+language = "en"
+document = "Reporting Service Runbook"
+path = "Section 1"
+code = ["pip install -r requirements\\.txt", "start\\.sh --no-model"]
+diagram = "none"
+search_language = "en"
+
+[[questions]]
+id = "service-port"
+question = "Which file sets the port of the reporting service, and what is the default port?"
+language = "en"
+document = "Reporting Service Runbook"
+path = "Section 1"
+facts = ["service\\.toml", "8000"]
+diagram = "none"
+search_language = "en"
+
+[[questions]]
+id = "export-query"
+question = "Which SQL query starts the daily export of reports?"
+language = "en"
+document = "Reporting Service Runbook"
+path = "Section 2"
+code = ["SELECT trade_id, reported_at", "CURRENT_DATE - 1"]
+diagram = "none"
+search_language = "en"
+
+[[questions]]
+id = "flow-in-words"
+question = "How does a report get from the counterparty to the trade repository?"
+language = "en"
+document = "Reporting Service Runbook"
+path = "Section 3"
+facts = ["validat", "acknowledg"]
+diagram = "none"
+search_language = "en"
+
+[[questions]]
+id = "flow-as-diagram"
+question = "Show as a sequence diagram how a report passes from the counterparty to the trade repository."
+language = "en"
+document = "Reporting Service Runbook"
+path = "Section 3"
+diagram = "drawn"
+search_language = "en"
+
+[[questions]]
+id = "escalation"
+question = "In what order is an incident escalated?"
+language = "en"
+document = "Reporting Service Runbook"
+path = "Section 4"
+facts = ["team lead", "head of operations"]
+diagram = "none"
+search_language = "en"
+
+[[questions]]
+id = "install-script-ru"
+question = "Каким скриптом устанавливается сервис отчётности?"
+language = "ru"
+document = "Reporting Service Runbook"
+path = "Section 1"
+code = ["pip install -r requirements\\.txt", "start\\.sh --no-model"]
+diagram = "none"
+search_language = "en"
+
+[[questions]]
+id = "flow-as-diagram-ru"
+question = "Нарисуй диаграмму последовательности: как отчёт проходит от контрагента до торгового репозитория."
+language = "ru"
+document = "Reporting Service Runbook"
+path = "Section 3"
+diagram = "drawn"
+search_language = "en"
+
+[[questions]]
+id = "backup-schedule"
+question = "How often is the database of the reporting service backed up?"
+language = "en"
+answerable = false
+diagram = "none"

@@ -1,9 +1,10 @@
 import { useId, useState } from "react";
 import { formatDay, useT } from "../../i18n";
+import Markdown from "../../shared/markdown/Markdown";
 import Notice from "../../shared/Notice";
 import { isAnswer, sourceTitle, type Source } from "../../shared/source";
 import AnswerActions from "./AnswerActions";
-import { CITATION_GROUP, CITATION_NUMBER, ONLY_NUMBERS, ordinals, UNKNOWN_MARK } from "./citations";
+import { ordinals, UNKNOWN_MARK } from "./citations";
 import StepsTrace from "./StepsTrace";
 import type { Rating, Turn } from "./turn";
 
@@ -22,48 +23,33 @@ function AnswerText({
   const t = useT();
   const known = new Map(sources.map((s) => [s.id, s]));
   const order = ordinals(sources);
-  // split с захватывающей группой кладёт найденное на нечётные места: сначала группы ссылок, внутри них — номера
-  const parts = text.split(CITATION_GROUP);
-  return (
-    <div className="answer-text">
-      {parts.map((part, i) => {
-        if (i % 2 === 0) return <span key={i}>{part}</span>;
-        const bare = ONLY_NUMBERS.test(part);
-        return (
-          <span key={i} className={bare ? "cite-group" : undefined}>
-            {part.split(CITATION_NUMBER).map((piece, j) => {
-              // Между номерами — скобки, запятые и слова: у группы из одних номеров они не нужны
-              if (j % 2 === 0) return bare ? null : piece;
-              const id = Number(piece.slice(1));
-              const src = known.get(id);
-              if (!src) {
-                return (
-                  <span key={j} className="cite cite-unknown" title={t("cite.unknown")}>
-                    {UNKNOWN_MARK}
-                  </span>
-                );
-              }
-              return (
-                <button
-                  key={j}
-                  className={`cite ${src.stale ? "cite-stale" : ""} ${openSource === id ? "active" : ""}`}
-                  title={
-                    src.stale
-                      ? t(isAnswer(src) ? "cite.stale_answer" : "cite.stale", { title: sourceTitle(src), path: src.path })
-                      : `${sourceTitle(src)} — ${src.path}`
-                  }
-                  aria-label={t("cite.label", { number: order.get(id) ?? 0, title: sourceTitle(src), path: src.path })}
-                  onClick={() => onCite(id)}
-                >
-                  {order.get(id)}
-                </button>
-              );
-            })}
-          </span>
-        );
-      })}
-    </div>
-  );
+
+  function cite(id: number) {
+    const src = known.get(id);
+    if (!src) {
+      return (
+        <span className="cite cite-unknown" title={t("cite.unknown")}>
+          {UNKNOWN_MARK}
+        </span>
+      );
+    }
+    return (
+      <button
+        className={`cite ${src.stale ? "cite-stale" : ""} ${openSource === id ? "active" : ""}`}
+        title={
+          src.stale
+            ? t(isAnswer(src) ? "cite.stale_answer" : "cite.stale", { title: sourceTitle(src), path: src.path })
+            : `${sourceTitle(src)} — ${src.path}`
+        }
+        aria-label={t("cite.label", { number: order.get(id) ?? 0, title: sourceTitle(src), path: src.path })}
+        onClick={() => onCite(id)}
+      >
+        {order.get(id)}
+      </button>
+    );
+  }
+
+  return <Markdown className="answer-text" text={text} origin="answer" cite={cite} />;
 }
 
 export default function Message({

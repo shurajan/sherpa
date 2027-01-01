@@ -14,6 +14,7 @@ import {
 } from "../answers/api";
 import { answerAsText } from "../chat/citations";
 import type { UnansweredQuestion } from "./api";
+import Markdown from "../../shared/markdown/Markdown";
 
 type Draft = { question: string; answer: string };
 
@@ -105,7 +106,13 @@ export default function ReplyForm({
         <div className="context-hint">{t("reply.saved.lead")}</div>
         {check && (
           <>
-            <div className="unanswered-answer">{check.answer ? answerAsText(check.answer, check.sources) : t("unanswered.no_answer")}</div>
+            <div className="unanswered-answer">
+              {check.answer ? (
+                <Markdown text={answerAsText(check.answer, check.sources)} origin="answer" />
+              ) : (
+                t("unanswered.no_answer")
+              )}
+            </div>
             {cited ? (
               <div className="context-hint">{t("reply.check.cited", { model: check.model })}</div>
             ) : (

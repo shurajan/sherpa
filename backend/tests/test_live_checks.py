@@ -84,6 +84,63 @@ class EvaluateTests(unittest.TestCase):
         self.assertIn("reporting deadline derivative contract", text)
 
 
+class CodeAndDiagramTests(unittest.TestCase):
+    """Проверки фичи 24: код — дословно и блоком, диаграмма — только когда её просили."""
+    SCRIPT = Question(id="script", question="What script installs the service?", language="en",
+                      document="Rules on the Reporting", code=("pip install -r requirements\\.txt",), diagram="none")
+    DRAWN = Question(id="flow", question="Show it as a sequence diagram.", language="en",
+                     document="Rules on the Reporting", diagram="drawn")
+    DIAGRAM = "```mermaid\nsequenceDiagram\n    Counterparty->>Service: Report\n```"
+
+    def quality(self, question: Question, answer: str) -> dict[str, bool]:
+        return checks.evaluate(question, Outcome(**{**GOOD.__dict__, "answer": answer})).quality
+
+    def test_code_counts_only_inside_a_block(self):
+        block = "Run the script [#5]:\n\n```bash\n# deps\npip install -r requirements.txt\n```"
+        self.assertTrue(self.quality(self.SCRIPT, block)["code1"])
+        self.assertFalse(self.quality(self.SCRIPT, "Run pip install -r requirements.txt [#5].")["code1"])
+        self.assertFalse(self.quality(self.SCRIPT, "Run `pip install -r requirements.txt` [#5].")["code1"])
+
+    def test_diagram_nobody_asked_for_is_a_failure(self):
+        self.assertTrue(self.quality(self.SCRIPT, "Run the script [#5].")["no_diagram"])
+        self.assertFalse(self.quality(self.SCRIPT, f"Run the script [#5].\n\n{self.DIAGRAM}")["no_diagram"])
+
+    def test_requested_diagram_is_drawn_of_an_allowed_kind_and_cited(self):
+        good = self.quality(self.DRAWN, f"The report passes three participants [#5]:\n\n{self.DIAGRAM}")
+        self.assertEqual((good["diagram"], good["diagram_kind"], good["diagram_cited"]), (True, True, True))
+        self.assertNotIn("no_diagram", good)
+        words = self.quality(self.DRAWN, "The counterparty sends the report to the service [#5].")
+        self.assertEqual((words["diagram"], words["diagram_kind"], words["diagram_cited"]), (False, False, False))
+        pie = self.quality(self.DRAWN, "Shares [#5]:\n\n```mermaid\npie\n    \"A\" : 1\n```")
+        self.assertEqual((pie["diagram"], pie["diagram_kind"]), (True, False))
+        bare = self.quality(self.DRAWN, self.DIAGRAM.replace("Report", "Report [#5]"))
+        self.assertFalse(bare["diagram_cited"])                  # ссылка внутри диаграммы не считается
+
+    def test_code_and_diagram_do_not_change_the_answer_language(self):
+        answer = ("Сервис ставится скриптом [#5]:\n\n```bash\n# Install dependencies and start the service\n"
+                  "python3 -m venv .venv\npip install -r requirements.txt\n```\n\nПорт задаёт `service.toml`.")
+        self.assertEqual(checks.answer_language(answer), "ru")
+
+    def test_citation_on_the_closing_fence_line_does_not_break_the_block(self):
+        """Так ответила локальная модель: «``` [#1]». Интерфейс переносит ссылку на строку ниже."""
+        answer = "Сервис ставится скриптом [#5]:\n\n```bash\npip install -r requirements.txt\n``` [#5]"
+        self.assertEqual(checks.code_blocks(answer), [("bash", "pip install -r requirements.txt\n")])
+        self.assertEqual(checks.answer_language(answer), "ru")
+        self.assertTrue(self.quality(self.SCRIPT, answer)["code1"])
+
+    def test_old_questions_get_no_new_checks(self):
+        self.assertEqual(sorted(checks.evaluate(ASKED, GOOD).quality),
+                         ["document", "fact1", "path", "search_language", "sources"])
+
+    def test_unknown_diagram_mode_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "q.toml"
+            path.write_text('corpus = "corpus-en"\n[[questions]]\nid = "a"\nquestion = "?"\nlanguage = "en"\n'
+                            'diagram = "maybe"\n', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                checks.load(path)
+
+
 class QuestionsTests(unittest.TestCase):
     def test_example_questions_are_valid(self):
         for path in sorted((config.ROOT / "examples" / "questions").glob("*.toml")):
