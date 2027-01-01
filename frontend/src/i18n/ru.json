@@ -27,6 +27,9 @@
   "conversations.name": "Название диалога",
   "conversations.actions": "Действия с диалогом «{title}»",
   "conversations.delete_confirm": "Удалить диалог? Вернуть будет нельзя.",
+  "conversations.unread": "Владелец проекта ответил на ваш вопрос",
+  "clarification.title": "Разъяснение владельца проекта",
+  "clarification.note": "Владелец проекта ответил на ваш вопрос. Ответ сохранён в «Вопросах и ответах» проекта: его увидят и другие.",
   "conversations.details": {
     "one": "{title} — {date}, {count} вопрос",
     "few": "{title} — {date}, {count} вопроса",

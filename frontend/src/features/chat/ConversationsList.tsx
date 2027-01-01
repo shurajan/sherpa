@@ -32,7 +32,8 @@ function grouped(conversations: ConversationInfo[]): { title: Key; items: Conver
 }
 
 function details(c: ConversationInfo): string {
-  return t("conversations.details", { title: c.title, date: formatDayTime(c.updated_at), count: c.turns });
+  const details = t("conversations.details", { title: c.title, date: formatDayTime(c.updated_at), count: c.turns });
+  return c.unread ? `${details}. ${t("conversations.unread")}` : details;
 }
 
 /** Диалоги открытого проекта по датам: к любому можно вернуться, переименовать его или удалить. */
@@ -91,6 +92,12 @@ export default function ConversationsList({
                     aria-current={active ? "true" : undefined}
                     onClick={() => onSelect(c.id)}
                   >
+                    {c.unread && (
+                      <>
+                        <span className="nav-row-dot" aria-hidden="true" />
+                        <span className="sr-only">{t("conversations.unread")} </span>
+                      </>
+                    )}
                     {c.title}
                   </button>
                   <Menu

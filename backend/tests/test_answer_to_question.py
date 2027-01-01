@@ -210,3 +210,117 @@ class ExtendTests(ReplyCase):
         for answer_id in (99999, theirs["id"]):
             self.assertEqual(self.answer(answer_id=answer_id).status_code, NOT_FOUND)
         self.assertEqual(self.waiting(), 1)
+
+
+class ClarificationTests(ReplyCase):
+    """Спросивший видит ответ владельца в своём диалоге (этап 5): блок под ответом модели
+    и отметка на диалоге, пока он его не открыл."""
+
+    def setUp(self):
+        super().setUp()
+        # Настоящий вопрос в диалоге: модель ответила без источников, поэтому он ждёт владельцев
+        self.asked = self.ask(self.two, ASKED)
+        self.turn, self.conversation = self.asked["log_id"], self.asked["conversation"]["id"]
+
+    def ask(self, client, question: str, conversation: int | None = None) -> dict:
+        self.llm.replies.append(reply("В документах ответа нет."))
+        body = {"project_id": self.project, "question": question, "conversation_id": conversation}
+        done = self.events(client.post("/api/chat", json=body))[-1]
+        self.assertEqual(done["type"], "done", done)
+        return done
+
+    def conversations(self, client=None) -> dict[int, bool]:
+        """Диалоги человека в проекте: стоит ли на каждом отметка о новом разъяснении."""
+        found = (client or self.two).get(f"/api/projects/{self.project}/conversations").json()
+        return {c["id"]: c["unread"] for c in found}
+
+    def opened(self, client=None, conversation: int | None = None) -> dict:
+        answer = (client or self.two).get(f"/api/conversations/{conversation or self.conversation}")
+        self.assertEqual(answer.status_code, 200, answer.text)
+        return answer.json()
+
+    def clarifications(self) -> list[dict | None]:
+        return [turn["clarification"] for turn in self.opened()["turns"]]
+
+    def test_nothing_before_the_owner_answers(self):
+        self.assertFalse(self.asked["conversation"]["unread"])
+        self.assertEqual(self.conversations(), {self.conversation: False})
+        self.assertEqual(self.clarifications(), [None])
+
+    def test_answer_appears_under_the_question_it_answers(self):
+        later = self.ask(self.two, "А комиссия какая?", self.conversation)
+        entry = self.answer(log_id=self.turn).json()
+        first, second = self.opened()["turns"]
+        self.assertEqual(first["clarification"], {"answer_id": entry["id"], "question": QUESTION, "text": ANSWER,
+                                                  "updated_at": entry["updated_at"]})
+        self.assertEqual((second["log_id"], second["clarification"]), (later["log_id"], None))
+
+    def test_block_does_not_name_the_owner(self):
+        self.answer(self.three, log_id=self.turn)
+        self.assertNotIn("Анна Третья", str(self.opened()))
+        self.assertNotIn("Анна Третья", str(self.two.get(f"/api/projects/{self.project}/conversations").json()))
+
+    def test_conversation_is_marked_until_its_author_opens_it(self):
+        other = self.ask(self.two, "Другой вопрос")["conversation"]["id"]
+        self.answer(log_id=self.turn)
+        self.assertEqual(self.conversations(), {self.conversation: True, other: False})
+        self.opened(conversation=other)                       # открыт другой диалог: отметка на месте
+        self.assertEqual(self.conversations()[self.conversation], True)
+        self.assertFalse(self.opened()["unread"])             # открытый диалог уже прочитан
+        self.assertEqual(self.conversations(), {self.conversation: False, other: False})
+        self.assertIsNotNone(self.clarifications()[0])        # блок остаётся, отметки больше нет
+
+    def test_mark_is_only_for_the_asker(self):
+        """Диалог личный: владельцу он не открывается, и отметку владелец снять не может."""
+        mine = self.ask(self.one, "Вопрос владельца")["conversation"]["id"]
+        self.answer(log_id=self.turn)
+        self.assertEqual(self.conversations(self.one), {mine: False})
+        self.assertEqual(self.one.get(f"/api/conversations/{self.conversation}").status_code, NOT_FOUND)
+        self.assertEqual(self.conversations(), {self.conversation: True})
+
+    def test_next_question_in_a_marked_conversation_keeps_the_mark(self):
+        self.answer(log_id=self.turn)
+        done = self.ask(self.two, "Ещё вопрос", self.conversation)
+        self.assertTrue(done["conversation"]["unread"])
+
+    def test_edited_entry_shows_its_new_text_without_a_new_mark(self):
+        entry = self.answer(log_id=self.turn).json()
+        self.opened()
+        changed = self.one.put(f"/api/projects/{self.project}/answers/{entry['id']}",
+                               json={"question": QUESTION, "answer": "Отчёт направляется в течение 45 дней."}).json()
+        (block,) = self.clarifications()
+        self.assertEqual((block["text"], block["updated_at"]), ("Отчёт направляется в течение 45 дней.",
+                                                                changed["updated_at"]))
+        self.assertEqual(self.conversations(), {self.conversation: False})
+
+    def test_deleted_entry_takes_the_block_and_the_mark_away(self):
+        entry = self.answer(log_id=self.turn).json()
+        self.one.delete(f"/api/projects/{self.project}/answers/{entry['id']}")
+        self.assertEqual(self.conversations(), {self.conversation: False})
+        self.assertEqual(self.clarifications(), [None])
+
+    def test_closing_without_an_answer_leaves_no_mark(self):
+        self.one.post(f"/api/projects/{self.project}/unanswered/{self.turn}/resolve", json={"resolution": "handled"})
+        self.assertEqual(self.conversations(), {self.conversation: False})
+        self.assertEqual(self.clarifications(), [None])
+
+    def test_entry_extended_for_one_question_answers_it_too(self):
+        """Владелец дополнил существующую запись: спросивший видит её целиком."""
+        existing = self.one.post(f"/api/projects/{self.project}/answers",
+                                 json={"question": QUESTION, "answer": ANSWER}).json()
+        self.answer(log_id=self.turn, answer=ANSWER + "\n\nОтдел продаж — в тот же срок.", answer_id=existing["id"])
+        (block,) = self.clarifications()
+        self.assertEqual((block["answer_id"], block["text"]), (existing["id"], ANSWER + "\n\nОтдел продаж — в тот же срок."))
+
+    def test_deleted_conversation_does_not_break_the_answer(self):
+        self.assertEqual(self.two.delete(f"/api/conversations/{self.conversation}").status_code, 200)
+        self.assertEqual(self.answer(log_id=self.turn).status_code, 200)
+        self.assertEqual(self.conversations(), {})
+        self.assertEqual(self.log_row(self.turn)["resolution"], "answered")
+
+    def test_model_history_is_unchanged_by_the_clarification(self):
+        """Разъяснение — запись знаний: в следующий вопрос оно попадает поиском, а не историей диалога."""
+        self.answer(log_id=self.turn)
+        self.ask(self.two, "А дальше?", self.conversation)
+        history = [m["content"] for m in self.llm.requests[-1] if m["role"] in ("user", "assistant")]
+        self.assertNotIn(ANSWER, " ".join(str(c) for c in history))

@@ -32,8 +32,9 @@ export function forgetOpenConversation(projectId: number) {
  * Диалоги проекта с агентом. Диалоги хранятся на сервере: после перезагрузки страницы открывается тот же
  * диалог. Память модели — последние ходы открытого диалога; их выбирает сервер.
  * У каждой вкладки проекта своё состояние: ответ продолжает приходить, пока открыта другая вкладка.
+ * shown — вкладка проекта сейчас на экране.
  */
-export function useChat(project: ProjectInfo | null) {
+export function useChat(project: ProjectInfo | null, shown = true) {
   const [lists, setLists] = useState<Record<number, ConversationInfo[]>>({});
   // Открытый диалог каждого проекта: номер или null — новый. Проекта нет в записи — список ещё не загружен.
   const [open, setOpen] = useState<Record<number, number | null>>({});
@@ -81,14 +82,49 @@ export function useChat(project: ProjectInfo | null) {
     };
   }, [projectId]);
 
-  // Ходы открытого диалога загружаются один раз; дальше он пополняется ответами на вопросы
+  // Список перечитывается, когда к вкладке проекта или к окну возвращаются: так автор видит отметку
+  // о разъяснении владельца, не перезагружая страницу. Первое чтение — в эффекте выше.
   useEffect(() => {
-    if (projectId === null || activeId === null || turnsBy[savedKey(activeId)] !== undefined) return;
+    if (projectId === null || !shown) return;
+    let cancelled = false;
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      fetchConversations(projectId)
+        .then((list) => !cancelled && setLists((all) => ({ ...all, [projectId]: list })))
+        .catch(() => undefined);
+    };
+    if (decided) refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [projectId, shown]);
+
+  // На открытом диалоге стоит отметка: владелец проекта ответил на вопрос из него
+  const activeUnread =
+    projectId !== null && activeId !== null && (lists[projectId] ?? []).some((c) => c.id === activeId && c.unread);
+
+  // Ходы открытого диалога загружаются один раз; дальше он пополняется ответами на вопросы.
+  // Диалог с отметкой перечитывается: в нём появилось разъяснение владельца. Сервер снимает отметку
+  // при чтении, здесь она снимается в списке.
+  useEffect(() => {
+    if (projectId === null || activeId === null) return;
+    const loaded = turnsBy[savedKey(activeId)] !== undefined;
+    if (loaded && (!activeUnread || running)) return;
     let cancelled = false;
     fetchConversation(activeId)
       .then((c) => {
         if (cancelled) return;
-        setTurnsBy((all) => (savedKey(c.id) in all ? all : { ...all, [savedKey(c.id)]: c.turns.map(storedTurn) }));
+        setTurnsBy((all) =>
+          savedKey(c.id) in all && !activeUnread ? all : { ...all, [savedKey(c.id)]: c.turns.map(storedTurn) },
+        );
+        setLists((all) => ({
+          ...all,
+          [projectId]: (all[projectId] ?? []).map((other) => (other.id === c.id ? { ...other, unread: false } : other)),
+        }));
       })
       .catch((e) => {
         if (cancelled) return;
@@ -102,7 +138,7 @@ export function useChat(project: ProjectInfo | null) {
     return () => {
       cancelled = true;
     };
-  }, [projectId, activeId]);
+  }, [projectId, activeId, activeUnread, running]);
 
   async function ask(pid: number, conversationId: number | null, startKey: string, idx: number, question: string) {
     let k = startKey;

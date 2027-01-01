@@ -722,6 +722,17 @@ summary:focus-visible {
   white-space: nowrap;
 }
 
+/* Отметка на диалоге: владелец проекта ответил на вопрос из него, автор ещё не открывал */
+.nav-row-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--space-3);
+  border-radius: 50%;
+  background: var(--color-accent);
+  vertical-align: middle;
+}
+
 /* Меню строки видно при наведении, фокусе и у открытого диалога; на сенсорном экране — всегда */
 .nav-row-menu {
   opacity: 0;
@@ -1073,6 +1084,34 @@ button.cite:hover,
 
 .answer-comment-text {
   min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Разъяснение владельца проекта под ответом модели: не текст модели, поэтому отделено рамкой */
+.clarification {
+  margin-top: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  padding: var(--space-5) var(--space-6);
+}
+
+.clarification-head,
+.clarification-note {
+  font-size: var(--font-size-small);
+  color: var(--color-text-muted);
+}
+
+.clarification-question {
+  margin-top: var(--space-3);
+  font-weight: var(--font-weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.clarification-text {
+  margin: var(--space-2) 0 var(--space-3);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

@@ -50,6 +50,17 @@ export interface ConversationInfo {
   created_at: string;
   updated_at: string;
   turns: number;
+  /** В диалоге есть разъяснение владельца проекта, которое автор ещё не видел. */
+  unread: boolean;
+}
+
+/** Разъяснение владельца проекта к вопросу: запись «вопрос — ответ» в её нынешнем виде. */
+export interface Clarification {
+  answer_id: number;
+  /** Вопрос записи: владелец мог переписать его своими словами. */
+  question: string;
+  text: string;
+  updated_at: string;
 }
 
 /** Ход диалога, сохранённый на сервере. */
@@ -67,6 +78,7 @@ export interface StoredTurn {
   context: { note: boolean; terms: string[] };
   rating: Rating | null;
   comment: string | null;
+  clarification: Clarification | null;
 }
 
 export interface Turn {
@@ -85,6 +97,8 @@ export interface Turn {
   rating: Rating | null;
   /** Комментарий автора к ответу; null — не оставлен. */
   comment: string | null;
+  /** Ответ владельца проекта на этот вопрос; null — владелец не отвечал. */
+  clarification: Clarification | null;
 }
 
 let counter = 0;
@@ -103,6 +117,7 @@ export function newTurn(question: string): Turn {
     error: null,
     rating: null,
     comment: null,
+    clarification: null,
   };
 }
 
@@ -124,6 +139,7 @@ export function storedTurn(t: StoredTurn): Turn {
     error: null,
     rating: t.rating,
     comment: t.comment,
+    clarification: t.clarification,
   };
 }
 

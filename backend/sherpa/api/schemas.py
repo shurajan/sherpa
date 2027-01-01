@@ -78,6 +78,12 @@ def turn_json(row: dict, alive: set[int], catalog) -> dict:
     вне этого набора помечается stale — документ с тех пор изменён или удалён.
     catalog — каталог моделей: по нему идентификатор из журнала становится названием."""
     used = row.get("context") or {}
+    # Разъяснение владельца к этому вопросу — запись знаний проекта. Кто из владельцев её написал,
+    # не сказано: запись мог править другой, а все владельцы названы на странице «О проекте».
+    clarification = None
+    if row.get("clarification_id") is not None:
+        clarification = {"answer_id": row["clarification_id"], "question": row["clarification_question"],
+                         "text": row["clarification_text"], "updated_at": iso(row["clarification_at"])}
     return {
         "log_id": row["id"],
         "created_at": row["created_at"].isoformat(),
@@ -93,6 +99,7 @@ def turn_json(row: dict, alive: set[int], catalog) -> dict:
         "rating": row["rating"],
         # Диалог видит только автор: комментарий — его собственный
         "comment": row["comment"],
+        "clarification": clarification,
     }
 
 

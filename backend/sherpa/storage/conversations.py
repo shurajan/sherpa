@@ -1,6 +1,8 @@
 """Диалоги проекта. Диалог — заголовок и ходы; ходы лежат в журнале (query_log) и ссылаются на диалог.
 
 Диалог личный: его видит и меняет только автор, и только пока ему доступен проект.
+Владелец проекта может ответить на вопрос из диалога (storage.answers): его разъяснение показывается
+под ответом модели, а диалог отмечен, пока автор его не открыл.
 Удаление проекта каскадом удаляет его диалоги. Записи журнала при этом остаются: у них обнуляется ссылка.
 """
 from ..errors import ProjectError
@@ -8,8 +10,12 @@ from .projects import VISIBLE
 
 TITLE_MAX = 60
 
+# unread — в диалоге есть разъяснение владельца, которое автор ещё не видел
 _SUMMARY = """SELECT c.id, c.project_id, c.title, c.created_at, c.updated_at,
-                     (SELECT count(*) FROM query_log q WHERE q.conversation_id = c.id) AS turns
+                     (SELECT count(*) FROM query_log q WHERE q.conversation_id = c.id) AS turns,
+                     EXISTS (SELECT 1 FROM query_log q
+                             WHERE q.conversation_id = c.id AND q.answer_id IS NOT NULL
+                               AND q.answer_seen_at IS NULL) AS unread
               FROM conversations c JOIN projects p ON p.id = c.project_id"""
 
 # Диалог c принадлежит пользователю %(user)s, и проект диалога ему доступен
@@ -75,14 +81,29 @@ def delete(conn, conversation_id: int, user_id: int) -> bool:
 
 def turns(conn, conversation_id: int, last: int | None = None) -> list[dict]:
     """Ходы диалога по порядку. last — только столько последних: для контекста модели.
-    Доступ к диалогу проверяет вызывающий: сначала get."""
+    Доступ к диалогу проверяет вызывающий: сначала get.
+    clarification_* — разъяснение владельца к этому вопросу в нынешнем виде: запись знаний, которой он
+    ответил. Запись правили — текст новый; удалили — разъяснения нет."""
     rows = conn.execute(
-        """SELECT id, created_at, llm_model, question, answer, tool_calls, sources, unknown_citations, context, rating,
-                  comment
-           FROM query_log
-           WHERE conversation_id = %s
-           ORDER BY id DESC
+        """SELECT q.id, q.created_at, q.llm_model, q.question, q.answer, q.tool_calls, q.sources,
+                  q.unknown_citations, q.context, q.rating, q.comment,
+                  a.id AS clarification_id, c.path AS clarification_question, c.text AS clarification_text,
+                  a.updated_at AS clarification_at
+           FROM query_log q
+           LEFT JOIN answers a ON a.id = q.answer_id
+           LEFT JOIN chunks c ON c.id = a.chunk_id
+           WHERE q.conversation_id = %s
+           ORDER BY q.id DESC
            LIMIT %s""",
         (conversation_id, last),
     ).fetchall()
     return rows[::-1]
+
+
+def mark_seen(conn, conversation_id: int) -> None:
+    """Автор открыл диалог: разъяснения владельцев в нём больше не новые. Доступ проверяет вызывающий."""
+    conn.execute(
+        """UPDATE query_log SET answer_seen_at = now()
+           WHERE conversation_id = %s AND answer_id IS NOT NULL AND answer_seen_at IS NULL""",
+        (conversation_id,),
+    )

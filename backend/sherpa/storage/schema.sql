@@ -204,6 +204,8 @@ ALTER TABLE query_log ADD COLUMN IF NOT EXISTS resolution text;
 -- Запись знаний, которой владелец ответил на этот вопрос. Запись удалили — ссылка обнуляется,
 -- вопрос остаётся закрытым.
 ALTER TABLE query_log ADD COLUMN IF NOT EXISTS answer_id bigint REFERENCES answers(id) ON DELETE SET NULL;
+-- Когда спросивший открыл диалог с этим разъяснением. Пусто — на диалоге стоит отметка.
+ALTER TABLE query_log ADD COLUMN IF NOT EXISTS answer_seen_at timestamptz;
 
 CREATE INDEX IF NOT EXISTS query_log_conversation_idx ON query_log (conversation_id, id);
 CREATE INDEX IF NOT EXISTS query_log_project_idx ON query_log (project_id, created_at);

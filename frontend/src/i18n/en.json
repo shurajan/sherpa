@@ -27,6 +27,9 @@
   "conversations.name": "Conversation title",
   "conversations.actions": "Actions for the conversation “{title}”",
   "conversations.delete_confirm": "Delete the conversation? This cannot be undone.",
+  "conversations.unread": "A project owner answered your question",
+  "clarification.title": "Clarification by a project owner",
+  "clarification.note": "A project owner answered your question. The answer is kept in the project’s Questions and answers: others will see it too.",
   "conversations.details": {
     "one": "{title} — {date}, {count} question",
     "other": "{title} — {date}, {count} questions"

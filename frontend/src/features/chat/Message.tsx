@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { useT } from "../../i18n";
+import { formatDay, useT } from "../../i18n";
 import Notice from "../../shared/Notice";
 import { isAnswer, sourceTitle, type Source } from "../../shared/source";
 import AnswerActions from "./AnswerActions";
@@ -131,6 +131,16 @@ export default function Message({
             onRated={onRated}
             onCommented={onCommented}
           />
+        )}
+        {turn.clarification && (
+          <section className="clarification" aria-label={t("clarification.title")}>
+            <div className="clarification-head">
+              {t("clarification.title")} · {formatDay(turn.clarification.updated_at)}
+            </div>
+            <div className="clarification-question">{turn.clarification.question}</div>
+            <div className="clarification-text">{turn.clarification.text}</div>
+            <div className="clarification-note">{t("clarification.note")}</div>
+          </section>
         )}
         {stepsOpen && <StepsTrace id={stepsId} trace={turn.trace} />}
       </div>

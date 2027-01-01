@@ -77,7 +77,7 @@ export default function Workspace({
 }) {
   const t = useT();
   const formats = info?.formats ?? [];
-  const chat = useChat(project);
+  const chat = useChat(project, active);
   const documents = useDocuments(project, formats, reloadProjects, uploadingElsewhere);
   const owner = project.role === "owner";
   // Справку и словарь пользователю проекта сервер не отдаёт
