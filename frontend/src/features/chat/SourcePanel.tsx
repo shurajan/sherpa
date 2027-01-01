@@ -1,10 +1,12 @@
 import { useEffect, useRef } from "react";
 import { useT } from "../../i18n";
 import Icon from "../../shared/Icon";
-import { sourceMeta, type Source } from "../../shared/source";
+import { isAnswer, sourceMeta, sourceTitle, type Source } from "../../shared/source";
 
 /**
  * Источник ответа: фрагмент документа, на который сослалась модель, с реквизитами документа.
+ * Запись «вопрос — ответ» показана иначе: вид и дата вместо реквизитов, вопрос вместо пути —
+ * человек видит, что это не текст документа.
  * Открывается по ссылке в тексте; стрелки листают источники того же ответа, Escape закрывает.
  */
 export default function SourcePanel({
@@ -91,11 +93,11 @@ export default function SourcePanel({
         </button>
       </div>
       <div className="source-panel-body" ref={body}>
-        <h2 className="source-title">{source.title}</h2>
+        <h2 className="source-title">{sourceTitle(source)}</h2>
         <div className="source-meta">{sourceMeta(source)}</div>
         <div className="source-path">{source.path}</div>
         {source.stale && (
-          <div className="source-stale-note">{t("source.stale")}</div>
+          <div className="source-stale-note">{t(isAnswer(source) ? "source.answer.stale" : "source.stale")}</div>
         )}
         <div className="source-text">{source.text}</div>
         <div className="source-id" title={t("source.id_hint")}>

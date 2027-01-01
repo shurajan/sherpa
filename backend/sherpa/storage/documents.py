@@ -132,11 +132,14 @@ def chunks(conn, doc_id: str, user_id: int) -> list[dict] | None:
 
 
 def chunk(conn, chunk_id: int, user_id: int) -> dict | None:
-    """Фрагмент с текстом и реквизитами документа, если проект документа виден пользователю."""
+    """Фрагмент с текстом и реквизитами документа, если проект документа виден пользователю.
+    Запись «вопрос — ответ» — тоже фрагмент: у неё заполнены answer_id, answer_kind и answer_date."""
     return conn.execute(
         f"""SELECT c.id, c.path, c.section, c.text,
-                   d.title, d.doc_type, d.number, d.edition_date
+                   d.title, d.doc_type, d.number, d.edition_date,
+                   a.id AS answer_id, a.kind AS answer_kind, a.updated_at::date AS answer_date
             FROM chunks c JOIN documents d ON d.id = c.doc_id JOIN projects p ON p.id = d.project_id
+                 LEFT JOIN answers a ON a.chunk_id = c.id
             WHERE c.id = %(id)s AND {VISIBLE}""",
         {"id": chunk_id, "user": user_id},
     ).fetchone()

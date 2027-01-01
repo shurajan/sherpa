@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from .. import config
 from ..storage import catalog as store
 from ..storage.catalog import Scope
+from ..storage.projects import ANSWERS_DOC
 from . import catalog
 from .agent import _strip_thinking, format_term, parse_args, ToolProblem
 from .search import TYPE_LABELS
@@ -135,7 +136,10 @@ def format_candidate(card: dict, found: catalog.Found) -> str:
     if examples:
         lines.append("Примеры вопросов: " + "; ".join(examples))
     for chunk in found.chunks:
-        lines.append(f"Найдено в документах: {chunk['title']} — {chunk['path']}: {chunk['text']}")
+        if chunk.get("doc_type") == ANSWERS_DOC:   # запись «вопрос — ответ»: путь — вопрос, текст — ответ
+            lines.append(f"Найдено в вопросах и ответах проекта: {chunk['path']} — {chunk['text']}")
+        else:
+            lines.append(f"Найдено в документах: {chunk['title']} — {chunk['path']}: {chunk['text']}")
     return "\n".join(lines)
 
 

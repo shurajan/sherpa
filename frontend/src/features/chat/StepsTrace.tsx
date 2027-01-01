@@ -1,4 +1,5 @@
 import { useT } from "../../i18n";
+import { sourceTitle } from "../../shared/source";
 import type { TraceItem } from "./turn";
 
 function formatArgs(args: Record<string, unknown>): string {
@@ -38,7 +39,7 @@ export default function StepsTrace({ id, trace }: { id: string; trace: TraceItem
                   <div className="trace-line">{t("steps.recalled", { count: item.rows.length })}</div>
                   {item.rows.map((r) => (
                     <div key={r.id} className="trace-line trace-fragment">
-                      #{r.id} {r.title} — {r.path}
+                      #{r.id} {sourceTitle(r)} — {r.path}
                     </div>
                   ))}
                 </div>
@@ -53,7 +54,7 @@ export default function StepsTrace({ id, trace }: { id: string; trace: TraceItem
                       {r.fts_rank !== undefined && (
                         <span className="trace-ranks"> [fts {r.fts_rank ?? "—"}, vec {r.vec_rank ?? "—"}]</span>
                       )}{" "}
-                      {r.title} — {r.path}
+                      {sourceTitle(r)} — {r.path}
                     </div>
                   ))}
                 </div>

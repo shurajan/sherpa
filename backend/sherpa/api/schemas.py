@@ -35,9 +35,11 @@ class ConversationRequest(BaseModel):
 
 
 def source_json(row: dict) -> dict:
-    """Фрагмент для фронтенда: реквизиты документа, путь и полный текст (FR-2)."""
+    """Фрагмент для фронтенда: реквизиты документа, путь и полный текст (FR-2).
+    У записи «вопрос — ответ» путь — вопрос, текст — ответ, и названы её номер, вид и дата:
+    по ним интерфейс показывает, что это не текст документа."""
     edition = row.get("edition_date")
-    return {
+    source = {
         "id": row["id"],
         "title": row["title"],
         "doc_type": row["doc_type"],
@@ -46,6 +48,11 @@ def source_json(row: dict) -> dict:
         "path": row["path"],
         "text": row["text"],
     }
+    if row.get("answer_id"):
+        written = row.get("answer_date")
+        source |= {"answer_id": row["answer_id"], "answer_kind": row["answer_kind"],
+                   "answer_date": written.isoformat() if isinstance(written, date) else written}
+    return source
 
 
 class ModelRequest(BaseModel):

@@ -1,6 +1,6 @@
 /** Ссылки на источники в тексте ответа: как их найти и как показать читателю. */
 import { t } from "../../i18n";
-import { sourceMeta, type Source } from "../../shared/source";
+import { sourceMeta, sourceTitle, type Source } from "../../shared/source";
 
 // Группа ссылок — квадратные скобки с номером внутри: [#12], [#12, #13]. Тот же шаблон, что в проверке
 // ссылок на сервере (rag/agent.py), иначе сервер и интерфейс разошлись бы в том, что считать ссылкой.
@@ -27,6 +27,6 @@ export function answerAsText(answer: string, sources: Omit<Source, "text" | "sta
     group.replace(/#(\d+)/g, (_, id: string) => String(order.get(Number(id)) ?? UNKNOWN_MARK)),
   );
   if (sources.length === 0) return text;
-  const list = sources.map((s, i) => `${i + 1}. ${s.title}, ${sourceMeta(s)} — ${s.path}`);
+  const list = sources.map((s, i) => `${i + 1}. ${sourceTitle(s)}, ${sourceMeta(s)} — ${s.path}`);
   return `${text}\n\n${t("copy.sources")}\n${list.join("\n")}`;
 }

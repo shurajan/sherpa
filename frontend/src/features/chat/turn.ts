@@ -4,6 +4,7 @@ import type { Source } from "../../shared/source";
 export interface FragmentRow {
   id: number;
   title: string;
+  doc_type: string;
   path: string;
   fts_rank?: number | null;
   vec_rank?: number | null;

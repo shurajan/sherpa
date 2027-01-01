@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { useT } from "../../i18n";
 import Notice from "../../shared/Notice";
-import type { Source } from "../../shared/source";
+import { isAnswer, sourceTitle, type Source } from "../../shared/source";
 import AnswerActions from "./AnswerActions";
 import { CITATION_GROUP, CITATION_NUMBER, ONLY_NUMBERS, ordinals, UNKNOWN_MARK } from "./citations";
 import StepsTrace from "./StepsTrace";
@@ -47,8 +47,12 @@ function AnswerText({
                 <button
                   key={j}
                   className={`cite ${src.stale ? "cite-stale" : ""} ${openSource === id ? "active" : ""}`}
-                  title={src.stale ? t("cite.stale", { title: src.title, path: src.path }) : `${src.title} — ${src.path}`}
-                  aria-label={t("cite.label", { number: order.get(id) ?? 0, title: src.title, path: src.path })}
+                  title={
+                    src.stale
+                      ? t(isAnswer(src) ? "cite.stale_answer" : "cite.stale", { title: sourceTitle(src), path: src.path })
+                      : `${sourceTitle(src)} — ${src.path}`
+                  }
+                  aria-label={t("cite.label", { number: order.get(id) ?? 0, title: sourceTitle(src), path: src.path })}
                   onClick={() => onCite(id)}
                 >
                   {order.get(id)}

@@ -10,7 +10,8 @@ export interface Match {
   /** Оно же по частям: hit — слово запроса. */
   parts: { text: string; hit: boolean }[];
   /** Лучшие найденные пункты документов. */
-  chunks: { title: string; path: string; text: string }[];
+  /** Лучшие найденные пункты документов и записи «вопрос — ответ» (doc_type project_answer). */
+  chunks: { title: string; doc_type: string; path: string; text: string }[];
 }
 
 /** Карточка проекта в каталоге. */

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api/http";
 import { formatDay, useT } from "../../i18n";
+import { sourceTitle } from "../../shared/source";
 import Notice from "../../shared/Notice";
 import Segmented from "../../shared/Segmented";
 import { fetchAdvice, fetchCatalog, type Advice, type Card, type Catalog as CatalogData, type Match } from "./api";
@@ -88,7 +89,7 @@ export function Reason({ match }: { match: Match }) {
       {chunk && (
         <span>
           {t(match.about ? "catalog.match.also_documents" : "catalog.match.documents", {
-            title: chunk.title,
+            title: sourceTitle(chunk),
             path: chunk.path,
           })}
         </span>

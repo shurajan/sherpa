@@ -40,6 +40,14 @@ SYSTEM_PROMPT = """Ты — Sherpa, ассистент бизнес-аналит
 при расхождении источников покажи обе позиции кратко (правило 5). \
 Ссылки [#N] ставь компактно сразу после утверждения, которое они подтверждают."""
 
+# Добавляется, когда в проекте есть записи «вопрос — ответ»: без них правило говорило бы об источнике,
+# которого модель не встретит
+ANSWERS_RULES = """Среди источников есть «Вопросы и ответы проекта» — разъяснения владельцев проекта. \
+Это такой же источник, как пункт документа: отвечай по нему и ссылайся на него тем же [#номер]. \
+Если разъяснение расходится с документом, приведи оба и скажи, что из них новее: сравни дату разъяснения \
+с датой редакции документа. Если дата редакции у документа не указана, о том, что новее, не говори. \
+Сам между ними не выбирай."""
+
 CONTEXT_RULES = """Ниже — контекст команды: справка о проекте и термины её словаря. \
 Он помогает понять вопрос и подобрать слова для поиска. Это не источник: не ссылайся на него, не цитируй \
 и не отвечай по нему по существу — ответ строится только на фрагментах документов. \
@@ -72,9 +80,12 @@ def format_term(term: dict) -> str:
 
 
 def system_prompt(note: str | None = None, terms: list[dict] | None = None,
-                  languages: list[str] | None = None) -> str:
-    """Системный промпт. За правилами идут языки документов проекта и контекст команды — то, что известно."""
+                  languages: list[str] | None = None, answers: bool = False) -> str:
+    """Системный промпт. За правилами идут языки документов проекта и контекст команды — то, что известно.
+    answers — в проекте есть записи «вопрос — ответ»."""
     parts = [SYSTEM_PROMPT]
+    if answers:
+        parts.append(ANSWERS_RULES)
     language_rule = LANGUAGE_RULES.get(tuple(sorted(set(languages or ()))))
     if language_rule:
         parts.append(language_rule)
@@ -221,7 +232,7 @@ def _strip_thinking(text: str) -> str:
 def run(conn, llm, embed_client, project_id: int, question: str, history: list[dict] | None = None,
         on_event: Emit | None = None, earlier_sources: list[int] | None = None,
         recall: list[int] | None = None, note: str | None = None, terms: list[dict] | None = None,
-        languages: list[str] | None = None) -> Result:
+        languages: list[str] | None = None, answers: bool = False) -> Result:
     """Отвечает на вопрос по документам проекта project_id.
 
     earlier_sources — номера фрагментов, которые были проверенными источниками прошлых ответов диалога:
@@ -231,6 +242,7 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
     note и terms — контекст команды: справка о проекте и термины словаря, найденные в вопросе.
     Они дополняют системный промпт и в проверке ссылок не участвуют.
     languages — языки документов проекта: модель ищет на языке документа, а отвечает на языке вопроса.
+    answers — в проекте есть записи «вопрос — ответ»: модели сказано, как с ними обходиться.
     """
     emit = on_event or (lambda kind, data: None)
     seen: dict[int, dict] = {}
@@ -276,7 +288,7 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
     if note or terms:
         emit("context", {"note": bool(note), "terms": [t["term"] for t in terms or []]})
 
-    messages = [{"role": "system", "content": system_prompt(note, terms, languages)}]
+    messages = [{"role": "system", "content": system_prompt(note, terms, languages, answers)}]
     messages += history or []
     messages.append({"role": "user", "content":
                      with_recalled(question, recalled, [i for i in wanted if i not in found])})

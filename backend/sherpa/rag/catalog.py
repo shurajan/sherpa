@@ -103,7 +103,8 @@ def search(conn, embed_client, scope: Scope, query: str, limit: int = LIMIT) -> 
         score = weight * about.get(project_id, 0.0) + (1 - weight) * documents
         if score >= MIN_SCORE:
             found.append(Found(project_id, score, about.get(project_id, 0.0), documents, chunks=[
-                {"title": c["title"], "path": c["path"], "text": " ".join(c["text"].split())[:SNIPPET]}
+                {"title": c["title"], "doc_type": c["doc_type"], "path": c["path"],
+                 "text": " ".join(c["text"].split())[:SNIPPET]}
                 for c in own[:REASON_CHUNKS]
             ]))
     found.sort(key=lambda f: (-f.score, f.project_id))

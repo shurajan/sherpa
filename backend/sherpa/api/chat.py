@@ -45,7 +45,8 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
         conn = connect()
         try:
             current = project_or_404(conn, req.project_id, user)
-            if current["chunks"] == 0:
+            # Спрашивать можно и в проекте без документов, если в нём есть записи «вопрос — ответ»
+            if current["chunks"] + current["answers"] == 0:
                 raise ProjectError("project.no_documents")
             if current["embed_model"] != config.EMBED_MODEL:
                 raise ProjectError("project.embed_mismatch_chat", was=current["embed_model"], now=config.EMBED_MODEL)
@@ -70,7 +71,7 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
                 conn, llm, embedder, current["id"], question, history_messages(past), emit,
                 # Сослаться можно на источники всех ходов, которые модель видит; текст получает только последний
                 earlier_sources=source_ids(past), recall=source_ids(past[-1:]), note=note, terms=terms,
-                languages=documents.languages(conn, current["id"]),
+                languages=documents.languages(conn, current["id"]), answers=current["answers"] > 0,
             )
 
             # Диалог появляется вместе с первым ответом: вопрос, на который ответить не удалось, его не создаёт

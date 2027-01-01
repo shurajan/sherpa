@@ -85,7 +85,8 @@ def about_matches(conn, scope: Scope, query: str, vector: str | None, model: str
 
 
 def chunk_matches(conn, scope: Scope, query: str, vector: str | None, model: str, pool: int) -> list[dict]:
-    """Фрагменты документов, лучше всего подходящие запросу, по всем проектам набора: по словам и по смыслу.
+    """Фрагменты документов и записи «вопрос — ответ», лучше всего подходящие запросу, по всем проектам набора:
+    по словам и по смыслу. Частые вопросы говорят, о чём проект, не хуже его документов.
     По смыслу сравниваются только проекты с той же моделью эмбеддингов, что у запроса."""
     where, params = scope
     return conn.execute(
@@ -105,7 +106,7 @@ def chunk_matches(conn, scope: Scope, query: str, vector: str | None, model: str
               ORDER BY CASE WHEN s.comparable THEN c.embedding <=> %(vector)s::vector END
               LIMIT %(pool)s
             )
-            SELECT c.id, d.project_id, d.title, c.path, left(c.text, 240) AS text,
+            SELECT c.id, d.project_id, d.title, d.doc_type, c.path, left(c.text, 240) AS text,
                    {_WORDS.format(tsv="c.tsv")} AS words,
                    CASE WHEN %(vector)s::text IS NOT NULL AND s.comparable
                         THEN 1 - (c.embedding <=> %(vector)s::vector) END AS similarity
