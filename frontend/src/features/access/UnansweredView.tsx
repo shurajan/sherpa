@@ -1,24 +1,17 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api/http";
-import { formatDayTime, useT, type Key } from "../../i18n";
+import { formatDayTime, useT } from "../../i18n";
 import Notice from "../../shared/Notice";
 import { answerAsText } from "../chat/citations";
 import { fetchUnanswered, resolveUnanswered, type Resolution, type UnansweredQuestion } from "./api";
 import ReplyForm from "./ReplyForm";
 import Markdown from "../../shared/markdown/Markdown";
 
-/** Почему вопрос попал в список. */
-const REASON: Record<UnansweredQuestion["reason"], Key> = {
-  no_sources: "unanswered.reason.no_sources",
-  incorrect: "unanswered.reason.incorrect",
-  comment: "unanswered.reason.comment",
-};
-
 /**
- * Вкладка «Вопросы без ответа»: вопросы пользователей всех проектов, где человек владелец, на которые
- * в документах не нашлось ответа, ответ оценён как неверный или к ответу оставлен комментарий без
- * оценки. Сначала ранние: они ждут дольше всех. У вопроса названо, кто спросил. Владелец отвечает
- * сам — ответ становится записью знаний проекта — или закрывает вопрос без ответа.
+ * Вкладка «Вопросы без ответа»: вопросы, которые пользователи проектов передали владельцам кнопкой
+ * «Уточнить у владельца», — по всем проектам, где человек владелец. Сначала ранние: они ждут дольше
+ * всех. У вопроса названо, кто спросил и что написал. Владелец отвечает сам — ответ становится
+ * записью знаний проекта — или закрывает вопрос без ответа.
  */
 export default function UnansweredView({
   onOpen,
@@ -78,7 +71,7 @@ export default function UnansweredView({
                   <button className="link-btn unanswered-project" onClick={() => onOpen(q.project_id)}>
                     {q.project_name}
                   </button>{" "}
-                  · {formatDayTime(q.created_at)} · {t(REASON[q.reason])}
+                  · {formatDayTime(q.created_at)}
                 </span>
                 {q.asker && (
                   <span className="people-meta unanswered-asker">
@@ -103,7 +96,7 @@ export default function UnansweredView({
                     {t(shown.includes(q.id) ? "unanswered.hide_answer" : "unanswered.show_answer")}
                   </button>
                 </span>
-                {/* Что человек получил в ответ: без этого комментарий и оценку не понять */}
+                {/* Что человек получил в ответ: без этого его вопрос владельцам не понять */}
                 {shown.includes(q.id) && (
                   <div className="unanswered-answer" id={`unanswered-answer-${q.id}`}>
                     {q.answer ? (

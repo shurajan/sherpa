@@ -301,7 +301,7 @@ def compose(llm, asked: str, answer: str | None, sources: list[dict], comment: s
     и не сохраняет: один вызов модели."""
     lines = [f"Вопрос сотрудника: {asked}"]
     if comment:
-        lines += ["", f"Комментарий сотрудника: {comment}"]
+        lines += ["", f"Что сотрудник написал владельцу проекта: {comment}"]
     lines += ["", f"Ответ ассистента: {answer or 'ответа нет'}", "", "Фрагменты документов:"]
     for s in sources[:COMPOSE_SOURCES]:
         text = str(s.get("text") or "")[:COMPOSE_SOURCE_CHARS]

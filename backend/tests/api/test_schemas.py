@@ -51,14 +51,16 @@ class TestTurnJson(unittest.TestCase):
     ROW = {"id": 3, "created_at": datetime(2026, 12, 29, 10, 0, tzinfo=timezone.utc), "question": "вопрос",
            "answer": "ответ [#5] [#6]", "tool_calls": [{"step": 1, "name": "search", "args": {"query": "ключи"}}],
            "sources": [{"id": 5, "path": "п. 1"}, {"id": 6, "path": "п. 2"}], "unknown_citations": [9],
-           "rating": "correct", "comment": "не та редакция"}
+           "asked_at": datetime(2026, 12, 29, 10, 5, tzinfo=timezone.utc), "comment": "не та редакция",
+           "resolved_at": None}
 
     def test_source_missing_from_project_is_stale(self):
         out = turn_json(self.ROW, alive={5}, catalog=CATALOG)
         self.assertEqual([(s["id"], s["stale"]) for s in out["sources"]], [(5, False), (6, True)])
         self.assertEqual(out["log_id"], 3)
         self.assertEqual(out["unknown_citations"], [9])
-        self.assertEqual(out["comment"], self.ROW["comment"])   # автор видит свой комментарий под ответом
+        # Автор видит под ответом, что передал вопрос владельцам и что им написал
+        self.assertEqual(out["asked"], {"at": "2026-12-29T10:05:00+00:00", "text": "не та редакция", "closed": False})
         self.assertEqual(out["context"], {"note": False, "terms": []})
 
     def test_team_context_used_for_the_answer(self):
@@ -73,11 +75,15 @@ class TestTurnJson(unittest.TestCase):
         self.assertIsNone(turn_json(self.ROW, set(), CATALOG)["model"])
 
     def test_turn_saved_before_dialogs(self):
-        row = {**self.ROW, "tool_calls": None, "sources": None, "unknown_citations": None, "rating": None,
+        row = {**self.ROW, "tool_calls": None, "sources": None, "unknown_citations": None, "asked_at": None,
                "comment": None, "answer": None}
         out = turn_json(row, alive=set(), catalog=CATALOG)
         self.assertEqual((out["sources"], out["unknown_citations"], out["tool_calls"], out["answer"]), ([], [], [], ""))
-        self.assertIsNone(out["comment"])
+        self.assertIsNone(out["asked"])
+
+    def test_question_closed_by_the_owners(self):
+        closed = {**self.ROW, "resolved_at": datetime(2026, 12, 30, tzinfo=timezone.utc)}
+        self.assertTrue(turn_json(closed, alive=set(), catalog=CATALOG)["asked"]["closed"])
 
 
 if __name__ == "__main__":

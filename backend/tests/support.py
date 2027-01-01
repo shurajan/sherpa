@@ -285,14 +285,16 @@ class DbCase(unittest.TestCase):
         return answer.json()
 
     def log_question(self, project_id: int, user_id: int, question: str = "вопрос", sources: list | None = None,
-                     rating: str | None = None, comment: str | None = None, days_ago: float = 0) -> int:
-        """Запись журнала, как после вопроса в проекте. sources пуст — ответа в документах не нашлось."""
+                     asked: bool = True, comment: str | None = None, days_ago: float = 0) -> int:
+        """Запись журнала, как после вопроса в проекте, который человек передал владельцам кнопкой
+        «Уточнить у владельца»; comment — что он им написал. asked=False — вопрос владельцам не передан."""
         conn = connection.connect()
         try:
             log_id = query_log.add(conn, user_id, "model", "проект", question, [], [], "ответ",
                                    sources=sources, project_id=project_id)
-            conn.execute("UPDATE query_log SET rating = %s, comment = %s, created_at = %s WHERE id = %s",
-                         (rating, comment, datetime.now(timezone.utc) - timedelta(days=days_ago), log_id))
+            at = datetime.now(timezone.utc) - timedelta(days=days_ago)
+            conn.execute("UPDATE query_log SET asked_at = %s, comment = %s, created_at = %s WHERE id = %s",
+                         (at if asked else None, comment, at, log_id))
             conn.commit()
             return log_id
         finally:

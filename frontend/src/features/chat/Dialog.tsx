@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import Message from "./Message";
-import type { Rating, Turn } from "./turn";
+import type { Turn } from "./turn";
 
 /**
  * Вопросы и ответы диалога. При новом сообщении прокручивается к концу; если диалог в это время скрыт
@@ -12,8 +12,8 @@ export default function Dialog({
   openTurn,
   openSource,
   onCite,
-  onRated,
-  onCommented,
+  canAsk,
+  onAsked,
 }: {
   turns: Turn[];
   /** Диалог на экране. Скрытый элемент прокрутить нельзя. */
@@ -22,8 +22,9 @@ export default function Dialog({
   openTurn: number | null;
   openSource: number | null;
   onCite: (turn: number, id: number) => void;
-  onRated: (turn: number, r: Rating) => void;
-  onCommented: (turn: number, text: string | null) => void;
+  /** Человек может передать вопрос владельцам проекта: он сам не владелец. */
+  canAsk: boolean;
+  onAsked: (turn: number, text: string | null) => void;
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -47,8 +48,8 @@ export default function Dialog({
           turn={t}
           openSource={openTurn === i ? openSource : null}
           onCite={(id) => onCite(i, id)}
-          onRated={(r) => onRated(i, r)}
-          onCommented={(text) => onCommented(i, text)}
+          canAsk={canAsk}
+          onAsked={(text) => onAsked(i, text)}
         />
       ))}
       <div ref={bottomRef} />

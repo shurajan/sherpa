@@ -225,8 +225,8 @@ export default function Workspace({
                 openTurn={chat.openTurn}
                 openSource={chat.openSource}
                 onCite={chat.showSource}
-                onRated={chat.rate}
-                onCommented={chat.comment}
+                canAsk={!owner}
+                onAsked={chat.asked}
               />
             </div>
           </div>

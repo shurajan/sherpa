@@ -9,7 +9,7 @@ from ..storage import context, conversations, documents, query_log
 from .auth import current_user
 from .deps import connect, db, project_or_404
 from .errors import ApiError, language
-from .schemas import ChatRequest, RateRequest, conversation_json, source_json
+from .schemas import AskRequest, ChatRequest, conversation_json, source_json
 from .sse import stream
 
 router = APIRouter()
@@ -108,14 +108,11 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
     return stream(work, language(request))
 
 
-@router.post("/rate")
-def rate(req: RateRequest, user: dict = Depends(current_user)):
+@router.post("/ask")
+def ask_owner(req: AskRequest, user: dict = Depends(current_user)):
+    """«Уточнить у владельца»: человек передаёт свой вопрос владельцам проекта. Это единственный путь
+    вопроса к ним; передать можно один раз."""
     with db() as conn:
-        # Оценка и комментарий независимы: комментарий приходит и без оценки, а повторная оценка
-        # приходит без комментария и не должна его стирать
-        found = req.rating is None or query_log.rate(conn, req.log_id, req.rating, user["id"])
-        if found and "comment" in req.model_fields_set:
-            found = query_log.set_comment(conn, req.log_id, (req.comment or "").strip() or None, user["id"])
-        if not found:
+        if not query_log.ask(conn, req.log_id, user["id"], (req.text or "").strip() or None):
             raise ApiError(404, "log.not_found")
     return {"ok": True}

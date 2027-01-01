@@ -171,7 +171,8 @@ def remove_person(project_id: int, person_id: int, user: dict = Depends(current_
 
 
 def unanswered_json(row: dict) -> dict:
-    """Вопрос без ответа для владельцев: что спросили, что ответила модель и на что она сослалась.
+    """Вопрос, который человек передал владельцам: что спросил, что им написал, что ответила модель
+    и на что она сослалась.
     Текст источников не нужен: документы проекта владельцу открыты и так."""
     sources = [{key: s.get(key) for key in ("id", "title", "doc_type", "number", "edition_date", "path")}
                for s in row["sources"] or []]

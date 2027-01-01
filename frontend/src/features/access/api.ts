@@ -51,7 +51,7 @@ export interface SearchCheck {
   match: Match | null;
 }
 
-/** Вопрос пользователя проекта, на который не нашлось ответа. Кто спросил, не сообщается. */
+/** Вопрос, который пользователь проекта передал владельцам кнопкой «Уточнить у владельца». */
 export interface UnansweredQuestion {
   id: number;
   /** Проект, в котором задан вопрос. */
@@ -59,11 +59,11 @@ export interface UnansweredQuestion {
   project_name: string;
   created_at: string;
   question: string;
+  /** Что человек написал владельцам; null — ничего. */
   comment: string | null;
   /** Ответ, который получил человек, и то, на что модель в нём сослалась. */
   answer: string;
   sources: Omit<Source, "text" | "stale">[];
-  reason: "no_sources" | "incorrect" | "comment";
   /** Кто спросил: владелец может выяснить вопрос разговором. null — человека в Sherpa уже нет. */
   asker: { name: string; email: string | null } | null;
 }

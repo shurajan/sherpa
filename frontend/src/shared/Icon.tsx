@@ -8,8 +8,6 @@ export type IconName =
   | "settings"
   | "copy"
   | "check"
-  | "thumb-up"
-  | "thumb-down"
   | "sources"
   | "steps"
   | "attach"
@@ -20,13 +18,6 @@ export type IconName =
   | "project"
   | "catalog"
   | "unanswered";
-
-const THUMB = (
-  <>
-    <path d="M7 11v9H4.5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z" />
-    <path d="M7 11l4-7.5A2.5 2.5 0 0 1 13.5 6v3.5h4.6a2 2 0 0 1 2 2.4l-1.2 6.5a2 2 0 0 1-2 1.6H7" />
-  </>
-);
 
 const SHAPES: Record<IconName, ReactNode> = {
   sidebar: (
@@ -52,8 +43,6 @@ const SHAPES: Record<IconName, ReactNode> = {
     </>
   ),
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
-  "thumb-up": THUMB,
-  "thumb-down": <g transform="rotate(180 12 12)">{THUMB}</g>,
   sources: (
     <>
       <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />

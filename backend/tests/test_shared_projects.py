@@ -209,50 +209,45 @@ class UnansweredTests(DbCase):
         return client.post(f"/api/projects/{project or self.project}/unanswered/{log_id}/resolve",
                            json={"resolution": resolution})
 
-    def test_shows_questions_without_sources_or_rated_incorrect(self):
+    def test_only_questions_sent_by_the_button_reach_the_owners(self):
+        """Путь к владельцам один — «Уточнить у владельца». Сам вопрос, даже без ответа в документах,
+        к ним не попадает."""
         source = [{"id": 1, "title": "Документ"}]
-        no_answer = self.log_question(self.project, self.id2, "без источника")
-        wrong = self.log_question(self.project, self.id2, "неверно", sources=source, rating="incorrect",
-                                  comment="не та редакция")
-        self.log_question(self.project, self.id2, "с источником", sources=source)
-        self.log_question(self.project, self.id2, "верно", sources=source, rating="correct")
+        silent = self.log_question(self.project, self.id2, "без источника", asked=False)
+        answered = self.log_question(self.project, self.id2, "с источником", sources=source, asked=False)
         self.log_question(self.project, self.id1, "вопрос владельца")       # владельцы проверяют проект
-        self.log_question(self.project, self.id3, "вопрос второго владельца", rating="incorrect")
+        self.log_question(self.project, self.id3, "вопрос второго владельца")
+        self.assertEqual((self.unanswered(), self.waiting()), ([], 0))
+        self.assertEqual(self.two.post("/api/ask", json={"log_id": silent}).status_code, 200)
+        sent = self.two.post("/api/ask", json={"log_id": answered, "text": " не хватает приложения 2 "})
+        self.assertEqual(sent.status_code, 200)
         found = {q["id"]: q for q in self.unanswered()}
-        self.assertEqual(set(found), {no_answer, wrong})
-        self.assertEqual((found[no_answer]["question"], found[no_answer]["reason"]), ("без источника", "no_sources"))
-        self.assertEqual((found[wrong]["reason"], found[wrong]["comment"]), ("incorrect", "не та редакция"))
+        self.assertEqual(set(found), {silent, answered})
+        self.assertEqual((found[silent]["question"], found[silent]["comment"]), ("без источника", None))
+        self.assertEqual(found[answered]["comment"], "не хватает приложения 2")
+        self.assertEqual(self.waiting(), 2)
 
-    def test_comment_without_a_rating_reaches_the_owners(self):
-        source = [{"id": 1, "title": "Документ"}]
-        noted = self.log_question(self.project, self.id2, "с замечанием", sources=source)
-        self.log_question(self.project, self.id2, "верно, с пояснением", sources=source, rating="correct",
-                          comment="всё так")
-        self.log_question(self.project, self.id1, "замечание владельца", sources=source, comment="проверка")
-        self.assertEqual(self.unanswered(), [])
-        saved = self.two.post("/api/rate", json={"log_id": noted, "comment": "не хватает приложения 2"})
-        self.assertEqual(saved.status_code, 200)
-        (question,) = self.unanswered()
-        self.assertEqual((question["id"], question["reason"], question["comment"]),
-                         (noted, "comment", "не хватает приложения 2"))
-        self.assertEqual(self.waiting(), 1)
-        # Человек поставил «верно»: замечание перестало быть поводом для владельцев
-        self.assertEqual(self.two.post("/api/rate", json={"log_id": noted, "rating": "correct"}).status_code, 200)
-        self.assertEqual(self.unanswered(), [])
+    def test_question_is_sent_once_and_not_by_an_owner(self):
+        mine = self.log_question(self.project, self.id2, "вопрос", asked=False)
+        own = self.log_question(self.project, self.id1, "вопрос владельца", asked=False)
+        self.assertEqual(self.two.post("/api/ask", json={"log_id": mine, "text": "первое"}).status_code, 200)
+        self.assertEqual(self.two.post("/api/ask", json={"log_id": mine, "text": "второе"}).status_code, NOT_FOUND)
+        self.assertEqual(self.one.post("/api/ask", json={"log_id": own}).status_code, NOT_FOUND)
+        self.assertEqual([(q["id"], q["comment"]) for q in self.unanswered()], [(mine, "первое")])
 
     def test_question_names_its_project_and_asker(self):
         """Спросивший владельцам назван (фича 23): вопрос бывает проще выяснить разговором."""
         self.log_question(self.project, self.id2, "без источника")
         (question,) = self.unanswered()
         self.assertEqual(set(question), {"id", "project_id", "project_name", "created_at", "question", "answer",
-                                         "sources", "comment", "reason", "asker"})
+                                         "sources", "comment", "asker"})
         self.assertEqual((question["project_id"], question["project_name"]), (self.project, "Правила"))
         self.assertEqual(question["asker"]["name"], "user2")
 
     def test_owners_see_the_answer_the_person_got(self):
         source = [{"id": 7, "title": "Регламент", "doc_type": "law", "number": "648", "edition_date": None,
                    "path": "Статья 9 > п. 1", "text": "полный текст пункта"}]
-        self.log_question(self.project, self.id2, "неверно", sources=source, rating="incorrect", days_ago=1)
+        self.log_question(self.project, self.id2, "неверно", sources=source, days_ago=1)
         self.log_question(self.project, self.id2, "без источника")
         wrong, without = self.unanswered()
         self.assertEqual(wrong["answer"], "ответ")

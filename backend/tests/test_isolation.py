@@ -58,7 +58,7 @@ class AccessCase(DbCase):
                 "people": conn.execute("SELECT user_id, email, role FROM project_people WHERE project_id = %s "
                                        "ORDER BY id", (self.project,)).fetchall(),
                 "conversation": conversations.get(conn, self.conversation, self.id1),
-                "log": conn.execute("SELECT id, rating, comment, user_id, resolved_at FROM query_log ORDER BY id")
+                "log": conn.execute("SELECT id, asked_at, comment, user_id, resolved_at FROM query_log ORDER BY id")
                            .fetchall(),
             }
         finally:
@@ -147,23 +147,18 @@ class StrangerTests(AccessCase):
         self.assertEqual([p["id"] for p in self.two.get("/api/projects").json()], [own])
         self.assertEqual([p["id"] for p in self.one.get("/api/projects").json()], [self.project])
 
-    def test_stranger_cannot_rate_an_answer(self):
+    def test_only_the_asker_sends_a_question_to_the_owners(self):
+        """«Уточнить у владельца» — только у своего вопроса: чужой вопрос владельцам не передать."""
+        mine = self.log_question(self.project, self.id2, "вопрос user2", asked=False)
         before = self.snapshot()
-        answer = self.two.post("/api/rate", json={"log_id": self.log, "rating": "incorrect", "comment": "чужой"})
-        self.assertEqual(answer.status_code, NOT_FOUND)
+        for client in (self.three, self.one):
+            answer = client.post("/api/ask", json={"log_id": mine, "text": "чужой"})
+            self.assertEqual(answer.status_code, NOT_FOUND)
         self.assertEqual(self.snapshot(), before)
-        self.assertEqual(self.one.post("/api/rate", json={"log_id": self.log, "rating": "correct"}).status_code, 200)
-
-    def test_stranger_cannot_comment_an_answer(self):
-        """Комментарий оставляют и без оценки — и тоже только к своему вопросу."""
-        before = self.snapshot()
-        answer = self.two.post("/api/rate", json={"log_id": self.log, "comment": "чужой"})
-        self.assertEqual(answer.status_code, NOT_FOUND)
-        self.assertEqual(self.snapshot(), before)
-        self.assertEqual(self.one.post("/api/rate", json={"log_id": self.log, "comment": "свой"}).status_code, 200)
-        saved = self.run_sql("SELECT rating, comment FROM query_log WHERE id = %s", (self.log,))[0]
-        self.assertEqual((saved["rating"], saved["comment"]), (None, "свой"))
-        self.assertEqual(self.one.post("/api/rate", json={"log_id": self.log}).status_code, 422)
+        self.assertEqual(self.two.post("/api/ask", json={"log_id": mine, "text": "свой"}).status_code, 200)
+        saved = self.run_sql("SELECT asked_at, comment FROM query_log WHERE id = %s", (mine,))[0]
+        self.assertEqual((saved["asked_at"] is not None, saved["comment"]), (True, "свой"))
+        self.assertEqual(self.two.post("/api/ask", json={}).status_code, 422)
 
     def test_stranger_cannot_ask_a_project(self):
         before = self.snapshot()
@@ -245,14 +240,14 @@ class ProjectUserTests(AccessCase):
         mine = [c["id"] for c in self.one.get(f"/api/projects/{self.project}/conversations").json()]
         yours = [c["id"] for c in self.two.get(f"/api/projects/{self.project}/conversations").json()]
         self.assertEqual((mine, yours), ([self.conversation], [theirs]))
-        # Владелец проекта — не исключение: чужой диалог и чужая оценка ему недоступны даже по номеру
+        # Владелец проекта — не исключение: чужой диалог ему недоступен даже по номеру, и передать
+        # владельцам чужой вопрос он не может
         self.assertEqual(self.one.get(f"/api/conversations/{theirs}").status_code, NOT_FOUND)
         self.assertEqual(self.one.delete(f"/api/conversations/{theirs}").status_code, NOT_FOUND)
-        self.assertEqual(self.one.post("/api/rate", json={"log_id": their_log, "rating": "correct"}).status_code,
-                         NOT_FOUND)
+        self.assertEqual(self.one.post("/api/ask", json={"log_id": their_log}).status_code, NOT_FOUND)
         self.assertEqual(self.two.get(f"/api/conversations/{self.conversation}").status_code, NOT_FOUND)
-        self.assertEqual(self.two.post("/api/rate", json={"log_id": their_log, "rating": "incorrect",
-                                                          "comment": "не та редакция"}).status_code, 200)
+        self.assertEqual(self.two.post("/api/ask", json={"log_id": their_log, "text": "не та редакция"}).status_code,
+                         200)
 
     def test_closing_the_project_hides_it_again(self):
         self.assertEqual(self.two.get(f"/api/projects/{self.project}/documents").status_code, 200)

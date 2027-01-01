@@ -1,14 +1,14 @@
 import { json, jsonOrThrow, request } from "../../api/http";
 import type { ProjectInfo } from "../projects/api";
 
-/** Модель каталога глазами проекта: что это за модель и как оценены её ответы в этом проекте. */
+/** Модель каталога глазами проекта: что это за модель и сколько её ответов в этом проекте люди передали владельцам. */
 export interface ModelChoice {
   id: string;
   title: string;
   description: string;
   answers: number;
-  correct: number;
-  incorrect: number;
+  /** Сколько ответов модели люди передали владельцам проекта. */
+  asked: number;
 }
 
 export interface ProjectModels {

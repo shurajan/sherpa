@@ -100,7 +100,7 @@ export default function ModelView({
                     {model.description && <span className="model-description">{model.description}</span>}
                     <span className="model-stats">
                       {model.answers > 0
-                        ? t("models.stats", { answers: model.answers, correct: model.correct, incorrect: model.incorrect })
+                        ? t("models.stats", { answers: model.answers, asked: model.asked })
                         : t("models.no_answers")}
                     </span>
                   </span>

@@ -119,8 +119,9 @@ class ReplyTests(ReplyCase):
         self.assertEqual([e["answer"] for e in self.entries()], [ANSWER])
 
     def test_question_that_does_not_wait_cannot_be_answered(self):
-        """Ответ с источником и вопрос владельца в список не попадают: отвечать на них этим путём нельзя."""
-        fine = self.log_question(self.project, self.id2, "с источником", sources=[{"id": 1, "title": "Документ"}])
+        """Вопрос, который человек владельцам не передал, и вопрос владельца в список не попадают:
+        отвечать на них этим путём нельзя."""
+        fine = self.log_question(self.project, self.id2, "не передан", asked=False)
         own = self.log_question(self.project, self.id1, "вопрос владельца")
         for log_id in (fine, own):
             self.assertEqual(self.answer(log_id=log_id).status_code, NOT_FOUND)
@@ -219,9 +220,12 @@ class ClarificationTests(ReplyCase):
 
     def setUp(self):
         super().setUp()
-        # Настоящий вопрос в диалоге: модель ответила без источников, поэтому он ждёт владельцев
+        # Настоящий вопрос в диалоге; человек нажал под ответом «Уточнить у владельца» —
+        # без этого владельцы вопроса не видят
         self.asked = self.ask(self.two, ASKED)
         self.turn, self.conversation = self.asked["log_id"], self.asked["conversation"]["id"]
+        self.assertEqual(self.two.post("/api/ask", json={"log_id": self.turn, "text": "а по факту как?"}).status_code,
+                         200)
 
     def ask(self, client, question: str, conversation: int | None = None) -> dict:
         self.llm.replies.append(reply("В документах ответа нет."))
@@ -247,6 +251,15 @@ class ClarificationTests(ReplyCase):
         self.assertFalse(self.asked["conversation"]["unread"])
         self.assertEqual(self.conversations(), {self.conversation: False})
         self.assertEqual(self.clarifications(), [None])
+        asked = self.opened()["turns"][0]["asked"]
+        self.assertEqual((asked["text"], asked["closed"]), ("а по факту как?", False))
+
+    def test_asker_sees_that_the_owners_closed_the_question_without_an_answer(self):
+        closed = self.one.post(f"/api/projects/{self.project}/unanswered/{self.turn}/resolve",
+                               json={"resolution": "dismissed"})
+        self.assertEqual(closed.status_code, 200)
+        turn = self.opened()["turns"][0]
+        self.assertEqual((turn["asked"]["closed"], turn["clarification"]), (True, None))
 
     def test_answer_appears_under_the_question_it_answers(self):
         later = self.ask(self.two, "А комиссия какая?", self.conversation)

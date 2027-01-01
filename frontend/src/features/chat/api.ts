@@ -1,5 +1,5 @@
 import { json, jsonOrThrow, readEvents, request } from "../../api/http";
-import type { ConversationInfo, Rating, ServerEvent, StoredTurn } from "./turn";
+import type { ConversationInfo, ServerEvent, StoredTurn } from "./turn";
 
 /** Задаёт вопрос. conversationId === null — вопрос начинает новый диалог; историю сервер берёт из базы. */
 export async function streamChat(
@@ -28,10 +28,7 @@ export async function deleteConversation(id: number): Promise<void> {
   await jsonOrThrow(await request(`/api/conversations/${id}`, { method: "DELETE" }));
 }
 
-/**
- * Ставит оценку, записывает комментарий или то и другое. Без comment сохранённый комментарий остаётся
- * прежним, без rating — прежней остаётся оценка: поле в запросе не передаётся.
- */
-export async function rate(logId: number, rating: Rating | null, comment?: string): Promise<void> {
-  await jsonOrThrow(await request("/api/rate", json("POST", { log_id: logId, rating: rating ?? undefined, comment })));
+/** «Уточнить у владельца»: передаёт свой вопрос владельцам проекта. text — что человек им пишет. */
+export async function askOwner(logId: number, text: string | null): Promise<void> {
+  await jsonOrThrow(await request("/api/ask", json("POST", { log_id: logId, text })));
 }

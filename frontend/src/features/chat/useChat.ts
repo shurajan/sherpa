@@ -3,7 +3,7 @@ import { errorText } from "../../api/http";
 import { t } from "../../i18n";
 import type { ProjectInfo } from "../projects/api";
 import { deleteConversation, fetchConversation, fetchConversations, renameConversation, streamChat } from "./api";
-import { applyEvent, newTurn, storedTurn, type ConversationInfo, type Rating, type Turn } from "./turn";
+import { applyEvent, newTurn, storedTurn, type ConversationInfo, type Turn } from "./turn";
 
 const NO_TURNS: Turn[] = [];
 const NO_CONVERSATIONS: ConversationInfo[] = [];
@@ -222,11 +222,10 @@ export function useChat(project: ProjectInfo | null, shown = true) {
     send,
     showSource: (turn: number, id: number) => setPanel({ turn, source: id }),
     closeSource: () => setPanel(null),
-    rate: (idx: number, r: Rating) => {
-      if (key !== null) setTurns(key, (ts) => ts.map((t, i) => (i === idx ? { ...t, rating: r } : t)));
-    },
-    comment: (idx: number, text: string | null) => {
-      if (key !== null) setTurns(key, (ts) => ts.map((t, i) => (i === idx ? { ...t, comment: text } : t)));
+    /** Вопрос передан владельцам проекта: под ответом это видно сразу, без перечитывания диалога. */
+    asked: (idx: number, text: string | null) => {
+      const asked = { at: new Date().toISOString(), text, closed: false };
+      if (key !== null) setTurns(key, (ts) => ts.map((t, i) => (i === idx ? { ...t, asked } : t)));
     },
   };
 }

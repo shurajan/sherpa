@@ -1,4 +1,4 @@
-/** Ход одного вопроса: шаги поиска, ответ, источники, оценка. */
+/** Ход одного вопроса: шаги поиска, ответ, источники, вопрос владельцам. */
 import type { Source } from "../../shared/source";
 
 export interface FragmentRow {
@@ -40,7 +40,6 @@ export type ServerEvent =
   | { type: "fatal"; message: string };
 
 export type TurnStatus = "running" | "done" | "error";
-export type Rating = "correct" | "incorrect";
 
 /** Диалог проекта в списке: заголовок и число ответов. */
 export interface ConversationInfo {
@@ -63,6 +62,15 @@ export interface Clarification {
   updated_at: string;
 }
 
+/** Автор передал вопрос владельцам проекта кнопкой «Уточнить у владельца». */
+export interface Asked {
+  at: string;
+  /** Что он им написал; null — ничего. */
+  text: string | null;
+  /** Владельцы закрыли вопрос. Без разъяснения это значит: отвечать в Sherpa не стали. */
+  closed: boolean;
+}
+
 /** Ход диалога, сохранённый на сервере. */
 export interface StoredTurn {
   log_id: number;
@@ -76,8 +84,7 @@ export interface StoredTurn {
   unknown_citations: number[];
   /** Что из контекста команды получила модель: была ли справка и какие термины словаря. */
   context: { note: boolean; terms: string[] };
-  rating: Rating | null;
-  comment: string | null;
+  asked: Asked | null;
   clarification: Clarification | null;
 }
 
@@ -94,9 +101,8 @@ export interface Turn {
   /** Какая модель ответила: в одном диалоге их может быть несколько. */
   model: string | null;
   error: string | null;
-  rating: Rating | null;
-  /** Комментарий автора к ответу; null — не оставлен. */
-  comment: string | null;
+  /** Вопрос передан владельцам проекта; null — не передан. */
+  asked: Asked | null;
   /** Ответ владельца проекта на этот вопрос; null — владелец не отвечал. */
   clarification: Clarification | null;
 }
@@ -115,8 +121,7 @@ export function newTurn(question: string): Turn {
     logId: null,
     model: null,
     error: null,
-    rating: null,
-    comment: null,
+    asked: null,
     clarification: null,
   };
 }
@@ -137,8 +142,7 @@ export function storedTurn(t: StoredTurn): Turn {
     logId: t.log_id,
     model: t.model,
     error: null,
-    rating: t.rating,
-    comment: t.comment,
+    asked: t.asked,
     clarification: t.clarification,
   };
 }

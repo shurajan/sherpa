@@ -86,7 +86,7 @@ def turns(conn, conversation_id: int, last: int | None = None) -> list[dict]:
     ответил. Запись правили — текст новый; удалили — разъяснения нет."""
     rows = conn.execute(
         """SELECT q.id, q.created_at, q.llm_model, q.question, q.answer, q.tool_calls, q.sources,
-                  q.unknown_citations, q.context, q.rating, q.comment,
+                  q.unknown_citations, q.context, q.asked_at, q.comment, q.resolved_at,
                   a.id AS clarification_id, c.path AS clarification_question, c.text AS clarification_text,
                   a.updated_at AS clarification_at
            FROM query_log q

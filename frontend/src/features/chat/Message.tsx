@@ -6,7 +6,7 @@ import { isAnswer, sourceTitle, type Source } from "../../shared/source";
 import AnswerActions from "./AnswerActions";
 import { ordinals, UNKNOWN_MARK } from "./citations";
 import StepsTrace from "./StepsTrace";
-import type { Rating, Turn } from "./turn";
+import type { Turn } from "./turn";
 
 function AnswerText({
   text,
@@ -56,15 +56,15 @@ export default function Message({
   turn,
   openSource,
   onCite,
-  onRated,
-  onCommented,
+  canAsk,
+  onAsked,
 }: {
   turn: Turn;
   /** Источник этого ответа, открытый в панели; null — панель закрыта или показывает другой ответ. */
   openSource: number | null;
   onCite: (id: number) => void;
-  onRated: (r: Rating) => void;
-  onCommented: (text: string | null) => void;
+  canAsk: boolean;
+  onAsked: (text: string | null) => void;
 }) {
   const t = useT();
   const stepsId = useId();
@@ -114,8 +114,8 @@ export default function Message({
             stepsOpen={stepsOpen}
             onToggleSteps={() => setStepsChoice(!stepsOpen)}
             onOpenSources={() => turn.sources[0] && onCite(turn.sources[0].id)}
-            onRated={onRated}
-            onCommented={onCommented}
+            canAsk={canAsk}
+            onAsked={onAsked}
           />
         )}
         {turn.clarification && (

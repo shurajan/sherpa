@@ -52,7 +52,7 @@ cp .env.example .env                  # секреты: ключи облачн�
 | 06 | [Гибридный поиск и инструменты](docs/features/06-search.md) |
 | 07 | [Агент](docs/features/07-agent.md) |
 | 08 | [Веб-чат](docs/features/08-web-chat.md) |
-| 09 | [Журнал и оценка ответов](docs/features/09-log-and-rating.md) |
+| 09 | [Журнал ответов](docs/features/09-log-and-rating.md) |
 | 10 | [Диалоги и память](docs/features/10-conversations.md) |
 | 11 | [Контекст команды](docs/features/11-team-context.md) |
 | 12 | [Дизайн-система и каркас](docs/features/12-design-system.md) |
@@ -125,8 +125,8 @@ models.example.toml      образец подключаемых моделей:
 | `storage/projects.py`, `storage/documents.py` | Запросы к базе: проекты, документы, фрагменты | 05 |
 | `rag/search.py` | Гибридный SQL-запрос и два вспомогательных инструмента | 06 |
 | `rag/agent.py` | Системный промпт, инструменты, цикл агента, проверка ссылок | 07 |
-| `api/`, `main.py` | Веб-сервер: проекты, документы, чат, оценка | 05, 08, 09 |
-| `storage/query_log.py` | Журнал вопросов и оценок | 09 |
+| `api/`, `main.py` | Веб-сервер: проекты, документы, чат, вопрос владельцам | 05, 08, 09 |
+| `storage/query_log.py` | Журнал вопросов | 09 |
 | `storage/conversations.py`, `api/conversations.py` | Сохранённые диалоги проекта | 10 |
 | `ingest/context.py`, `storage/context.py`, `api/context.py` | Словарь команды и справка о проекте | 11 |
 | `texts/`, `errors.py`, `api/errors.py` | Сообщения сервера на языке интерфейса: каталог, ошибка с ключом сообщения, ответ на языке запроса | 14 |

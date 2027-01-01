@@ -189,9 +189,11 @@ CREATE TABLE IF NOT EXISTS query_log (
   unknown_citations bigint[],      -- ссылки ответа, которые не прошли проверку
   -- Что из контекста команды получила модель с этим вопросом: справка и термины словаря
   context     jsonb,
-  rating      text,                -- correct / incorrect
+  -- Человек нажал под ответом «Уточнить у владельца»: с этого времени вопрос ждёт владельцев проекта.
+  -- comment — что он им написал: чего не хватило в ответе или что в нём не так. Может быть пустым.
+  asked_at    timestamptz,
   comment     text,
-  -- Вопрос без ответа закрыт владельцем проекта: в списке «Вопросы без ответа» его больше нет.
+  -- Вопрос закрыт владельцем проекта: в списке «Вопросы без ответа» его больше нет.
   -- resolution — чем закрыт: handled (разобрано), dismissed (оставлен без ответа)
   -- или answered (владелец ответил: ответ стал записью знаний, см. answer_id)
   resolved_at timestamptz,
@@ -201,6 +203,7 @@ CREATE TABLE IF NOT EXISTS query_log (
 
 -- База, созданная до появления колонки, получает её при запуске: журнал и проекты остаются
 ALTER TABLE query_log ADD COLUMN IF NOT EXISTS resolution text;
+ALTER TABLE query_log ADD COLUMN IF NOT EXISTS asked_at timestamptz;
 -- Запись знаний, которой владелец ответил на этот вопрос. Запись удалили — ссылка обнуляется,
 -- вопрос остаётся закрытым.
 ALTER TABLE query_log ADD COLUMN IF NOT EXISTS answer_id bigint REFERENCES answers(id) ON DELETE SET NULL;

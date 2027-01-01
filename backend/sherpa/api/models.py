@@ -25,12 +25,13 @@ def list_models(request: Request):
 
 @router.get("/projects/{project_id}/models")
 def project_models(project_id: int, request: Request, user: dict = Depends(current_user)):
-    """Каталог глазами проекта: какая модель выбрана и как оценены ответы каждой — числа, без вопросов."""
+    """Каталог глазами проекта: какая модель выбрана, сколько ответов дала каждая и сколько из них
+    люди передали владельцам — числа, без вопросов."""
     catalog = request.app.state.models
     with db() as conn:
         current = owned_or_403(conn, project_id, user)
         stats = {row["llm_model"]: row for row in query_log.model_stats(conn, project_id)}
-    empty = {"answers": 0, "correct": 0, "incorrect": 0}
+    empty = {"answers": 0, "asked": 0}
     return {
         "current": catalog.resolve(current["llm_model"]).id,
         "default": catalog.default.id,

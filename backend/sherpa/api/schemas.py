@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 
 
 class ChatRequest(BaseModel):
@@ -12,18 +12,11 @@ class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
 
 
-class RateRequest(BaseModel):
+class AskRequest(BaseModel):
+    """Человек передаёт свой вопрос владельцам проекта."""
     log_id: int
-    # Оценки может не быть: комментарий к ответу оставляют и без неё
-    rating: Literal["correct", "incorrect"] | None = None
-    # Поле не передано — комментарий в журнале остаётся прежним; передано пустым — стирается
-    comment: str | None = Field(default=None, max_length=2000)
-
-    @model_validator(mode="after")
-    def something_to_save(self):
-        if self.rating is None and "comment" not in self.model_fields_set:
-            raise ValueError("rating or comment is required")
-        return self
+    # Что он им пишет: чего не хватило в ответе или что в нём не так. Можно не писать ничего
+    text: str | None = Field(default=None, max_length=2000)
 
 
 class ProjectRequest(BaseModel):
@@ -96,9 +89,10 @@ def turn_json(row: dict, alive: set[int], catalog) -> dict:
         "unknown_citations": row["unknown_citations"] or [],
         # Что из контекста команды учла модель: была ли справка и какие термины словаря
         "context": {"note": bool(used.get("note")), "terms": [t["term"] for t in used.get("terms") or []]},
-        "rating": row["rating"],
-        # Диалог видит только автор: комментарий — его собственный
-        "comment": row["comment"],
+        # Автор передал вопрос владельцам проекта: когда, что им написал и закрыт ли вопрос.
+        # Закрыт без разъяснения — владельцы в Sherpa отвечать не стали
+        "asked": {"at": iso(row["asked_at"]), "text": row["comment"], "closed": row["resolved_at"] is not None}
+                 if row.get("asked_at") else None,
         "clarification": clarification,
     }
 
