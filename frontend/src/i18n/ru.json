@@ -131,6 +131,8 @@
   "documents.empty.title": "В проекте «{name}» пока нет документов",
   "documents.empty.text": "Перетащите сюда файлы или целую папку: {formats}. Файл registry.csv в той же папке задаст тип, номер и редакцию документов.",
   "documents.fragments": "фрагментов: {count}",
+  "documents.lang.ru": "на русском",
+  "documents.lang.en": "на английском",
   "documents.actions": "Действия с документом «{title}»",
   "documents.remove": "Удалить из проекта",
   "documents.remove_confirm": "Удалить документ из проекта? Файл {file} можно будет добавить снова.",

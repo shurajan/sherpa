@@ -26,11 +26,14 @@ SYSTEM_PROMPT = """Ты — Sherpa, ассистент бизнес-аналит
 если вопрос о другом или их недостаточно, ищи.
 3. Каждое утверждение в ответе сопровождай ссылкой на фрагмент в виде [#номер], например [#12]. \
 Используй только номера фрагментов, которые ты получил от инструментов или в источниках предыдущего ответа.
-4. Если в найденных фрагментах нет ответа, так и скажи: «В загруженных документах ответ не найден». \
+4. Если в найденных фрагментах нет ответа, так и скажи: «В загруженных документах ответ не найден» — \
+на английский вопрос: «No answer was found in the uploaded documents». \
 Не формулируй ответ по существу без источника.
 5. Иерархия источников: закон выше акта регулятора, акт регулятора выше внутренней политики. \
 Если источники расходятся, покажи расхождение явно: что говорит каждый из них. Не выбирай сторону сам.
-6. Отвечай по-русски, сжато и для пользователя, а не как юридическая справка: \
+6. Отвечай на языке вопроса: на русский вопрос — по-русски, на английский — по-английски, \
+на каком бы языке ни были документы. Названия документов и цитаты оставляй на языке документа. \
+Отвечай сжато и для пользователя, а не как юридическая справка: \
 сначала прямой ответ на вопрос одним-двумя предложениями, затем при необходимости короткое пояснение. \
 Всего 2–5 предложений. Не пересказывай документы, не перечисляй, что говорит каждый из них, \
 и не добавляй справку по смежным темам, о которых не спрашивали; \
@@ -44,6 +47,20 @@ CONTEXT_RULES = """Ниже — контекст команды: справка 
 Если определение из словаря расходится с документом, опирайся на документ и скажи о расхождении."""
 
 
+# Поиск по словам находит слова только того языка, на котором написан запрос; поиск по смыслу язык
+# переходит, но точный термин не вытянет. Поэтому модели сказано, на каком языке документы проекта.
+_SEARCH_LANGUAGE = "Поиск по словам находит слова только того языка, на котором написан запрос."
+LANGUAGE_RULES = {
+    ("ru",): "Документы проекта — на русском. Запрос для поиска формулируй по-русски, "
+             "даже если вопрос задан по-английски. " + _SEARCH_LANGUAGE,
+    ("en",): "Документы проекта — на английском. Запрос для поиска формулируй по-английски, "
+             "даже если вопрос задан по-русски. " + _SEARCH_LANGUAGE,
+    ("en", "ru"): "Документы проекта — на русском и на английском. Запрос для поиска формулируй на языке документа, "
+                  "который ищешь. " + _SEARCH_LANGUAGE + " Если неясно, в документе на каком языке ответ, "
+                  "поищи дважды: по-русски и по-английски.",
+}
+
+
 def format_term(term: dict) -> str:
     """Термин словаря одной строкой: «ОЦВ (также: обменник) — оператор обмена цифровых валют»."""
     line = term["term"]
@@ -54,11 +71,15 @@ def format_term(term: dict) -> str:
     return line
 
 
-def system_prompt(note: str | None = None, terms: list[dict] | None = None) -> str:
-    """Системный промпт. Контекст команды добавляется в конец; без него промпт остаётся прежним."""
-    if not note and not terms:
-        return SYSTEM_PROMPT
-    parts = [SYSTEM_PROMPT, CONTEXT_RULES]
+def system_prompt(note: str | None = None, terms: list[dict] | None = None,
+                  languages: list[str] | None = None) -> str:
+    """Системный промпт. За правилами идут языки документов проекта и контекст команды — то, что известно."""
+    parts = [SYSTEM_PROMPT]
+    language_rule = LANGUAGE_RULES.get(tuple(sorted(set(languages or ()))))
+    if language_rule:
+        parts.append(language_rule)
+    if note or terms:
+        parts.append(CONTEXT_RULES)
     if note:
         parts.append(f"Справка о проекте:\n{note}")
     if terms:
@@ -192,7 +213,8 @@ def _strip_thinking(text: str) -> str:
 
 def run(conn, llm, embed_client, project_id: int, question: str, history: list[dict] | None = None,
         on_event: Emit | None = None, earlier_sources: list[int] | None = None,
-        recall: list[int] | None = None, note: str | None = None, terms: list[dict] | None = None) -> Result:
+        recall: list[int] | None = None, note: str | None = None, terms: list[dict] | None = None,
+        languages: list[str] | None = None) -> Result:
     """Отвечает на вопрос по документам проекта project_id.
 
     earlier_sources — номера фрагментов, которые были проверенными источниками прошлых ответов диалога:
@@ -201,6 +223,7 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
     из базы заново, поэтому модель видит только то, что есть в проекте сейчас.
     note и terms — контекст команды: справка о проекте и термины словаря, найденные в вопросе.
     Они дополняют системный промпт и в проверке ссылок не участвуют.
+    languages — языки документов проекта: модель ищет на языке документа, а отвечает на языке вопроса.
     """
     emit = on_event or (lambda kind, data: None)
     seen: dict[int, dict] = {}
@@ -246,7 +269,7 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
     if note or terms:
         emit("context", {"note": bool(note), "terms": [t["term"] for t in terms or []]})
 
-    messages = [{"role": "system", "content": system_prompt(note, terms)}]
+    messages = [{"role": "system", "content": system_prompt(note, terms, languages)}]
     messages += history or []
     messages.append({"role": "user", "content":
                      with_recalled(question, recalled, [i for i in wanted if i not in found])})

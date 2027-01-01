@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { errorText } from "../../api/http";
-import { formatDay, useT } from "../../i18n";
+import { formatDay, useT, type Key } from "../../i18n";
 import Confirm from "../../shared/Confirm";
 import Icon from "../../shared/Icon";
 import Menu from "../../shared/Menu";
@@ -25,6 +25,9 @@ function FragmentCard({ source }: { source: Source }) {
     </div>
   );
 }
+
+/** Язык документа в строке списка: виден всегда, чтобы заметить неверно определённый. */
+const LANG: Record<string, Key> = { ru: "documents.lang.ru", en: "documents.lang.en" };
 
 /**
  * Документы проекта: добавление, ход загрузки, список и просмотр фрагментов.
@@ -138,6 +141,7 @@ export default function DocumentsView({
                 {[
                   sourceMeta(d),
                   d.issuer,
+                  d.lang in LANG ? t(LANG[d.lang]) : null,
                   t("documents.fragments", { count: d.chunks }),
                   d.added_by
                     ? t("documents.added_by", { date: formatDay(d.added_at), name: d.added_by })

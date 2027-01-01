@@ -8,13 +8,20 @@ from .projects import OWNED, VISIBLE
 
 def list_for_project(conn, project_id: int) -> list[dict]:
     return conn.execute(
-        """SELECT d.id, d.title, d.doc_type, d.issuer, d.number, d.edition_date, d.source_file,
+        """SELECT d.id, d.title, d.doc_type, d.issuer, d.number, d.edition_date, d.source_file, d.lang,
                   d.added_at, u.name AS added_by,
                   (SELECT count(*) FROM chunks c WHERE c.doc_id = d.id) AS chunks
            FROM documents d LEFT JOIN users u ON u.id = d.added_by
            WHERE d.project_id = %s ORDER BY d.title, d.id""",
         (project_id,),
     ).fetchall()
+
+
+def languages(conn, project_id: int) -> list[str]:
+    """На каких языках документы проекта: от этого зависит, на каком языке модель ищет."""
+    rows = conn.execute("SELECT DISTINCT lang FROM documents WHERE project_id = %s ORDER BY lang",
+                        (project_id,)).fetchall()
+    return [row["lang"] for row in rows]
 
 
 def project_of(conn, doc_id: str) -> int | None:
@@ -66,10 +73,10 @@ def save(conn, project_id: int, doc: dict, chunks: list, vectors: list[list[floa
         doc_id = _new_id(conn, project_id, doc["source_file"])
         conn.execute(
             """INSERT INTO documents (id, project_id, title, doc_type, issuer, number, edition_date, source_file,
-                                      added_by)
+                                      lang, added_by)
                VALUES (%(id)s, %(project_id)s, %(title)s, %(doc_type)s, %(issuer)s, %(number)s,
-                       %(edition_date)s, %(source_file)s, %(added_by)s)""",
-            {**doc, "id": doc_id, "project_id": project_id, "added_by": user_id},
+                       %(edition_date)s, %(source_file)s, %(lang)s, %(added_by)s)""",
+            {**doc, "lang": doc.get("lang") or "ru", "id": doc_id, "project_id": project_id, "added_by": user_id},
         )
         with conn.cursor() as cur:
             cur.executemany(
@@ -83,15 +90,18 @@ def save(conn, project_id: int, doc: dict, chunks: list, vectors: list[list[floa
 
 
 def update_metadata(conn, project_id: int, source_file: str, meta: dict) -> int:
-    """Обновляет реквизиты уже загруженного документа по строке реестра. Возвращает число документов."""
+    """Обновляет реквизиты уже загруженного документа по строке реестра. Возвращает число документов.
+
+    Язык меняется, только если он в строке указан. Нарезка при этом остаётся прежней: оригинал не хранится,
+    и чтобы документ разрезался по правилам другого языка, его загружают заново."""
     with conn.transaction():
         rows = conn.execute(
             """UPDATE documents
                SET title = coalesce(%(title)s, title), doc_type = %(doc_type)s, issuer = %(issuer)s,
-                   number = %(number)s, edition_date = %(edition_date)s
+                   number = %(number)s, edition_date = %(edition_date)s, lang = coalesce(%(lang)s, lang)
                WHERE project_id = %(project_id)s AND normalize(source_file, NFC) = %(name)s
                RETURNING id""",
-            {**meta, "project_id": project_id, "name": source_file},
+            {**meta, "lang": meta.get("lang"), "project_id": project_id, "name": source_file},
         ).fetchall()
         for row in rows:
             # Тип дублируется во фрагментах для фильтра поиска без join

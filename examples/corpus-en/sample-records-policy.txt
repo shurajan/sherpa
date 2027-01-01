@@ -1,0 +1,45 @@
+Records Retention Policy
+
+A teaching sample written for Sherpa: an internal policy of an imaginary company. Not a real document.
+
+Part 1. General
+
+Section 1. Purpose
+
+(1) This Policy sets out how long the company keeps its records and how it destroys them.
+
+(2) This Policy applies to every employee and to every contractor who handles company records.
+
+Section 2. Responsibilities
+
+(1) The head of each department appoints a records officer.
+
+(2) The records officer reviews the records of the department once a year and reports the result to the compliance team.
+
+Part 2. Retention
+
+Section 3. Retention periods
+
+(1) Contracts and the correspondence about them are kept for seven years after the contract ends.
+
+(2) Reports submitted to a trade repository, and the data they were built from, are kept for five years.
+
+(3) Recordings of telephone calls with clients are kept for three years.
+
+(4) Where the law requires a longer period than this Policy, the longer period applies.
+
+Section 4. Destruction
+
+(1) Records whose retention period has ended are destroyed within ninety days.
+
+(2) Paper records are shredded; electronic records are erased so that they cannot be restored.
+
+(3) Records that are subject to a dispute or an investigation are not destroyed until the compliance team releases them.
+
+Schedule 1: Retention periods at a glance
+
+Contracts: seven years after the contract ends.
+
+Reports to a trade repository: five years.
+
+Recordings of calls with clients: three years.

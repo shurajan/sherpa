@@ -10,7 +10,7 @@ from ..errors import ProjectError
 from ..events import Emit
 from ..storage import documents
 from ..texts import Text
-from . import chunker, convert
+from . import chunker, convert, language
 from .registry import describe
 
 
@@ -40,7 +40,10 @@ def add_documents(conn, embed_client, project: dict, files: list[tuple[str, Path
             continue
         seen.add(name)
         try:
-            found_title, chunks = chunker.split(convert.to_markdown(path))
+            markdown = convert.to_markdown(path)
+            # Язык из реестра важнее определённого по тексту: от него зависят правила нарезки
+            lang = (registry.get(name) or {}).get("lang") or language.detect(markdown)
+            found_title, chunks = chunker.split(markdown, lang)
         except ProjectError as e:
             fail(name, Text("upload.unreadable", reason=e.text))
             continue
@@ -51,7 +54,7 @@ def add_documents(conn, embed_client, project: dict, files: list[tuple[str, Path
         if not chunks:
             fail(name, Text("upload.no_text"))
             continue
-        doc = describe(name, registry.get(name), found_title)
+        doc = describe(name, registry.get(name), found_title, lang)
 
         # В текст для эмбеддинга добавляем название документа и путь:
         # вырванный из контекста пункт ищется плохо
@@ -74,7 +77,7 @@ def add_documents(conn, embed_client, project: dict, files: list[tuple[str, Path
         else:
             added += 1
         emit("file_done", {"name": name, "chunks": len(chunks), "replaced": was_replaced,
-                           "in_registry": name in registry})
+                           "in_registry": name in registry, "lang": doc["lang"]})
 
     # Строки реестра про документы, загруженные раньше: обновляем их реквизиты
     updated = apply_registry(conn, project_id, {n: m for n, m in registry.items() if n not in seen})

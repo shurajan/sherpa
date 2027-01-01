@@ -5,7 +5,7 @@ from .. import config
 from ..errors import ProjectError
 from ..events import Emit
 from ..rag import agent
-from ..storage import context, conversations, query_log
+from ..storage import context, conversations, documents, query_log
 from .auth import current_user
 from .deps import connect, db, project_or_404
 from .errors import ApiError, language
@@ -67,6 +67,7 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
                 conn, llm, embedder, current["id"], question, history_messages(past), emit,
                 # Сослаться можно на источники всех ходов, которые модель видит; текст получает только последний
                 earlier_sources=source_ids(past), recall=source_ids(past[-1:]), note=note, terms=terms,
+                languages=documents.languages(conn, current["id"]),
             )
 
             # Диалог появляется вместе с первым ответом: вопрос, на который ответить не удалось, его не создаёт

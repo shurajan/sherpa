@@ -25,6 +25,7 @@
   "registry.no_file_column": "{file} has no file column",
   "registry.bad_type": "{file}: the file “{name}” has an unknown type “{type}”. Allowed values: {allowed}, or empty",
   "registry.bad_date": "{file}: the file “{name}” has the edition date “{date}”, which is not in the YYYY-MM-DD format",
+  "registry.bad_lang": "{file}: the file “{name}” has an unknown language “{lang}”. Allowed values: {allowed} or empty",
   "context.file_too_big": "The file is larger than {limit} MB",
   "glossary.empty_file": "The glossary file is empty",
   "glossary.no_term_column": "The glossary has no term column. The first row of the file holds the column names: term, synonyms, definition",

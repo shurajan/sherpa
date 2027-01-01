@@ -25,6 +25,7 @@
   "registry.no_file_column": "В {file} нет колонки file",
   "registry.bad_type": "{file}: у файла «{name}» неизвестный тип «{type}». Допустимые значения: {allowed} или пусто",
   "registry.bad_date": "{file}: у файла «{name}» дата редакции «{date}» не в формате ГГГГ-ММ-ДД",
+  "registry.bad_lang": "{file}: у файла «{name}» неизвестный язык «{lang}». Допустимые значения: {allowed} или пусто",
   "context.file_too_big": "Файл больше {limit} МБ",
   "glossary.empty_file": "Файл словаря пуст",
   "glossary.no_term_column": "В словаре нет колонки term (или «термин»). Первая строка файла — названия колонок: term, synonyms, definition",

@@ -125,6 +125,8 @@
   "documents.empty.title": "The project “{name}” has no documents yet",
   "documents.empty.text": "Drag files or a whole folder here: {formats}. A registry.csv file in the same folder sets the type, number and edition of the documents.",
   "documents.fragments": "fragments: {count}",
+  "documents.lang.ru": "in Russian",
+  "documents.lang.en": "in English",
   "documents.actions": "Actions for the document “{title}”",
   "documents.remove": "Remove from the project",
   "documents.remove_confirm": "Remove the document from the project? The file {file} can be added again.",

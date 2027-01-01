@@ -53,8 +53,9 @@ CSV в UTF-8, первая строка — названия колонок. О�
 | `issuer` | `Банк России` | нет |
 | `number` | `282-ФЗ` | нет |
 | `edition_date` | `2026-08-04` (ГГГГ-ММ-ДД) | нет |
+| `lang` | `ru`, `en` | язык определяется по тексту документа ([17](17-english-documents.md)) |
 
-Реестр проверяется до начала загрузки: неизвестный тип документа или дата не в формате ГГГГ-ММ-ДД отклоняют всю загрузку с указанием файла. Имена сравниваются без учёта формы Юникода: macOS и браузеры по-разному записывают «й» и «ё». Лишние колонки игнорируются.
+Реестр проверяется до начала загрузки: неизвестный тип документа, неизвестный язык или дата не в формате ГГГГ-ММ-ДД отклоняют всю загрузку с указанием файла. Имена сравниваются без учёта формы Юникода: macOS и браузеры по-разному записывают «й» и «ё». Лишние колонки игнорируются.
 
 ## Пример проекта
 
@@ -89,7 +90,7 @@ CSV в UTF-8, первая строка — названия колонок. О�
 |---|---|---|
 | `file_start` | `name`, `index`, `total` | началась обработка файла |
 | `embedding` | `name`, `done`, `total` | посчитана очередная пачка эмбеддингов |
-| `file_done` | `name`, `chunks`, `replaced`, `in_registry` | документ записан и доступен поиску |
+| `file_done` | `name`, `chunks`, `lang`, `replaced`, `in_registry` | документ записан и доступен поиску |
 | `file_error` | `name`, `message` | файл пропущен, загрузка продолжается |
 | `notice` | `message` | пауза из-за лимита частоты |
 | `done` | `added`, `replaced`, `failed`, `updated` | все файлы обработаны; `updated` — документы, получившие реквизиты из реестра |
@@ -125,7 +126,7 @@ CSV в UTF-8, первая строка — названия колонок. О�
 
 ```
 projects (id, name, created_at, embed_model)
-   └─ documents (id, project_id → projects ON DELETE CASCADE, title, doc_type, issuer, number, edition_date, source_file)
+   └─ documents (id, project_id → projects ON DELETE CASCADE, title, doc_type, issuer, number, edition_date, lang, source_file)
          └─ chunks (id, doc_id → documents ON DELETE CASCADE, seq, section, path, text, doc_type, tsv, embedding)
 ```
 

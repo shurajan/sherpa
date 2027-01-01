@@ -167,6 +167,36 @@ class RunTests(unittest.TestCase):
         self.assertEqual([data for kind, data in events if kind == "context"], [{"note": True, "terms": ["ОЦВ"]}])
         self.assertEqual((result.sources, result.seen_ids), ([], []))
 
+    def test_prompt_names_the_languages_of_project_documents(self):
+        def prompt(languages):
+            llm = FakeLLM(reply("Ответ."))
+            with patch.object(search, "fragments", return_value=[]):
+                self.run_agent(llm, languages=languages)
+            return llm.requests[0][0]["content"]
+
+        self.assertIn("Документы проекта — на русском. Запрос для поиска формулируй по-русски", prompt(["ru"]))
+        self.assertIn("Документы проекта — на английском. Запрос для поиска формулируй по-английски", prompt(["en"]))
+        mixed = prompt(["ru", "en"])
+        self.assertIn("на русском и на английском", mixed)
+        self.assertIn("поищи дважды", mixed)
+        self.assertEqual(prompt(["en", "ru"]), mixed)                 # порядок языков не важен
+        for text in (prompt(["ru"]), prompt(["en"]), mixed):
+            self.assertTrue(text.startswith(agent.SYSTEM_PROMPT))
+        self.assertEqual(prompt([]), agent.SYSTEM_PROMPT)            # языков не знаем — правила нет
+        self.assertEqual(prompt(["de"]), agent.SYSTEM_PROMPT)
+
+    def test_languages_stand_before_team_context(self):
+        llm = FakeLLM(reply("Ответ."))
+        with patch.object(search, "fragments", return_value=[]):
+            self.run_agent(llm, note="Мы — оператор обмена.", languages=["en"])
+        content = llm.requests[0][0]["content"]
+        self.assertLess(content.index("Документы проекта — на английском"), content.index("Мы — оператор обмена."))
+
+    def test_prompt_asks_for_the_language_of_the_question(self):
+        self.assertIn("Отвечай на языке вопроса", agent.SYSTEM_PROMPT)
+        self.assertNotIn("Отвечай по-русски", agent.SYSTEM_PROMPT)
+        self.assertIn("No answer was found in the uploaded documents", agent.SYSTEM_PROMPT)
+
     def test_without_team_context_prompt_is_unchanged(self):
         llm = FakeLLM(reply("Ответ."))
         with patch.object(search, "fragments", return_value=[]):

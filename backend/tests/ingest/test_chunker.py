@@ -194,5 +194,115 @@ class LongTextTests(unittest.TestCase):
         self.assertEqual(chunker._split_long("Короткий пункт."), ["Короткий пункт."])
 
 
+
+class EnglishTests(unittest.TestCase):
+    """Английский документ: свои слова-заголовки и подписи в пути, общий разбор."""
+
+    def split(self, md: str):
+        return chunker.split(md, "en")
+
+    def test_keyword_headings_build_hierarchy(self):
+        md = ("Part 1. General provisions\n\nChapter 2 - Reporting\n\nSection 3: Deadlines\n\n"
+              "Article 4 Scope\n\nText of the article.\n")
+        title, chunks = self.split(md)
+        self.assertIsNone(title)
+        self.assertEqual(len(chunks), 1)
+        self.assertEqual(chunks[0].section,
+                         "Part 1. General provisions > Chapter 2 - Reporting > Section 3: Deadlines > Article 4 Scope")
+        self.assertEqual(chunks[0].text, "Text of the article.")
+
+    def test_heading_with_title_on_the_next_line(self):
+        # Так оформлены акты ЕС: номер статьи и её название — на разных строках
+        md = ("TITLE II\n\nCLEARING AND REPORTING\n\nArticle 9\n\nReporting obligation\n\n"
+              "1. Counterparties shall report the details of any derivative contract.\n\n"
+              "2. The details shall be reported no later than the following working day.\n")
+        _, chunks = self.split(md)
+        self.assertEqual([c.path for c in chunks], [
+            "TITLE II — CLEARING AND REPORTING > Article 9 — Reporting obligation > para. 1",
+            "TITLE II — CLEARING AND REPORTING > Article 9 — Reporting obligation > para. 2",
+        ])
+        self.assertEqual(chunks[0].text, "1. Counterparties shall report the details of any derivative contract.")
+
+    def test_heading_without_title_keeps_the_text_below(self):
+        md = "Article 9\n\nCounterparties and CCPs shall ensure that the details are reported.\n"
+        _, chunks = self.split(md)
+        self.assertEqual(len(chunks), 1)
+        self.assertEqual(chunks[0].path, "Article 9")
+        self.assertEqual(chunks[0].text, "Counterparties and CCPs shall ensure that the details are reported.")
+
+    def test_sentence_starting_with_a_keyword_is_not_a_heading(self):
+        md = ("Article 1 Scope\n\n"
+              "Article 5 applies to all counterparties subject to the clearing obligation.\n\n"
+              "Section 3 of this Act shall not apply to small undertakings\n\n"
+              "Part of the details may be reported by a third party.\n")
+        _, chunks = self.split(md)
+        self.assertEqual([c.path for c in chunks], ["Article 1 Scope"])
+        self.assertIn("Article 5 applies", chunks[0].text)
+        self.assertIn("Section 3 of this Act", chunks[0].text)
+        self.assertIn("Part of the details", chunks[0].text)
+
+    def test_roman_numbers_and_upper_case(self):
+        _, chunks = self.split("CHAPTER IV\n\nARTICLE 12\n\nText.\n")
+        self.assertEqual(chunks[0].path, "CHAPTER IV > ARTICLE 12")
+
+    def test_lower_heading_closes_the_previous_one(self):
+        md = "Chapter 1 Scope\n\nArticle 1 Subject\n\nFirst.\n\nChapter 2 Duties\n\nArticle 2 Reporting\n\nSecond.\n"
+        _, chunks = self.split(md)
+        self.assertEqual([c.path for c in chunks],
+                         ["Chapter 1 Scope > Article 1 Subject", "Chapter 2 Duties > Article 2 Reporting"])
+
+    def test_clauses_in_brackets(self):
+        md = "Section 2 Retention\n\n(1) Records are kept for five years.\n\n(2) Records are then destroyed.\n"
+        _, chunks = self.split(md)
+        self.assertEqual([c.path for c in chunks],
+                         ["Section 2 Retention > para. 1", "Section 2 Retention > para. 2"])
+        self.assertEqual(chunks[1].text, "(2) Records are then destroyed.")
+
+    def test_numbered_heading_with_subclauses(self):
+        md = "3. Retention periods\n\n3.1. Contracts are kept for five years.\n\n3.2. Logs are kept for one year.\n"
+        _, chunks = self.split(md)
+        self.assertEqual([c.path for c in chunks],
+                         ["3. Retention periods > para. 3.1", "3. Retention periods > para. 3.2"])
+
+    def test_annex_closes_the_main_text(self):
+        md = ("Chapter 1 Scope\n\nArticle 1 Subject\n\nMain text.\n\n"
+              "ANNEX I\n\n1. First item.\n\n"
+              "Annex II to the Regulation\n\nTable of details.\n\n"
+              "Appendix A — Forms\n\nForm text.\n\n"
+              "Schedule 2: Fees\n\nFee text.\n")
+        _, chunks = self.split(md)
+        self.assertEqual([c.path for c in chunks],
+                         ["Chapter 1 Scope > Article 1 Subject", "ANNEX I > para. 1", "Annex II", "Appendix A", "Schedule 2"])
+        self.assertEqual(chunks[2].text, "to the Regulation\n\nTable of details.")
+        self.assertEqual(chunks[3].text, "Forms\n\nForm text.")
+        self.assertEqual(chunks[4].text, "Fees\n\nFee text.")
+
+    def test_sentence_starting_with_annex_word_is_not_a_heading(self):
+        md = ("Article 1 Scope\n\nSchedule a meeting with the supervisor before filing\n\n"
+              "Annex I to this Regulation sets out the details to be reported.\n")
+        _, chunks = self.split(md)
+        self.assertEqual([c.path for c in chunks], ["Article 1 Scope"])
+
+    def test_start_and_parts_are_labelled_in_english(self):
+        _, chunks = self.split("Plain text before any heading.\n")
+        self.assertEqual(chunks[0].path, "Beginning of the document")
+        paragraphs = "\n\n".join(f"Paragraph {i}. " + "word " * 120 for i in range(8))
+        _, chunks = self.split("Article 1 Scope\n\n" + paragraphs)
+        self.assertGreater(len(chunks), 1)
+        self.assertEqual(chunks[0].path, f"Article 1 Scope (part 1 of {len(chunks)})")
+
+    def test_russian_words_are_not_headings_in_an_english_document(self):
+        _, chunks = self.split("Статья 1. Основные понятия\n\nТекст.\n")
+        self.assertEqual([c.path for c in chunks], ["Beginning of the document"])
+
+    def test_english_words_are_not_headings_in_a_russian_document(self):
+        _, chunks = chunker.split("Article 1 Scope\n\nText.\n")
+        self.assertEqual([c.path for c in chunks], ["Начало документа"])
+
+    def test_unknown_language_uses_default_rules(self):
+        _, chunks = chunker.split("Статья 1. Основные понятия\n\nТекст.\n", "de")
+        self.assertEqual([c.path for c in chunks], ["Статья 1. Основные понятия"])
+
+
 if __name__ == "__main__":
     unittest.main()

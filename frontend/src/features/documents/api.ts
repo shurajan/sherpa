@@ -10,6 +10,8 @@ export interface DocInfo {
   number: string | null;
   edition_date: string | null;
   source_file: string | null;
+  /** Язык документа: определён при загрузке или задан в registry.csv. */
+  lang: string;
   chunks: number;
   /** Кто и когда загрузил; имя пусто у документов, загруженных до появления пользователей. */
   added_by: string | null;

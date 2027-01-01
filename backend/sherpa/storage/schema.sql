@@ -103,9 +103,15 @@ CREATE TABLE IF NOT EXISTS documents (
   number       text,
   edition_date date,
   source_file  text,
+  -- Язык документа: ru / en. От него зависят правила нарезки и язык, на котором модель ищет.
+  -- Поиск по словам от него не зависит: конфигурация russian приводит к основе и английские слова.
+  lang         text NOT NULL DEFAULT 'ru',
   added_by     bigint REFERENCES users(id) ON DELETE SET NULL,   -- кто и когда загрузил
   added_at     timestamptz NOT NULL DEFAULT now()
 );
+
+-- База, созданная до появления колонки, получает её при запуске: прежние документы считаются русскими
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS lang text NOT NULL DEFAULT 'ru';
 
 CREATE INDEX IF NOT EXISTS documents_project_idx ON documents (project_id);
 

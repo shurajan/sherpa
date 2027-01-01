@@ -29,12 +29,12 @@ class RegistryTests(unittest.TestCase):
     def test_reads_rows_by_file_name(self):
         row = registry.read_registry(REGISTRY)["law.md"]
         self.assertEqual(row, {"title": "Закон о примере", "doc_type": "law", "issuer": "Парламент",
-                               "number": "1-ФЗ", "edition_date": date(2026, 8, 4)})
+                               "number": "1-ФЗ", "edition_date": date(2026, 8, 4), "lang": None})
 
     def test_empty_cells_become_defaults(self):
         row = registry.read_registry(REGISTRY)["bare.txt"]
         self.assertEqual(row, {"title": None, "doc_type": "unknown", "issuer": None,
-                               "number": None, "edition_date": None})
+                               "number": None, "edition_date": None, "lang": None})
 
     def test_file_name_is_normalized(self):
         decomposed = unicodedata.normalize("NFD", "Перечень организаций.rtf")
@@ -59,6 +59,17 @@ class RegistryTests(unittest.TestCase):
         self.assertIn("ГГГГ-ММ-ДД", str(ctx.exception))
 
 
+    def test_reads_language(self):
+        rows = registry.read_registry("file,lang\na.md,en\nb.md,RU\nc.md,\n")
+        self.assertEqual([rows[name]["lang"] for name in ("a.md", "b.md", "c.md")], ["en", "ru", None])
+
+    def test_rejects_unknown_language(self):
+        with self.assertRaises(ProjectError) as ctx:
+            registry.read_registry("file,lang\na.md,de\n")
+        self.assertIn("a.md", str(ctx.exception))
+        self.assertIn("de", str(ctx.exception))
+
+
 class DescribeTests(unittest.TestCase):
     def test_registry_row_wins(self):
         doc = registry.describe("law.md", registry.read_registry(REGISTRY)["law.md"], "Заголовок из файла")
@@ -73,6 +84,12 @@ class DescribeTests(unittest.TestCase):
         self.assertEqual(doc["doc_type"], "unknown")
         self.assertIsNone(doc["number"])
         self.assertIsNone(doc["edition_date"])
+
+    def test_language_from_registry_wins_over_detected(self):
+        row = registry.read_registry("file,lang\na.md,en\nb.md,\n")
+        self.assertEqual(registry.describe("a.md", row["a.md"], None, "ru")["lang"], "en")
+        self.assertEqual(registry.describe("b.md", row["b.md"], None, "en")["lang"], "en")
+        self.assertEqual(registry.describe("c.md", None, None)["lang"], "ru")
 
     def test_title_from_document_heading(self):
         self.assertEqual(registry.describe("a.md", None, "Закон")["title"], "Закон")
