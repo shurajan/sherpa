@@ -2048,6 +2048,29 @@ textarea.field {
   margin-bottom: var(--space-5);
 }
 
+/* Ссылка на файл выглядит как соседние кнопки */
+a.btn {
+  text-decoration: none;
+}
+
+.answers-format {
+  margin: calc(-1 * var(--space-4)) 0 var(--space-6);
+}
+
+/* Итог загрузки записей из файла: числа и строки, которые не приняты */
+.answers-report {
+  margin-bottom: var(--space-6);
+  padding: var(--space-5) var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-control);
+}
+
+.answers-report ul {
+  margin: var(--space-3) 0 0;
+  padding-left: var(--space-7);
+}
+
 /* Кнопка наброска от модели и пояснение к ней — одной строкой над формой */
 .reply-compose {
   display: flex;

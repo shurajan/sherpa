@@ -1,6 +1,7 @@
-"""Разбор файлов контекста команды: словарь терминов (CSV) и справка о проекте (текст).
+"""Разбор файлов, которыми владельцы наполняют проект помимо документов: словарь терминов (CSV),
+справка о проекте (текст) и записи «вопрос — ответ» (CSV).
 
-Словарь ведут в таблице и выгружают в CSV, поэтому разбор терпим к тому, что отдаёт Excel:
+Таблицы ведут в Excel и выгружают в CSV, поэтому разбор терпим к тому, что он отдаёт:
 разделитель — запятая или точка с запятой, кодировка — UTF-8 или Windows-1251.
 """
 import csv
@@ -37,6 +38,69 @@ def _one_line(value: str | None) -> str:
     return " ".join((value or "").split())
 
 
+def _table(raw: bytes) -> list[list[str]]:
+    """Непустые строки файла CSV по ячейкам; первая — названия колонок."""
+    text = decode(raw)
+    header = next((line for line in text.splitlines() if line.strip()), "")
+    delimiter = ";" if header.count(";") > header.count(",") else ","
+    return [row for row in csv.reader(io.StringIO(text), delimiter=delimiter) if any(cell.strip() for cell in row)]
+
+
+# Сколько записей «вопрос — ответ» загружается одним файлом: на каждую нужен вектор
+ANSWERS_FILE_MAX = 500
+
+_ANSWER_COLUMNS = {"question": "question", "вопрос": "question", "answer": "answer", "ответ": "answer"}
+
+
+def read_answers(raw: bytes, question_max: int, answer_max: int) -> tuple[list[dict], int, list[Text]]:
+    """Записи «вопрос — ответ» из файла: по строке на запись, колонки question и answer (или «вопрос»
+    и «ответ»). Возвращает годные записи, число повторов внутри файла и перечень строк с ошибкой.
+
+    В отличие от словаря, файл принимается по частям: записи добавляются к тем, что уже есть, и строка
+    с ошибкой не мешает остальным. Номер строки — как в таблице: названия колонок стоят в первой.
+    """
+    rows = _table(raw)
+    if not rows:
+        raise ProjectError("answers.file.empty")
+    names = [_ANSWER_COLUMNS.get(cell.strip().lower()) for cell in rows[0]]
+    if "question" not in names or "answer" not in names:
+        raise ProjectError("answers.file.no_columns")
+    if len(rows) - 1 > ANSWERS_FILE_MAX:
+        raise ProjectError("answers.file.too_many", count=len(rows) - 1, limit=ANSWERS_FILE_MAX)
+
+    result: list[dict] = []
+    seen: set[str] = set()
+    repeats = 0
+    problems: list[Text] = []
+    for number, cells in enumerate(rows[1:], start=2):
+        row = {name: cell for name, cell in zip(names, cells) if name}
+        question, answer = _one_line(row.get("question")), (row.get("answer") or "").strip()
+        if not question:
+            problems.append(Text("answers.file.row.no_question", line=number))
+        elif not answer:
+            problems.append(Text("answers.file.row.no_answer", line=number))
+        elif len(question) > question_max:
+            problems.append(Text("answers.file.row.question_too_long", line=number, limit=question_max))
+        elif len(answer) > answer_max:
+            problems.append(Text("answers.file.row.answer_too_long", line=number, limit=answer_max))
+        elif question.casefold() in seen:
+            repeats += 1
+        else:
+            seen.add(question.casefold())
+            result.append({"question": question, "answer": answer})
+    return result, repeats, problems
+
+
+def write_answers(rows: list[dict]) -> bytes:
+    """Записи в файл CSV, который read_answers читает обратно без потерь. С меткой UTF-8: без неё
+    Excel читает русский текст в другой кодировке."""
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(["question", "answer"])
+    writer.writerows([row["question"], row["answer"]] for row in rows)
+    return out.getvalue().encode("utf-8-sig")
+
+
 def read_glossary(raw: bytes) -> list[dict]:
     """Словарь: по строке на термин. Колонки: term, synonyms, definition (или «термин», «синонимы»,
     «определение»). Обязательна term и хотя бы одно из двух остальных. Синонимы в ячейке разделяются
@@ -44,11 +108,7 @@ def read_glossary(raw: bytes) -> list[dict]:
 
     Файл с ошибкой не принимается целиком: словарь заменяется файлом, и половина словаря хуже старого.
     """
-    text = decode(raw)
-    header = next((line for line in text.splitlines() if line.strip()), "")
-    delimiter = ";" if header.count(";") > header.count(",") else ","
-    reader = csv.reader(io.StringIO(text), delimiter=delimiter)
-    rows = [row for row in reader if any(cell.strip() for cell in row)]
+    rows = _table(raw)
     if not rows:
         raise ProjectError("glossary.empty_file")
     names = [_COLUMNS.get(cell.strip().lower()) for cell in rows[0]]

@@ -2,17 +2,28 @@ import { useEffect, useState } from "react";
 import { errorText } from "../../api/http";
 import { formatDay, useT } from "../../i18n";
 import Confirm from "../../shared/Confirm";
+import FileButton from "../../shared/FileButton";
 import Icon from "../../shared/Icon";
 import Menu from "../../shared/Menu";
 import Notice from "../../shared/Notice";
 import type { ProjectInfo } from "../projects/api";
 import AnswerForm from "./AnswerForm";
-import { addAnswer, changeAnswer, deleteAnswer, fetchAnswers, type Answer } from "./api";
+import {
+  addAnswer,
+  answersFileUrl,
+  changeAnswer,
+  deleteAnswer,
+  fetchAnswers,
+  importAnswers,
+  type Answer,
+  type ImportReport,
+} from "./api";
 
 /**
  * Страница «Вопросы и ответы»: знания проекта, которые пишут его владельцы. Модель находит запись
  * вместе с документами и ссылается на неё. Читать могут все, кому виден проект; добавлять, править
- * и удалять — владельцы.
+ * и удалять — владельцы. Они же выгружают записи файлом и загружают из файла: так записи переносят
+ * в другой проект и заводят сразу много.
  */
 export default function AnswersView({
   project,
@@ -31,6 +42,8 @@ export default function AnswersView({
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [report, setReport] = useState<ImportReport | null>(null);
 
   useEffect(() => {
     let stale = false;
@@ -66,6 +79,22 @@ export default function AnswersView({
     await changed((answers ?? []).filter((a) => a.id !== id));
   }
 
+  /** Записи из файла добавляются к тем, что есть; что с файлом стало, говорит отчёт. */
+  async function load(file: File) {
+    setLoading(true);
+    setError(null);
+    setReport(null);
+    try {
+      const next = await importAnswers(project.id, file);
+      setReport(next);
+      if (next.added > 0) await changed(await fetchAnswers(project.id));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
   function meta(a: Answer): string {
     const edited = a.updated_at !== a.created_at;
     const parts = [t("source.answer.clarification")];
@@ -90,6 +119,40 @@ export default function AnswersView({
           <button className="btn btn-small" onClick={() => setAdding(true)}>
             {t("answers.add")}
           </button>
+          <FileButton
+            label={loading ? t("answers.file.loading") : t("answers.file.load")}
+            accept=".csv"
+            disabled={loading}
+            onFile={(file) => void load(file)}
+          />
+          {(answers?.length ?? 0) > 0 && (
+            <a className="btn btn-small" href={answersFileUrl(project.id)} download>
+              {t("answers.file.save")}
+            </a>
+          )}
+        </div>
+      )}
+      {owner && !adding && (
+        <details className="context-format answers-format">
+          <summary>{t("answers.file.format.title")}</summary>
+          <p>{t("answers.file.format.text")}</p>
+          <pre>{t("answers.file.example")}</pre>
+        </details>
+      )}
+      {report && (
+        <div className="answers-report" role="status">
+          <div>{t("answers.file.report", { added: report.added, skipped: report.skipped })}</div>
+          {report.problems.length > 0 && (
+            <Notice kind="warning" compact>
+              {t("answers.file.problems")}
+              <ul>
+                {report.problems.map((problem) => (
+                  <li key={problem}>{problem}</li>
+                ))}
+                {report.more_problems > 0 && <li>{t("answers.file.more_problems", { count: report.more_problems })}</li>}
+              </ul>
+            </Notice>
+          )}
         </div>
       )}
       {owner && adding && (

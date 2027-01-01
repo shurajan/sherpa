@@ -74,6 +74,30 @@ export async function replyToQuestion(
   )) as Answer;
 }
 
+/** Адрес файла CSV со всеми записями проекта: сервер отдаёт его как вложение. */
+export function answersFileUrl(projectId: number): string {
+  return `/api/projects/${projectId}/answers/export`;
+}
+
+/** Итог загрузки записей из файла. */
+export interface ImportReport {
+  added: number;
+  /** Повторы: вопрос уже есть в проекте или встретился в файле дважды. */
+  skipped: number;
+  /** Строки, которые не приняты, с причиной; не больше двух десятков. */
+  problems: string[];
+  more_problems: number;
+}
+
+/** Добавляет записи из файла CSV к тем, что есть в проекте. */
+export async function importAnswers(projectId: number, file: File): Promise<ImportReport> {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  return (await jsonOrThrow(
+    await request(`/api/projects/${projectId}/answers/import`, { method: "POST", body: form }),
+  )) as ImportReport;
+}
+
 /** Набросок ответа владельца от модели; пустой answer — по найденному ответить нельзя. Ничего не сохраняет. */
 export async function composeReply(projectId: number, logId: number): Promise<{ question: string; answer: string }> {
   return (await jsonOrThrow(

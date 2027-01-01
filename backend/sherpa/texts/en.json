@@ -88,5 +88,12 @@
   "answers.answer_too_long": "The answer is longer than {limit} characters: it has {length} now. Shorten it or upload the explanation as a document",
   "answers.embed_failed": "The entry was not saved: the embeddings service did not respond. Try again",
   "compose.failed": "The model could not compose a draft. Try again or write the answer yourself.",
-  "answers.check_failed": "The check failed: the model did not answer. The entry is saved; try checking again."
+  "answers.check_failed": "The check failed: the model did not answer. The entry is saved; try checking again.",
+  "answers.file.empty": "The file is empty",
+  "answers.file.no_columns": "The file needs the columns question and answer. The first line of the file holds the column names",
+  "answers.file.too_many": "The file has {count} entries, and one file takes at most {limit}. Split the file",
+  "answers.file.row.no_question": "row {line}: no question",
+  "answers.file.row.no_answer": "row {line}: no answer",
+  "answers.file.row.question_too_long": "row {line}: the question is longer than {limit} characters",
+  "answers.file.row.answer_too_long": "row {line}: the answer is longer than {limit} characters"
 }

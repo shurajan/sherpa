@@ -78,6 +78,7 @@ class AccessCase(DbCase):
             ("GET", "/api/conversations/{conversation_id}"): (PERSONAL, {}),
             ("PATCH", "/api/conversations/{conversation_id}"): (PERSONAL, {"json": {"title": "Захвачен"}}),
             ("GET", "/api/projects/{project_id}/access"): (OWN, {}),
+            ("GET", "/api/projects/{project_id}/answers/export"): (OWN, {}),
             ("GET", "/api/projects/{project_id}/context"): (OWN, {}),
             ("GET", "/api/projects/{project_id}/search-check"): (OWN, {"params": {"q": "отчёт"}}),
             ("POST", "/api/projects/{project_id}/unanswered/{log_id}/compose"): (OWN, {}),
@@ -101,6 +102,8 @@ class AccessCase(DbCase):
             ("PUT", "/api/projects/{project_id}/note"): (OWN, {"files": {"file": ("n.txt", b"note")}}),
             ("DELETE", "/api/projects/{project_id}/note"): (OWN, {}),
             ("POST", "/api/projects/{project_id}/answers"): (OWN, {"json": {"question": "Захвачен?", "answer": "Да."}}),
+            ("POST", "/api/projects/{project_id}/answers/import"):
+                (OWN, {"files": {"file": ("a.csv", "question,answer\nЗахвачен файлом?,Да.\n".encode())}}),
             ("PUT", "/api/projects/{project_id}/answers/{answer_id}"): (OWN, {"json": {"question": "Захвачен?", "answer": "Да."}}),
             ("DELETE", "/api/projects/{project_id}/answers/{answer_id}"): (OWN, {}),
             ("DELETE", "/api/documents/{doc_id}"): (OWN, {}),

@@ -4,18 +4,22 @@
 и записи — тоже. Добавлять, править и удалять — владелец.
 """
 import logging
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 
 from .. import config, llm
 from ..errors import ProjectError
+from ..ingest import context as files
 from ..ingest import language
 from ..rag import advisor
 from ..storage import answers, query_log
 from .auth import current_user
 from .chat import ask_agent
+from .context import read_upload
 from .deps import db, owned_or_403, project_or_404
 from .errors import ApiError
+from .errors import language as request_language
 from .schemas import AnswerRequest, CheckRequest, ReplyRequest, iso, source_json
 
 log = logging.getLogger("sherpa.answers")
@@ -74,6 +78,54 @@ def add_answer(project_id: int, req: AnswerRequest, request: Request, user: dict
     with db() as conn:
         owned_or_403(conn, project_id, user)
         return answer_json(answers.create(conn, project_id, question, answer, lang, vector, user["id"]), True)
+
+
+# Сколько строк с ошибкой называет отчёт о загрузке; остальные — числом
+REPORT_PROBLEMS = 20
+
+
+@router.get("/projects/{project_id}/answers/export")
+def export_answers(project_id: int, user: dict = Depends(current_user)):
+    """Все записи проекта файлом CSV, от ранних к поздним: им записи переносятся в другой проект —
+    например, после смены модели эмбеддингов. Кто писал и правил записи, в файл не попадает."""
+    with db() as conn:
+        current = owned_or_403(conn, project_id, user)
+        rows = answers.list_for_project(conn, project_id)[::-1]
+    name = quote(f"{current['name']} — Q&A.csv")
+    return Response(files.write_answers(rows), media_type="text/csv; charset=utf-8", headers={
+        "Content-Disposition": f"attachment; filename=\"answers-{project_id}.csv\"; filename*=UTF-8''{name}"})
+
+
+@router.post("/projects/{project_id}/answers/import")
+def import_answers(project_id: int, request: Request, file: UploadFile = File(),
+                   user: dict = Depends(current_user)):
+    """Добавляет записи из файла CSV к тем, что есть. Запись с вопросом, который в проекте уже есть,
+    пропускается как повтор; строка с ошибкой не мешает остальным. Отчёт называет, сколько добавлено,
+    сколько пропущено и какие строки не приняты."""
+    rows, repeats, problems = files.read_answers(read_upload(file), answers.QUESTION_MAX_CHARS,
+                                                 answers.ANSWER_MAX_CHARS)
+    with db() as conn:
+        current = owned_or_403(conn, project_id, user)
+        known = answers.questions(conn, project_id)
+    fresh = [row for row in rows if row["question"].casefold() not in known]
+    if fresh and current["embed_model"] != config.EMBED_MODEL:
+        raise ProjectError("project.embed_mismatch_upload", was=current["embed_model"], now=config.EMBED_MODEL)
+    texts = [answers.embed_text(row["question"], row["answer"]) for row in fresh]
+    try:
+        vectors = llm.embed(request.app.state.embedder, texts) if fresh else []
+    except ProjectError:
+        raise
+    except Exception as e:   # без векторов записи не найти: не сохраняем файл наполовину
+        log.warning("answers file embedding failed: %s", e)
+        raise ApiError(502, "answers.embed_failed") from None
+    with db() as conn:
+        owned_or_403(conn, project_id, user)
+        for row, text, vector in zip(fresh, texts, vectors):
+            answers.create(conn, project_id, row["question"], row["answer"], language.detect(text), vector, user["id"])
+    lang = request_language(request)
+    return {"added": len(fresh), "skipped": repeats + len(rows) - len(fresh),
+            "problems": [p.render(lang) for p in problems[:REPORT_PROBLEMS]],
+            "more_problems": max(0, len(problems) - REPORT_PROBLEMS)}
 
 
 @router.post("/projects/{project_id}/answers/similar")

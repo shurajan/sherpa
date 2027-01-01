@@ -59,6 +59,13 @@ def list_for_project(conn, project_id: int) -> list[dict]:
                         {"project": project_id, "days": config.POPULARITY_DAYS}).fetchall()
 
 
+def questions(conn, project_id: int) -> set[str]:
+    """Вопросы записей проекта без учёта регистра: по ним загрузка из файла узнаёт повторы."""
+    rows = conn.execute("SELECT c.path FROM answers a JOIN chunks c ON c.id = a.chunk_id WHERE a.project_id = %s",
+                        (project_id,)).fetchall()
+    return {row["path"].casefold() for row in rows}
+
+
 def get(conn, project_id: int, answer_id: int) -> dict | None:
     return conn.execute(f"{_SELECT} WHERE a.project_id = %(project)s AND a.id = %(id)s",
                         {"project": project_id, "id": answer_id, "days": config.POPULARITY_DAYS}).fetchone()
