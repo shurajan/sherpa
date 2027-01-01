@@ -2048,6 +2048,21 @@ textarea.field {
   margin-bottom: var(--space-5);
 }
 
+/* Кнопка наброска от модели и пояснение к ней — одной строкой над формой */
+.reply-compose {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  margin-bottom: var(--space-5);
+}
+
+.reply-compose .context-hint {
+  flex: 1;
+  min-width: 14em;
+  margin: 0;
+}
+
 .reply-similar {
   margin: var(--space-4) 0;
   padding: 0;

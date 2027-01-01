@@ -86,5 +86,7 @@
   "answers.no_answer": "Write the answer",
   "answers.question_too_long": "The question is longer than {limit} characters: it has {length} now. Keep only its point",
   "answers.answer_too_long": "The answer is longer than {limit} characters: it has {length} now. Shorten it or upload the explanation as a document",
-  "answers.embed_failed": "The entry was not saved: the embeddings service did not respond. Try again"
+  "answers.embed_failed": "The entry was not saved: the embeddings service did not respond. Try again",
+  "compose.failed": "The model could not compose a draft. Try again or write the answer yourself.",
+  "answers.check_failed": "The check failed: the model did not answer. The entry is saved; try checking again."
 }

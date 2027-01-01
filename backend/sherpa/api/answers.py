@@ -10,11 +10,13 @@ from fastapi import APIRouter, Depends, Request
 from .. import config, llm
 from ..errors import ProjectError
 from ..ingest import language
+from ..rag import advisor
 from ..storage import answers, query_log
 from .auth import current_user
+from .chat import ask_agent
 from .deps import db, owned_or_403, project_or_404
 from .errors import ApiError
-from .schemas import AnswerRequest, ReplyRequest, iso
+from .schemas import AnswerRequest, CheckRequest, ReplyRequest, iso, source_json
 
 log = logging.getLogger("sherpa.answers")
 
@@ -85,6 +87,48 @@ def similar_answers(project_id: int, req: AnswerRequest, request: Request, user:
         owned_or_403(conn, project_id, user)
         found = answers.similar(conn, project_id, vector, config.ANSWERS_SIMILAR_MIN)
         return [{**row, "updated_at": iso(row["updated_at"])} for row in found]
+
+
+@router.post("/projects/{project_id}/answers/check")
+def check_answer(project_id: int, req: CheckRequest, request: Request, user: dict = Depends(current_user)):
+    """Что модель ответит на вопрос сейчас: владелец проверяет, находит ли она запись, которую он
+    только что сохранил. Вопрос задаётся как новый, без диалога; в журнал и в диалоги он не попадает.
+    Это вызовы модели проекта, поэтому проверяет только владелец и только по кнопке."""
+    question = req.question.strip()
+    if not question:
+        raise ApiError(400, "chat.empty_question")
+    with db() as conn:
+        current = owned_or_403(conn, project_id, user)
+        try:
+            result, model, _, _ = ask_agent(conn, request.app.state.models, request.app.state.embedder,
+                                            current, question, [])
+        except (ProjectError, ApiError):
+            raise
+        except Exception as e:
+            log.warning("answer check failed: %s", e)
+            raise ApiError(502, "answers.check_failed") from None
+        return {"answer": result.answer, "sources": [source_json(r) for r in result.sources],
+                "unknown_citations": result.unknown_citations, "model": model.title}
+
+
+@router.post("/projects/{project_id}/unanswered/{log_id}/compose")
+def compose_reply(project_id: int, log_id: int, request: Request, user: dict = Depends(current_user)):
+    """Набросок ответа владельца от модели: самостоятельный вопрос без личного и ответ по фрагментам,
+    на которые сослался неудачный ответ. Один вызов модели проекта; ничего не сохраняет."""
+    with db() as conn:
+        current = owned_or_403(conn, project_id, user)
+        waiting = query_log.waiting(conn, project_id, log_id)
+    if waiting is None:
+        raise ApiError(404, "unanswered.not_found")
+    try:
+        found = advisor.compose(request.app.state.models.bound(current["llm_model"]), waiting["question"],
+                                waiting["answer"], waiting["sources"] or [], waiting["comment"])
+    except Exception as e:
+        log.warning("reply draft failed: %s", e)
+        found = None
+    if found is None:
+        raise ApiError(502, "compose.failed")
+    return found
 
 
 @router.post("/projects/{project_id}/unanswered/{log_id}/answer")

@@ -4,6 +4,7 @@
 from unittest.mock import patch
 
 from sherpa import config
+from sherpa.rag import advisor
 from tests.support import DbCase, browser, call, reply, sign_in
 
 NOT_FOUND, REFUSED = 404, 403
@@ -324,3 +325,102 @@ class ClarificationTests(ReplyCase):
         self.ask(self.two, "А дальше?", self.conversation)
         history = [m["content"] for m in self.llm.requests[-1] if m["role"] in ("user", "assistant")]
         self.assertNotIn(ANSWER, " ".join(str(c) for c in history))
+
+
+class HelpTests(ReplyCase):
+    """Модель помогает владельцу (этап 6): набросок ответа и проверка того, что она ответит теперь.
+    Оба — по кнопке, без записи в журнал и в диалоги."""
+    SOURCE = {"id": 7, "title": "Регламент", "doc_type": "internal_policy", "number": None, "edition_date": None,
+              "path": "п. 4", "text": "Отчёт направляется в течение 30 дней после окончания квартала."}
+
+    def setUp(self):
+        super().setUp()
+        self.noted = self.log_question(self.project, self.id2, ASKED, sources=[self.SOURCE],
+                                       comment="а для отдела продаж?")
+
+    def compose(self, client=None, log_id: int | None = None):
+        return (client or self.one).post(f"/api/projects/{self.project}/unanswered/{log_id or self.noted}/compose")
+
+    def check(self, question: str = ASKED, client=None):
+        return (client or self.one).post(f"/api/projects/{self.project}/answers/check", json={"question": question})
+
+    def log_size(self) -> int:
+        return self.run_sql("SELECT count(*) AS n FROM query_log")[0]["n"]
+
+    def test_draft_is_the_question_and_the_answer_the_model_proposed(self):
+        self.llm.replies.append(reply(tool_calls=[call("propose", {"question": f"  {QUESTION}\n", "answer": f"{ANSWER} "})]))
+        found = self.compose()
+        self.assertEqual((found.status_code, found.json()), (200, {"question": QUESTION, "answer": ANSWER}))
+
+    def test_draft_saves_nothing(self):
+        self.llm.replies.append(reply(tool_calls=[call("propose", {"question": QUESTION, "answer": ANSWER})]))
+        size = self.log_size()
+        self.compose()
+        self.assertEqual((self.entries(), self.waiting(), self.log_size()), ([], 2, size))
+
+    def test_model_gets_what_the_person_asked_and_what_was_found(self):
+        self.llm.replies.append(reply(tool_calls=[call("propose", {"question": QUESTION, "answer": ANSWER})]))
+        self.compose()
+        system, user = self.llm.requests[-1]
+        self.assertEqual(system["content"], advisor.COMPOSE_PROMPT)
+        for part in (ASKED, "а для отдела продаж?", "Ответ ассистента: ответ", "Регламент — п. 4: Отчёт направляется"):
+            self.assertIn(part, user["content"])
+        self.assertNotIn("user2", user["content"])            # имя спросившего модели не нужно
+
+    def test_question_without_sources_says_so_to_the_model(self):
+        self.llm.replies.append(reply(tool_calls=[call("propose", {"question": QUESTION, "answer": ""})]))
+        found = self.compose(log_id=self.log)
+        self.assertEqual(found.json(), {"question": QUESTION, "answer": ""})   # ответа модель не выдумала
+        self.assertIn("ассистент ни на что не сослался", self.llm.requests[-1][1]["content"])
+
+    def test_draft_written_as_text_is_accepted(self):
+        self.llm.replies.append(reply('Вот набросок: {"question": "Срок отчёта?", "answer": "30 дней."}'))
+        self.assertEqual(self.compose().json(), {"question": "Срок отчёта?", "answer": "30 дней."})
+
+    def test_failed_draft_is_reported(self):
+        for bad in (RuntimeError("модель недоступна"), reply("Не знаю."),
+                    reply(tool_calls=[call("propose", {"question": " ", "answer": ANSWER})])):
+            self.llm.replies.append(bad)
+            self.assertEqual(self.compose().status_code, 502)
+
+    def test_draft_is_for_owners_and_waiting_questions(self):
+        self.assertEqual(self.compose(self.two).status_code, REFUSED)
+        self.one.post(f"/api/projects/{self.project}/unanswered/{self.noted}/resolve", json={"resolution": "handled"})
+        self.assertEqual(self.compose().status_code, NOT_FOUND)
+        self.assertEqual(self.llm.requests, [])               # модель не вызывалась
+
+    def test_check_answers_with_the_saved_entry(self):
+        entry = self.answer().json()
+        self.llm.replies += [reply(tool_calls=[call("search", {"query": "когда сдавать отчёт"})]),
+                             reply(f"В течение 30 дней после квартала [#{entry['fragment_id']}].")]
+        found = self.check()
+        self.assertEqual(found.status_code, 200, found.text)
+        body = found.json()
+        self.assertEqual((body["answer"], body["unknown_citations"], body["model"]),
+                         (f"В течение 30 дней после квартала [#{entry['fragment_id']}].", [], "Основная"))
+        self.assertEqual([(s["id"], s["answer_id"]) for s in body["sources"]], [(entry["fragment_id"], entry["id"])])
+
+    def test_check_leaves_no_trace(self):
+        self.answer()
+        size = self.log_size()
+        self.llm.replies.append(reply("Ответ."))
+        self.assertEqual(self.check().status_code, 200)
+        self.assertEqual(self.log_size(), size)
+        self.assertEqual(self.one.get(f"/api/projects/{self.project}/conversations").json(), [])
+        self.assertEqual(self.waiting(), 1)                    # ответ без источников в список не попал
+
+    def test_check_asks_as_a_new_question(self):
+        """Без прошлых ходов: модель получает системный промпт и один вопрос."""
+        self.llm.replies.append(reply("Ответ."))
+        self.check("Когда сдавать отчёт?")
+        self.assertEqual([m["role"] for m in self.llm.requests[-1]], ["system", "user"])
+        self.assertIn("Когда сдавать отчёт?", self.llm.requests[-1][1]["content"])
+
+    def test_check_is_for_owners(self):
+        self.assertEqual(self.check(client=self.two).status_code, REFUSED)
+        self.assertEqual(self.check(" ").status_code, 400)
+        self.assertEqual(self.llm.requests, [])
+
+    def test_failed_check_is_reported(self):
+        self.llm.replies.append(RuntimeError("модель недоступна"))
+        self.assertEqual(self.check().status_code, 502)

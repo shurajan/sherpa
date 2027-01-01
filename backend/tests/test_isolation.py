@@ -80,11 +80,13 @@ class AccessCase(DbCase):
             ("GET", "/api/projects/{project_id}/access"): (OWN, {}),
             ("GET", "/api/projects/{project_id}/context"): (OWN, {}),
             ("GET", "/api/projects/{project_id}/search-check"): (OWN, {"params": {"q": "отчёт"}}),
+            ("POST", "/api/projects/{project_id}/unanswered/{log_id}/compose"): (OWN, {}),
             ("POST", "/api/projects/{project_id}/unanswered/{log_id}/resolve"): (OWN, {"json": {"resolution": "handled"}}),
             ("POST", "/api/projects/{project_id}/unanswered/{log_id}/answer"): (OWN, {"json": {"question": "Захвачен?", "answer": "Да."}}),
             ("POST", "/api/projects/{project_id}/answers/similar"): (OWN, {"json": {"question": "Захвачен?", "answer": "Да."}}),
             ("PUT", "/api/projects/{project_id}/about"): (OWN, {"json": {"description": "Захвачен", "examples": []}}),
             ("POST", "/api/projects/{project_id}/about/draft"): (OWN, {}),
+            ("POST", "/api/projects/{project_id}/answers/check"): (OWN, {"json": {"question": "Захвачен?"}}),
             ("PUT", "/api/projects/{project_id}/audience"): (OWN, {"json": {"audience": "listed"}}),
             ("GET", "/api/projects/{project_id}/models"): (OWN, {}),
             ("PUT", "/api/projects/{project_id}/model"): (OWN, {"json": {"model": "second"}}),
@@ -272,7 +274,10 @@ class SecondOwnerTests(AccessCase):
         conn.close()
 
     def test_second_owner_can_do_everything(self):
-        self.llm.replies.append(reply(tool_calls=[call("propose", {"description": "Черновик", "examples": ["Срок?"]})]))
+        # Модель вызывают три адреса, в порядке таблицы: набросок ответа, черновик описания, проверка ответа
+        self.llm.replies += [reply(tool_calls=[call("propose", {"question": "Срок?", "answer": "30 дней."})]),
+                             reply(tool_calls=[call("propose", {"description": "Черновик", "examples": ["Срок?"]})]),
+                             reply("Ответ.")]
         with patch.object(config, "EMBED_MODEL", self.one.get("/api/projects").json()[0]["embed_model"]):
             for (method, path), (_, body) in self.requests().items():
                 with self.subTest(method=method, path=path):

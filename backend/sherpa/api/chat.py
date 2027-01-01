@@ -34,6 +34,31 @@ def source_ids(turns: list[dict]) -> list[int]:
     return list(dict.fromkeys(s["id"] for turn in turns for s in turn["sources"] or []))
 
 
+def ask_agent(conn, catalog, embedder, current: dict, question: str, past: list[dict], emit: Emit | None = None):
+    """Один ответ агента на вопрос в проекте current: что ответила модель, какая и с каким контекстом
+    команды. past — прошлые ходы диалога, которые модель видит. Ничего не сохраняет: журнал и диалог
+    ведёт вызывающий."""
+    # Спрашивать можно и в проекте без документов, если в нём есть записи «вопрос — ответ»
+    if current["chunks"] + current["answers"] == 0:
+        raise ProjectError("project.no_documents")
+    if current["embed_model"] != config.EMBED_MODEL:
+        raise ProjectError("project.embed_mismatch_chat", was=current["embed_model"], now=config.EMBED_MODEL)
+    # Модель проекта читается с каждым вопросом: смена действует сразу, в том числе посреди диалога
+    model = catalog.resolve(current["llm_model"])
+    # Термины ищутся в вопросе и в прошлых вопросах, которые видит модель: уточнение вроде
+    # «а для них?» само термина не содержит
+    asked = "\n".join([turn["question"] for turn in past] + [question])
+    note = context.note(conn, current["id"])
+    terms = context.match(conn, current["id"], asked, GLOSSARY_LIMIT)
+    result = agent.run(
+        conn, catalog.bound(model.id), embedder, current["id"], question, history_messages(past), emit,
+        # Сослаться можно на источники всех ходов, которые модель видит; текст получает только последний
+        earlier_sources=source_ids(past), recall=source_ids(past[-1:]), note=note, terms=terms,
+        languages=documents.languages(conn, current["id"]), answers=current["answers"] > 0,
+    )
+    return result, model, note, terms
+
+
 @router.post("/chat")
 def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user)):
     question = req.question.strip()
@@ -45,14 +70,6 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
         conn = connect()
         try:
             current = project_or_404(conn, req.project_id, user)
-            # Спрашивать можно и в проекте без документов, если в нём есть записи «вопрос — ответ»
-            if current["chunks"] + current["answers"] == 0:
-                raise ProjectError("project.no_documents")
-            if current["embed_model"] != config.EMBED_MODEL:
-                raise ProjectError("project.embed_mismatch_chat", was=current["embed_model"], now=config.EMBED_MODEL)
-            # Модель проекта читается с каждым вопросом: смена действует сразу, в том числе посреди диалога
-            model = catalog.resolve(current["llm_model"])
-            llm = catalog.bound(model.id)
             conversation_id = req.conversation_id
             past: list[dict] = []
             if conversation_id is not None:
@@ -61,18 +78,7 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
                     raise ProjectError("conversation.not_found_ask")
                 past = conversations.turns(conn, conversation_id, last=HISTORY_TURNS)
 
-            # Термины ищутся в вопросе и в прошлых вопросах, которые видит модель: уточнение вроде
-            # «а для них?» само термина не содержит
-            asked = "\n".join([turn["question"] for turn in past] + [question])
-            note = context.note(conn, current["id"])
-            terms = context.match(conn, current["id"], asked, GLOSSARY_LIMIT)
-
-            result = agent.run(
-                conn, llm, embedder, current["id"], question, history_messages(past), emit,
-                # Сослаться можно на источники всех ходов, которые модель видит; текст получает только последний
-                earlier_sources=source_ids(past), recall=source_ids(past[-1:]), note=note, terms=terms,
-                languages=documents.languages(conn, current["id"]), answers=current["answers"] > 0,
-            )
+            result, model, note, terms = ask_agent(conn, catalog, embedder, current, question, past, emit)
 
             # Диалог появляется вместе с первым ответом: вопрос, на который ответить не удалось, его не создаёт
             if conversation_id is None:

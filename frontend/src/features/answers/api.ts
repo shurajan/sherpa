@@ -1,4 +1,5 @@
 import { json, jsonOrThrow, request } from "../../api/http";
+import type { Source } from "../../shared/source";
 
 /** Запись «вопрос — ответ»: знание проекта, которое написал его владелец. */
 export interface Answer {
@@ -71,6 +72,27 @@ export async function replyToQuestion(
       json("POST", { question, answer, answer_id: answerId ?? null }),
     ),
   )) as Answer;
+}
+
+/** Набросок ответа владельца от модели; пустой answer — по найденному ответить нельзя. Ничего не сохраняет. */
+export async function composeReply(projectId: number, logId: number): Promise<{ question: string; answer: string }> {
+  return (await jsonOrThrow(
+    await request(`/api/projects/${projectId}/unanswered/${logId}/compose`, { method: "POST" }),
+  )) as { question: string; answer: string };
+}
+
+/** Что модель отвечает на вопрос сейчас. В журнал и в диалоги проверка не попадает. */
+export interface CheckResult {
+  answer: string;
+  sources: Source[];
+  unknown_citations: number[];
+  model: string;
+}
+
+export async function checkAnswer(projectId: number, question: string): Promise<CheckResult> {
+  return (await jsonOrThrow(
+    await request(`/api/projects/${projectId}/answers/check`, json("POST", { question })),
+  )) as CheckResult;
 }
 
 export async function deleteAnswer(projectId: number, id: number): Promise<void> {

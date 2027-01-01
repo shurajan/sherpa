@@ -83,8 +83,17 @@ def unanswered(conn, user_id: int, limit: int = 200) -> list[dict]:
 
 def waits(conn, project_id: int, log_id: int) -> bool:
     """Ждёт ли вопрос владельцев проекта: не закрыт и попал в список по одному из признаков."""
-    return conn.execute(f"SELECT 1 FROM query_log q WHERE q.id = %s AND q.project_id = %s AND {WAITING}",
-                        (log_id, project_id)).fetchone() is not None
+    return waiting(conn, project_id, log_id) is not None
+
+
+def waiting(conn, project_id: int, log_id: int) -> dict | None:
+    """Вопрос, который ждёт владельцев проекта, с тем, что человек получил в ответ: текст ответа,
+    источники с их текстом на момент ответа и комментарий. None — вопроса нет или он не ждёт."""
+    return conn.execute(
+        f"""SELECT q.id, q.question, q.answer, q.sources, q.comment FROM query_log q
+            WHERE q.id = %s AND q.project_id = %s AND {WAITING}""",
+        (log_id, project_id),
+    ).fetchone()
 
 
 def resolve(conn, project_id: int, log_id: int, user_id: int, resolution: str,

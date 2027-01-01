@@ -127,10 +127,10 @@ export default function UnansweredView({
               {replying === q.id && (
                 <ReplyForm
                   question={q}
+                  onSaved={onChanged}
                   onDone={() => {
                     setReplying(null);
                     setQuestions((list) => (list ?? []).filter((other) => other.id !== q.id));
-                    onChanged();
                   }}
                   onCancel={() => setReplying(null)}
                 />

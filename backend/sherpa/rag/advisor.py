@@ -1,4 +1,5 @@
-"""Советчик каталога: модель говорит, в каком проекте задать вопрос, и предлагает описание проекта.
+"""Советчик: модель говорит, в каком проекте задать вопрос, предлагает описание проекта и набросок
+ответа владельца на вопрос без ответа.
 
 Правила те же, что у агента: модель выбирает только из того, что нашёл код, и код это проверяет.
 Совет — не ответ по существу: он говорит, где спросить; ответ со ссылками даёт диалог проекта.
@@ -21,6 +22,9 @@ MAX_CALLS = 3
 DRAFT_DOCUMENTS = 60
 DRAFT_TERMS = 40
 MAX_EXAMPLES = 5
+# Сколько источников неудачного ответа и сколько знаков каждого модель читает, когда набрасывает ответ владельца
+COMPOSE_SOURCES = 6
+COMPOSE_SOURCE_CHARS = 1500
 
 ADVICE_PROMPT = """Ты помогаешь сотруднику найти в каталоге проект, в котором стоит задать его вопрос. \
 Проект — набор документов по одной теме с описанием от владельцев. Ниже — вопрос и проекты, \
@@ -80,6 +84,39 @@ DRAFT_PROMPT = """Ты помогаешь владельцу проекта с �
 Затем предложи до пяти примеров вопросов, на которые проект, судя по документам, отвечает.
 
 Ответ дай вызовом propose."""
+
+COMPOSE_PROMPT = """Ты помогаешь владельцу проекта с документами ответить на вопрос сотрудника, \
+на который ассистент ответил плохо. Ответ владельца станет записью «вопрос — ответ»: её увидят все \
+пользователи проекта, и ассистент будет на неё ссылаться.
+
+Ниже — вопрос сотрудника, его комментарий, ответ ассистента и фрагменты документов, на которые тот сослался.
+
+1. Перепиши вопрос так, чтобы он был понятен сам по себе и годился для всех: одна фраза, суть без \
+приветствий, имён, должностей и других личных подробностей.
+2. Набросай ответ — коротко и по существу, только по приведённым фрагментам. Не выдумывай того, чего в них \
+нет, и не пересказывай ответ ассистента, если фрагменты его не подтверждают. Если по фрагментам ответить \
+нельзя, оставь ответ пустым: владелец напишет его сам.
+3. Пиши на языке вопроса.
+
+Ответ дай вызовом propose."""
+
+COMPOSE_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "propose",
+            "description": "Предложить вопрос и набросок ответа для записи «вопрос — ответ».",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "question": {"type": "string", "description": "Вопрос одной фразой, без личных подробностей"},
+                    "answer": {"type": "string", "description": "Набросок ответа по фрагментам или пустая строка"},
+                },
+                "required": ["question", "answer"],
+            },
+        },
+    },
+]
 
 DRAFT_TOOLS = [
     {
@@ -247,3 +284,37 @@ def draft(llm, name: str, documents: list[dict], terms: list[dict], note: str | 
                 return None
     args = _from_text(msg.content)
     return clean_draft(args) if args else None
+
+
+def clean_composed(args: dict) -> dict | None:
+    """Набросок записи от модели: вопрос одной строкой и ответ. Без вопроса наброска нет;
+    пустой ответ — модель не нашла, из чего его составить."""
+    question = " ".join(str(args.get("question") or "").split())
+    if not question:
+        return None
+    return {"question": question, "answer": str(args.get("answer") or "").strip()}
+
+
+def compose(llm, asked: str, answer: str | None, sources: list[dict], comment: str | None) -> dict | None:
+    """Набросок записи «вопрос — ответ» по вопросу человека и тому, что ассистент для него нашёл:
+    его ответу и фрагментам, на которые он сослался. None — модель не справилась. Ничего не ищет
+    и не сохраняет: один вызов модели."""
+    lines = [f"Вопрос сотрудника: {asked}"]
+    if comment:
+        lines += ["", f"Комментарий сотрудника: {comment}"]
+    lines += ["", f"Ответ ассистента: {answer or 'ответа нет'}", "", "Фрагменты документов:"]
+    for s in sources[:COMPOSE_SOURCES]:
+        text = str(s.get("text") or "")[:COMPOSE_SOURCE_CHARS]
+        lines.append(f"- {s.get('title') or ''} — {s.get('path') or ''}: {text}")
+    if not sources:
+        lines.append("ассистент ни на что не сослался")
+    messages = [{"role": "system", "content": COMPOSE_PROMPT}, {"role": "user", "content": "\n".join(lines)}]
+    msg = _ask(llm, messages, COMPOSE_TOOLS).choices[0].message
+    for tc in msg.tool_calls or []:
+        if tc.function.name == "propose":
+            try:
+                return clean_composed(parse_args(tc.function.arguments))
+            except ToolProblem:
+                return None
+    args = _from_text(msg.content)
+    return clean_composed(args) if args else None

@@ -147,6 +147,11 @@ class ReplyRequest(AnswerRequest):
     answer_id: int | None = None
 
 
+class CheckRequest(BaseModel):
+    """Вопрос, которым владелец проверяет, что модель ответит теперь."""
+    question: str = Field(max_length=4000)
+
+
 class AdviceRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
 
