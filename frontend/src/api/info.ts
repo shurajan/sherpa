@@ -7,6 +7,8 @@ export interface Info {
   formats: string[];
   /** Даёт ли каталог совет модели: какой проект подходит вопросу. */
   advice: boolean;
+  /** За сколько последних дней считаются вопросы проекта и ссылки на записи «вопрос — ответ». */
+  popularity_days: number;
 }
 
 export async function fetchInfo(): Promise<Info> {

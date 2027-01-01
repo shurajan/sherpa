@@ -2081,6 +2081,57 @@ textarea.field {
   color: var(--color-text-muted);
 }
 
+/* --- Вопросы и ответы: знания проекта, которые пишут владельцы --- */
+
+.answer-item {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+}
+
+.answer-new {
+  border-color: var(--color-accent);
+  margin-bottom: var(--space-6);
+}
+
+.answer-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.answer-question {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--font-size-control);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.answer-text {
+  margin: var(--space-2) 0 var(--space-3);
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.answer-form .field-label:first-child {
+  margin-top: 0;
+}
+
+.answer-form-actions {
+  display: flex;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.answer-confirm {
+  margin-top: var(--space-4);
+}
+
 /* --- Контекст команды: справка и словарь --- */
 
 .context-lead {

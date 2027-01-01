@@ -197,6 +197,56 @@ class SavedConversationTests(ChatCase):
         self.assertIn(ANSWER, asked)
 
 
+class CitedCountTests(ChatCase):
+    """Сколько ответов сослалось на запись: по нему владелец видит, какие записи работают."""
+
+    def cite(self, client=None):
+        done = self.ask("Когда сдавать отчёт?", reply(tool_calls=[call("search", {"query": "срок отчёта"})]),
+                        reply(f"Через 30 дней [#{self.current()['fragment_id']}]."), client=client)[-1]
+        self.assertEqual(done["type"], "done", done)
+        return done["log_id"]
+
+    def current(self) -> dict:
+        return next(a for a in self.one.get(self.url).json() if a["id"] == self.entry["id"])
+
+    def test_new_entry_is_not_cited(self):
+        self.assertEqual(self.entry["cited"], 0)
+
+    def test_every_answer_that_cited_the_entry_counts(self):
+        self.describe(self.one, self.project, "Сроки отчётности")
+        self.open_project(self.one, self.project)
+        self.cite()
+        self.cite(self.two)
+        self.assertEqual(self.current()["cited"], 2)
+
+    def test_answer_that_saw_but_did_not_cite_does_not_count(self):
+        self.ask("Когда сдавать отчёт?", reply(tool_calls=[call("search", {"query": "срок отчёта"})]),
+                 reply("В загруженных документах ответ не найден."))
+        self.assertEqual(self.current()["cited"], 0)
+
+    def test_count_survives_a_change_of_the_entry(self):
+        """Ссылки считаются по номеру записи: у изменённой записи фрагмент уже другой."""
+        self.cite()
+        self.one.put(f"{self.url}/{self.entry['id']}", json={"question": QUESTION, "answer": "В течение 45 дней."})
+        self.assertEqual(self.current()["cited"], 1)
+        self.cite()
+        self.assertEqual(self.current()["cited"], 2)
+
+    def test_old_answers_do_not_count(self):
+        log_id = self.cite()
+        self.run_sql("UPDATE query_log SET created_at = now() - interval '31 days' WHERE id = %s", (log_id,))
+        self.assertEqual(self.current()["cited"], 0)
+
+    def test_another_entry_is_counted_apart(self):
+        other = self.add("Какая комиссия за перевод?", "Комиссия — 1 %.")
+        self.cite()
+        cited = {a["id"]: a["cited"] for a in self.one.get(self.url).json()}
+        self.assertEqual(cited, {self.entry["id"]: 1, other["id"]: 0})
+
+    def test_days_are_named_by_the_server(self):
+        self.assertEqual(self.one.get("/api/info").json()["popularity_days"], 30)
+
+
 class CatalogTests(ChatCase):
     def test_project_is_found_in_the_catalog_by_its_entry(self):
         self.describe(self.one, self.project, "Правила расчётов")

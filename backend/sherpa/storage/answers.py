@@ -9,6 +9,7 @@
 один и тот же текст, и ответ, сославшийся на прежнюю редакцию записи, показывает её такой, какой
 она была.
 """
+from .. import config
 from ..errors import ProjectError
 from .connection import to_pgvector
 from .projects import ANSWERS_DOC
@@ -17,8 +18,16 @@ QUESTION_MAX_CHARS = 500
 # Запись — один фрагмент, не длиннее фрагмента документа (ingest.chunker.MAX_CHARS)
 ANSWER_MAX_CHARS = 2500
 
+# cited — сколько ответов сослалось на запись за последние дни. Считается из журнала по номеру записи
+# в источниках ответа, а не по номеру фрагмента: фрагмент меняется при каждой правке. Считаются ответы
+# всем, кто спрашивал, и владельцам тоже: в личном проекте других спрашивающих нет.
 _SELECT = """SELECT a.id, a.project_id, a.chunk_id, a.kind, a.lang, a.created_at, a.updated_at,
-                    c.path AS question, c.text AS answer, cu.name AS created_by, uu.name AS updated_by
+                    c.path AS question, c.text AS answer, cu.name AS created_by, uu.name AS updated_by,
+                    (SELECT count(*) FROM query_log q
+                     WHERE q.project_id = a.project_id
+                       AND q.created_at > now() - make_interval(days => %(days)s)
+                       AND jsonb_typeof(q.sources) = 'array'
+                       AND q.sources @> jsonb_build_array(jsonb_build_object('answer_id', a.id))) AS cited
              FROM answers a JOIN chunks c ON c.id = a.chunk_id
              LEFT JOIN users cu ON cu.id = a.created_by
              LEFT JOIN users uu ON uu.id = a.updated_by"""
@@ -46,12 +55,13 @@ def embed_text(question: str, answer: str) -> str:
 
 def list_for_project(conn, project_id: int) -> list[dict]:
     """Записи проекта, сначала новые."""
-    return conn.execute(f"{_SELECT} WHERE a.project_id = %s ORDER BY a.created_at DESC, a.id DESC",
-                        (project_id,)).fetchall()
+    return conn.execute(f"{_SELECT} WHERE a.project_id = %(project)s ORDER BY a.created_at DESC, a.id DESC",
+                        {"project": project_id, "days": config.POPULARITY_DAYS}).fetchall()
 
 
 def get(conn, project_id: int, answer_id: int) -> dict | None:
-    return conn.execute(f"{_SELECT} WHERE a.project_id = %s AND a.id = %s", (project_id, answer_id)).fetchone()
+    return conn.execute(f"{_SELECT} WHERE a.project_id = %(project)s AND a.id = %(id)s",
+                        {"project": project_id, "id": answer_id, "days": config.POPULARITY_DAYS}).fetchone()
 
 
 def _document(conn, project_id: int) -> str:

@@ -17,8 +17,11 @@ export interface ProjectInfo {
   model_lost: boolean;
   audience: Audience;
   role: Role;
+  /** Загруженные документы и их фрагменты. */
   documents: number;
   chunks: number;
+  /** Записи «вопрос — ответ»: знания проекта, которые пишут владельцы. */
+  answers: number;
   /** Сколько вопросов без ответа ждут владельца; пользователю проекта — всегда 0. */
   unanswered: number;
 }

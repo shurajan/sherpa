@@ -30,6 +30,8 @@ def info(request: Request):
         "embed_model": config.EMBED_MODEL,
         "formats": sorted(convert.SUPPORTED),
         "advice": config.CATALOG_ADVICE,   # даёт ли каталог совет модели
+        # За сколько последних дней считаются люди и вопросы проекта и ссылки на записи «вопрос — ответ»
+        "popularity_days": config.POPULARITY_DAYS,
     }
 
 

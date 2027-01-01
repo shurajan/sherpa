@@ -21,6 +21,7 @@ export default function ProjectPage({
         <div className="page-meta">
           <span>{documentsLabel(project.documents)}</span>
           {project.chunks > 0 && <span>{t("fragments.count", { count: project.chunks })}</span>}
+          {project.answers > 0 && <span>{t("answers.count", { count: project.answers })}</span>}
           <span>{t("page.model", { model: project.model_title })}</span>
         </div>
         {children}

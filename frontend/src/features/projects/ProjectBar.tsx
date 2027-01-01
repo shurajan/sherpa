@@ -3,13 +3,14 @@ import Icon from "../../shared/Icon";
 import type { ProjectInfo } from "./api";
 
 /** Что показано в центре вкладки проекта. */
-export type ProjectView = "chat" | "documents" | "context" | "access" | "model" | "about";
+export type ProjectView = "chat" | "documents" | "answers" | "context" | "access" | "model" | "about";
 
 /** Страницы владельца: пользователю проекта они не открываются. */
 export const OWNER_VIEWS: ProjectView[] = ["context", "access", "model"];
 
 const PAGE: Record<Exclude<ProjectView, "chat">, Key> = {
   documents: "project.documents",
+  answers: "project.answers",
   context: "project.context",
   access: "project.access",
   model: "project.model",

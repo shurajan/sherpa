@@ -8,6 +8,7 @@ import ConversationsList from "./features/chat/ConversationsList";
 import Dialog from "./features/chat/Dialog";
 import SourcePanel from "./features/chat/SourcePanel";
 import { useChat } from "./features/chat/useChat";
+import AnswersView from "./features/answers/AnswersView";
 import ContextView from "./features/context/ContextView";
 import { useProjectContext } from "./features/context/useProjectContext";
 import AddDocuments from "./features/documents/AddDocuments";
@@ -115,7 +116,8 @@ export default function Workspace({
   }
 
   const embedMismatch = !!info && project.embed_model !== info.embed_model;
-  const empty = project.documents === 0;
+  // Спрашивать можно и без документов, если в проекте есть записи «вопрос — ответ»
+  const empty = project.documents === 0 && project.answers === 0;
   const fresh = chat.turns.length === 0 && !chat.loading;
   const conversation = chat.conversations.find((c) => c.id === chat.activeId);
   const sourceTurn = chat.openTurn !== null ? chat.turns[chat.openTurn] : null;
@@ -237,6 +239,8 @@ export default function Workspace({
               <AccessView project={project} access={access} reloadProjects={reloadProjects} />
             ) : view === "about" ? (
               <AboutView project={project} access={access} onExample={putExample} />
+            ) : view === "answers" ? (
+              <AnswersView project={project} days={info?.popularity_days ?? null} reloadProjects={reloadProjects} />
             ) : view === "documents" ? (
               <DocumentsView
                 project={project}

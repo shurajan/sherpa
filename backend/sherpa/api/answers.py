@@ -30,6 +30,7 @@ def answer_json(row: dict, owner: bool) -> dict:
         "kind": row["kind"],
         "lang": row["lang"],
         "fragment_id": row["chunk_id"],   # под этим номером на запись ссылаются ответы
+        "cited": row["cited"],            # сколько ответов сослалось на запись за последние дни
         "created_at": iso(row["created_at"]),
         "updated_at": iso(row["updated_at"]),
         "created_by": row["created_by"] if owner else None,
