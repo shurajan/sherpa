@@ -22,12 +22,20 @@ VISIBLE = """(p.audience = 'all'
                          WHERE m.project_id = p.id AND m.user_id = %(user)s
                            AND (m.role = 'owner' OR p.audience = 'listed')))"""
 
+# Тип служебного документа проекта: его фрагменты — записи «вопрос — ответ» (storage.answers).
+# Это не загруженный документ: в списках и счётчиках документов его нет.
+ANSWERS_DOC = "project_answer"
+# Документ d загружен человеком
+UPLOADED = f"d.doc_type <> '{ANSWERS_DOC}'"
+
+# documents и chunks — загруженные документы и их фрагменты, answers — записи «вопрос — ответ».
 # unanswered — сколько вопросов без ответа ждут владельца; пользователю проекта число не сообщается
 _SUMMARY = f"""SELECT p.id, p.name, p.created_at, p.embed_model, p.llm_model, p.audience,
                       CASE WHEN {OWNED} THEN 'owner' ELSE 'user' END AS role,
-                      (SELECT count(*) FROM documents d WHERE d.project_id = p.id) AS documents,
+                      (SELECT count(*) FROM documents d WHERE d.project_id = p.id AND {UPLOADED}) AS documents,
                       (SELECT count(*) FROM chunks c JOIN documents d ON d.id = c.doc_id
-                       WHERE d.project_id = p.id) AS chunks,
+                       WHERE d.project_id = p.id AND {UPLOADED}) AS chunks,
+                      (SELECT count(*) FROM answers a WHERE a.project_id = p.id) AS answers,
                       CASE WHEN {OWNED} THEN (SELECT count(*) FROM query_log q
                                               WHERE q.project_id = p.id AND {WAITING}) ELSE 0 END AS unanswered
                FROM projects p"""

@@ -26,6 +26,8 @@ IDP_URL = "http://idp.test"
 logging.getLogger("sherpa.auth").setLevel(logging.CRITICAL)
 # То же — сбои подставных моделей в тестах каталога
 logging.getLogger("sherpa.catalog").setLevel(logging.CRITICAL)
+# И отказ сервиса эмбеддингов при сохранении записи «вопрос — ответ»
+logging.getLogger("sherpa.answers").setLevel(logging.CRITICAL)
 
 
 class MemoryStore:

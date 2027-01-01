@@ -8,7 +8,7 @@ import re
 from unittest.mock import patch
 
 from sherpa import config, main
-from sherpa.storage import connection, conversations, documents, projects, query_log
+from sherpa.storage import answers, connection, conversations, documents, projects, query_log
 from tests.support import DbCase, call, reply
 
 NOT_FOUND, REFUSED = 404, 403
@@ -19,7 +19,8 @@ SEE, OWN, PERSONAL = "see", "own", "personal"
 
 
 class AccessCase(DbCase):
-    """Проект user1 со всем, что у проекта бывает: документ, словарь, справка, описание, диалог с ответом."""
+    """Проект user1 со всем, что у проекта бывает: документ, словарь, справка, описание, диалог с ответом,
+    запись «вопрос — ответ»."""
 
     def setUp(self):
         super().setUp()
@@ -38,6 +39,8 @@ class AccessCase(DbCase):
         # Вопрос пользователя без ответа и запись о человеке — то, что называют адреса людей и разбора вопросов
         self.person = self.add_person(self.one, self.project, "user", email="later@sherpa.test")[-1]["id"]
         self.unanswered = self.log_question(self.project, self.id2, "вопрос без ответа")
+        self.answer = self.one.post(f"/api/projects/{self.project}/answers",
+                                    json={"question": "Срок отчёта?", "answer": "30 дней."}).json()["id"]
 
     def snapshot(self) -> dict:
         """Состояние всего, что принадлежит проекту: после запросов без права оно должно остаться прежним."""
@@ -47,6 +50,7 @@ class AccessCase(DbCase):
                 "project": projects.get(conn, self.project, self.id1),
                 "about": projects.about(conn, self.project),
                 "documents": documents.list_for_project(conn, self.project),
+                "answers": answers.list_for_project(conn, self.project),
                 "glossary": conn.execute("SELECT term FROM glossary WHERE project_id = %s", (self.project,)).fetchall(),
                 "note": conn.execute("SELECT note FROM projects WHERE id = %s", (self.project,)).fetchone(),
                 "people": conn.execute("SELECT user_id, email, role FROM project_people WHERE project_id = %s "
@@ -67,6 +71,7 @@ class AccessCase(DbCase):
             ("GET", "/api/documents/{doc_id}/chunks"): (SEE, {}),
             ("GET", "/api/chunks/{chunk_id}"): (SEE, {}),
             ("GET", "/api/projects/{project_id}/about"): (SEE, {}),
+            ("GET", "/api/projects/{project_id}/answers"): (SEE, {}),
             ("GET", "/api/projects/{project_id}/conversations"): (SEE, {}),
             ("GET", "/api/conversations/{conversation_id}"): (PERSONAL, {}),
             ("PATCH", "/api/conversations/{conversation_id}"): (PERSONAL, {"json": {"title": "Захвачен"}}),
@@ -89,6 +94,9 @@ class AccessCase(DbCase):
             ("DELETE", "/api/projects/{project_id}/glossary"): (OWN, {}),
             ("PUT", "/api/projects/{project_id}/note"): (OWN, {"files": {"file": ("n.txt", b"note")}}),
             ("DELETE", "/api/projects/{project_id}/note"): (OWN, {}),
+            ("POST", "/api/projects/{project_id}/answers"): (OWN, {"json": {"question": "Захвачен?", "answer": "Да."}}),
+            ("PUT", "/api/projects/{project_id}/answers/{answer_id}"): (OWN, {"json": {"question": "Захвачен?", "answer": "Да."}}),
+            ("DELETE", "/api/projects/{project_id}/answers/{answer_id}"): (OWN, {}),
             ("DELETE", "/api/documents/{doc_id}"): (OWN, {}),
             ("DELETE", "/api/conversations/{conversation_id}"): (PERSONAL, {}),
             ("DELETE", "/api/projects/{project_id}"): (OWN, {}),
@@ -96,7 +104,8 @@ class AccessCase(DbCase):
 
     def fill(self, path: str) -> str:
         ids = {"project_id": self.project, "doc_id": self.doc, "chunk_id": self.chunk,
-               "conversation_id": self.conversation, "person_id": self.person, "log_id": self.unanswered}
+               "conversation_id": self.conversation, "person_id": self.person, "log_id": self.unanswered,
+               "answer_id": self.answer}
         return re.sub(r"\{(\w+)\}", lambda m: str(ids[m.group(1)]), path)
 
     def fatal(self, client, body: dict) -> str:

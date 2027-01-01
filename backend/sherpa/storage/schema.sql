@@ -116,6 +116,8 @@ CREATE TABLE IF NOT EXISTS documents (
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS lang text NOT NULL DEFAULT 'ru';
 
 CREATE INDEX IF NOT EXISTS documents_project_idx ON documents (project_id);
+-- Служебный документ с записями «вопрос — ответ» (тип project_answer) у проекта один
+CREATE UNIQUE INDEX IF NOT EXISTS documents_answers_idx ON documents (project_id) WHERE doc_type = 'project_answer';
 
 -- Фрагменты: один пункт или статья = одна строка
 CREATE TABLE IF NOT EXISTS chunks (
@@ -134,6 +136,24 @@ CREATE TABLE IF NOT EXISTS chunks (
 
 CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin (tsv);
 CREATE INDEX IF NOT EXISTS chunks_doc_idx ON chunks (doc_id, seq);
+
+-- Записи «вопрос — ответ»: знания проекта, которые пишут его владельцы. Сама запись — фрагмент
+-- служебного документа проекта (тип project_answer): вопрос лежит в path, ответ — в text, поэтому поиск
+-- и проверка ссылок находят запись так же, как пункт документа. Здесь — то, чего у фрагмента нет.
+-- Правка записи заменяет фрагмент новым: номер фрагмента всегда значит один и тот же текст.
+CREATE TABLE IF NOT EXISTS answers (
+  id          bigserial PRIMARY KEY,
+  project_id  bigint NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  chunk_id    bigint NOT NULL UNIQUE REFERENCES chunks(id) ON DELETE CASCADE,
+  kind        text NOT NULL DEFAULT 'clarification',   -- clarification: разъяснение владельца
+  lang        text NOT NULL DEFAULT 'ru',              -- язык записи, как у документа: ru / en
+  created_by  bigint REFERENCES users(id) ON DELETE SET NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_by  bigint REFERENCES users(id) ON DELETE SET NULL,
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS answers_project_idx ON answers (project_id, id);
 
 -- Диалог: вопросы и ответы по одному проекту, к которым можно вернуться.
 -- Сами вопросы и ответы лежат в журнале (query_log) и ссылаются на диалог.

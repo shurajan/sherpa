@@ -80,5 +80,11 @@
   "people.entry_not_found": "The entry was not found: the person may already have been removed from the project",
   "unanswered.not_found": "The question was not found: it may already have been resolved",
   "draft.no_documents": "To get a suggested description, add documents to the project",
-  "draft.failed": "The model could not suggest a description. Try again or write it yourself."
+  "draft.failed": "The model could not suggest a description. Try again or write it yourself.",
+  "answers.not_found": "Entry not found: it may have been deleted already",
+  "answers.no_question": "Write the question",
+  "answers.no_answer": "Write the answer",
+  "answers.question_too_long": "The question is longer than {limit} characters: it has {length} now. Keep only its point",
+  "answers.answer_too_long": "The answer is longer than {limit} characters: it has {length} now. Shorten it or upload the explanation as a document",
+  "answers.embed_failed": "The entry was not saved: the embeddings service did not respond. Try again"
 }

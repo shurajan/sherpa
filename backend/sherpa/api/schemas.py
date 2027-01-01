@@ -120,6 +120,13 @@ class RoleRequest(BaseModel):
     role: Literal["owner", "user"]
 
 
+class AnswerRequest(BaseModel):
+    """Запись «вопрос — ответ». Пределы здесь — от случайной вставки файла; настоящие длины
+    проверяет storage.answers.clean и объясняет владельцу словами."""
+    question: str = Field(max_length=4000)
+    answer: str = Field(max_length=20000)
+
+
 class AdviceRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
 

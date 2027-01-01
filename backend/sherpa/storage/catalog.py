@@ -6,7 +6,7 @@
 """
 import re
 
-from .projects import OWNED, VISIBLE
+from .projects import OWNED, UPLOADED, VISIBLE
 
 Scope = tuple[str, dict]
 
@@ -27,7 +27,7 @@ def cards(conn, user_id: int, scope: Scope, ids: list[int] | None = None) -> lis
     return conn.execute(
         f"""SELECT p.id, p.name, p.description, p.examples, p.audience, p.created_at, p.docs_changed_at,
                    CASE WHEN {OWNED} THEN 'owner' ELSE 'user' END AS role,
-                   (SELECT count(*) FROM documents d WHERE d.project_id = p.id) AS documents,
+                   (SELECT count(*) FROM documents d WHERE d.project_id = p.id AND {UPLOADED}) AS documents,
                    (SELECT coalesce(array_agg(u.name ORDER BY m.added_at, m.id), '{{}}')
                     FROM project_people m JOIN users u ON u.id = m.user_id
                     WHERE m.project_id = p.id AND m.role = 'owner') AS owners,

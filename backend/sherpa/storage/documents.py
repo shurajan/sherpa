@@ -3,24 +3,30 @@ import re
 
 from . import projects
 from .connection import to_pgvector
-from .projects import OWNED, VISIBLE
+from .projects import OWNED, UPLOADED, VISIBLE
 
 
 def list_for_project(conn, project_id: int) -> list[dict]:
+    """Загруженные документы проекта. Служебного документа с записями «вопрос — ответ» среди них нет."""
     return conn.execute(
-        """SELECT d.id, d.title, d.doc_type, d.issuer, d.number, d.edition_date, d.source_file, d.lang,
+        f"""SELECT d.id, d.title, d.doc_type, d.issuer, d.number, d.edition_date, d.source_file, d.lang,
                   d.added_at, u.name AS added_by,
                   (SELECT count(*) FROM chunks c WHERE c.doc_id = d.id) AS chunks
            FROM documents d LEFT JOIN users u ON u.id = d.added_by
-           WHERE d.project_id = %s ORDER BY d.title, d.id""",
+           WHERE d.project_id = %s AND {UPLOADED} ORDER BY d.title, d.id""",
         (project_id,),
     ).fetchall()
 
 
 def languages(conn, project_id: int) -> list[str]:
-    """На каких языках документы проекта: от этого зависит, на каком языке модель ищет."""
-    rows = conn.execute("SELECT DISTINCT lang FROM documents WHERE project_id = %s ORDER BY lang",
-                        (project_id,)).fetchall()
+    """На каких языках документы проекта и его записи «вопрос — ответ»: от этого зависит,
+    на каком языке модель ищет."""
+    rows = conn.execute(
+        f"""SELECT d.lang FROM documents d WHERE d.project_id = %(id)s AND {UPLOADED}
+            UNION SELECT a.lang FROM answers a WHERE a.project_id = %(id)s
+            ORDER BY lang""",
+        {"id": project_id},
+    ).fetchall()
     return [row["lang"] for row in rows]
 
 
@@ -31,10 +37,11 @@ def project_of(conn, doc_id: str) -> int | None:
 
 
 def delete(conn, doc_id: str, user_id: int) -> bool:
-    """Удаляет документ проекта, если пользователь — его владелец; каскадом — фрагменты с эмбеддингами."""
+    """Удаляет документ проекта, если пользователь — его владелец; каскадом — фрагменты с эмбеддингами.
+    Служебный документ так не удалить: его записи удаляются по одной (storage.answers)."""
     row = conn.execute(
         f"""DELETE FROM documents d USING projects p
-            WHERE d.id = %(id)s AND p.id = d.project_id AND {OWNED} RETURNING d.project_id""",
+            WHERE d.id = %(id)s AND p.id = d.project_id AND {OWNED} AND {UPLOADED} RETURNING d.project_id""",
         {"id": doc_id, "user": user_id},
     ).fetchone()
     if row is None:
@@ -112,7 +119,8 @@ def update_metadata(conn, project_id: int, source_file: str, meta: dict) -> int:
 def chunks(conn, doc_id: str, user_id: int) -> list[dict] | None:
     """Оглавление документа: его фрагменты по порядку, без текста. None — документа нет или проект не виден."""
     found = conn.execute(
-        f"SELECT 1 FROM documents d JOIN projects p ON p.id = d.project_id WHERE d.id = %(id)s AND {VISIBLE}",
+        f"""SELECT 1 FROM documents d JOIN projects p ON p.id = d.project_id
+            WHERE d.id = %(id)s AND {VISIBLE} AND {UPLOADED}""",
         {"id": doc_id, "user": user_id},
     ).fetchone()
     if found is None:
