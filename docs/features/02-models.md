@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Статус | реализовано |
-| Код | `backend/sherpa/llm.py` (`llm_client`, `embed_client`, `embed`, `rate_limit_retry`), `backend/sherpa/config.py` |
+| Код | `backend/sherpa/llm.py` (`chat_client`, `embed_client`, `embed`, `rate_limit_retry`), `backend/sherpa/config.py` |
 | Зависит от | [01](01-environment.md) |
 
 ## Зачем
@@ -12,10 +12,12 @@ Sherpa использует две модели: LLM с вызовом инст�
 
 ## Поведение
 
-- Адрес, ключ и имя модели задаются в `.env` отдельно для LLM и для эмбеддингов. Если `EMBED_BASE_URL` и `EMBED_API_KEY` не заданы, берутся значения `LLM_*`.
+- **Модели подключаются в `models.toml`:** модели для ответов — разделами `[[models]]` ([18](18-model-choice.md)), модель эмбеддингов — разделом `[embeddings]`. У каждой свои адрес, имя и ключ. Ключи лежат в `.env`: `models.toml` называет только имя переменной (`api_key_env`).
 - LLM и эмбеддинги могут жить на разных серверах: например, эмбеддинги локально, LLM на внутреннем inference.
-- **LLM меняется в любой момент**: поправьте `.env` и перезапустите сервер, проекты перезагружать не нужно.
-- **Модель эмбеддингов меняется вместе с проектами**: векторы разных моделей несравнимы. Проект помнит, с какой моделью он создан. После смены `EMBED_MODEL` интерфейс показывает в старом проекте предупреждение, чат по нему отказывается отвечать, а документы в него не добавляются — нужен новый проект ([05](05-project.md)).
+- **LLM меняется в любой момент**: поправьте `models.toml` и перезапустите сервер, проекты перезагружать не нужно.
+- **Моделей для ответов может быть несколько:** из каталога владельцы проектов выбирают свою ([18](18-model-choice.md)). Без `models.toml` модель одна — `qwen3:14b` на локальном Ollama, эмбеддинги — `bge-m3` там же.
+- **Локальная модель из файла GGUF** запускается через `llama-server`; как и с какими параметрами — в [local-model-tests.md](../local-model-tests.md).
+- **Модель эмбеддингов меняется вместе с проектами**: векторы разных моделей несравнимы. Проект помнит, с какой моделью он создан. После смены модели эмбеддингов интерфейс показывает в старом проекте предупреждение, чат по нему отказывается отвечать, а документы в него не добавляются — нужен новый проект ([05](05-project.md)).
 - На ответ `429 Too Many Requests` клиенты повторяют запрос сами; в чате и в окне загрузки видна заметка о паузе.
 
 ## Как устроено
@@ -24,7 +26,26 @@ Sherpa использует две модели: LLM с вызовом инст�
 
 Эмбеддинги считаются пачками по 16 текстов (`llm.embed`).
 
+Раздел `[embeddings]` в `models.toml` читает `config.py`:
+
+```toml
+[embeddings]
+model = "bge-m3"
+base_url = "http://localhost:11434/v1"
+# api_key_env = "EMBED_API_KEY"     # имя переменной с ключом в .env; локальной модели ключ не нужен
+```
+
+| Поле | Если не задано |
+|---|---|
+| `model` | `bge-m3` |
+| `base_url` | адрес Ollama `http://localhost:11434/v1` |
+| `api_key_env` | ключа нет. Названная переменная обязана быть в `.env`: иначе сервер не запускается |
+
+Переменные окружения `EMBED_MODEL`, `EMBED_BASE_URL`, `EMBED_API_KEY` важнее файла — для разового запуска и тестов. Без каталога моделей так же действуют `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`.
+
 ## Варианты подключения
+
+Ниже — что вписать в `models.toml`; образец со всеми вариантами — `models.example.toml`.
 
 ### Ollama (по умолчанию)
 
@@ -41,27 +62,36 @@ ollama pull qwen3:14b     # LLM с вызовом инструментов
 
 Вкладка Developer → Start Server (порт 1234). Загрузите LLM с поддержкой инструментов и модель эмбеддингов:
 
-```bash
-LLM_BASE_URL=http://localhost:1234/v1
-LLM_API_KEY=lm-studio
-LLM_MODEL=qwen/qwen3.8-27b                     # идентификатор из списка моделей
-EMBED_BASE_URL=http://localhost:1234/v1
-EMBED_API_KEY=lm-studio
-EMBED_MODEL=...                                # идентификатор bge-m3 из того же списка
+```toml
+[[models]]
+id = "qwen-27b"
+model = "qwen/qwen3.8-27b"                     # идентификатор из списка моделей
+title = "Qwen 3.8 27B"
+base_url = "http://localhost:1234/v1"
+
+[embeddings]
+model = "..."                                  # идентификатор bge-m3 из того же списка
+base_url = "http://localhost:1234/v1"
 ```
 
 Точные идентификаторы: `curl http://localhost:1234/v1/models`. Длина контекста задаётся при загрузке модели — не меньше 16 тысяч. Для эмбеддингов берите bge-m3, а не nomic-embed-text: nomic обучена преимущественно на английском и на русских юридических текстах даёт почти случайную векторную выдачу.
 
 ### Cloud.ru Foundation Models
 
-Ключ создаётся в консоли (AI Factory → Foundation Models → API-ключи) и показывается один раз. Храните его только в `.env`.
+Ключ создаётся в консоли (AI Factory → Foundation Models → API-ключи) и показывается один раз. Храните его только в `.env`: в `models.toml` — имя переменной.
 
-```bash
-LLM_BASE_URL=https://foundation-models.api.cloud.ru/v1
-LLM_API_KEY=...                              # ваш ключ
-LLM_MODEL=GigaChat/GigaChat-4-708B-A41       # или Qwen из каталога
-EMBED_BASE_URL=https://foundation-models.api.cloud.ru/v1
-EMBED_MODEL=BAAI/bge-m3                      # EMBED_API_KEY не задан — берётся LLM_API_KEY
+```toml
+[[models]]
+id = "gigachat"
+model = "GigaChat/GigaChat-4-708B-A41"       # или другая модель из каталога Cloud.ru
+title = "GigaChat"
+base_url = "https://foundation-models.api.cloud.ru/v1"
+api_key_env = "GIGACHAT_API_KEY"             # сам ключ — в .env: GIGACHAT_API_KEY=...
+
+[embeddings]
+model = "BAAI/bge-m3"
+base_url = "https://foundation-models.api.cloud.ru/v1"
+api_key_env = "EMBED_API_KEY"
 ```
 
 - **Лимит частоты.** При плотной работе API отвечает 429 (окно около минуты). Загрузка большого набора документов из-за этого просто идёт медленнее.
@@ -69,10 +99,12 @@ EMBED_MODEL=BAAI/bge-m3                      # EMBED_API_KEY не задан —
 
 ### Внутренний inference
 
-```bash
-LLM_BASE_URL=https://inference.example.local/v1
-LLM_API_KEY=...
-LLM_MODEL=...
+```toml
+[[models]]
+id = "inference"
+model = "..."
+base_url = "https://inference.example.local/v1"
+api_key_env = "INFERENCE_API_KEY"
 ```
 
 ## Проверка
@@ -83,10 +115,10 @@ LLM_MODEL=...
 
 | Симптом | Причина |
 |---|---|
-| `Connection refused` при вопросе или загрузке документов | Не запущен сервер моделей или неверный `LLM_BASE_URL` / `EMBED_BASE_URL` |
+| `Connection refused` при вопросе или загрузке документов | Не запущен сервер моделей или неверный `base_url` в `models.toml` |
 | Модель отвечает без поиска или без ссылок | Мал контекст (см. Ollama выше) или модель слабо работает с инструментами |
 | Модель сообщает, что не поддерживает tools | Выберите модель с поддержкой инструментов |
-| «Проект создан с моделью эмбеддингов …» | Сменили `EMBED_MODEL`: создайте новый проект и добавьте документы заново |
+| «Проект создан с моделью эмбеддингов …» | Сменили модель эмбеддингов: создайте новый проект и добавьте документы заново |
 | `429 Too Many Requests` дошёл до пользователя | Лимит не снялся за все повторы: повторите через минуту |
 | `invalid api key secret` от Cloud.ru | Ключ скопирован не полностью: перевыпустите и скопируйте целиком |
 

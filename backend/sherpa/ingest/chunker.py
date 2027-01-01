@@ -90,9 +90,18 @@ class Chunk:
     text: str
 
 
+# Строка, набранная курсивом целиком: «_Article 1_» — так PDF Официального журнала ЕС отдаёт номера статей
+_ITALIC_LINE = re.compile(r"^([_*])((?:(?!\1).)+)\1$")
+
+
 def _plain(line: str) -> str:
-    """Строка без разметки жирного шрифта — для распознавания структуры."""
-    return re.sub(r"\*\*|__", "", line).strip()
+    """Строка без разметки жирного шрифта и курсива во всю строку — для распознавания структуры.
+
+    Курсив внутри строки остаётся: подчёркивание бывает частью слова.
+    """
+    line = re.sub(r"\*\*|__", "", line).strip()
+    italic = _ITALIC_LINE.match(line)
+    return italic.group(2).strip() if italic else line
 
 
 def split(markdown: str, lang: str = "ru") -> tuple[str | None, list[Chunk]]:

@@ -2,7 +2,7 @@
 
 Новый диалог создаёт первый вопрос (api.chat): отдельного маршрута создания нет.
 """
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from ..rag import search
 from ..storage import conversations
@@ -25,7 +25,7 @@ def list_conversations(project_id: int, user: dict = Depends(current_user)):
 
 
 @router.get("/conversations/{conversation_id}")
-def get_conversation(conversation_id: int, user: dict = Depends(current_user)):
+def get_conversation(conversation_id: int, request: Request, user: dict = Depends(current_user)):
     with db() as conn:
         found = conversations.get(conn, conversation_id, user["id"])
         if found is None:
@@ -33,7 +33,7 @@ def get_conversation(conversation_id: int, user: dict = Depends(current_user)):
         turns = conversations.turns(conn, conversation_id)
         cited = [s["id"] for turn in turns for s in turn["sources"] or []]
         alive = search.existing_ids(conn, found["project_id"], cited)
-        return {**conversation_json(found), "turns": [turn_json(t, alive) for t in turns]}
+        return {**conversation_json(found), "turns": [turn_json(t, alive, request.app.state.models) for t in turns]}
 
 
 @router.patch("/conversations/{conversation_id}")

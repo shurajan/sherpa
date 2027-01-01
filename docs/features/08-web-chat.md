@@ -44,7 +44,8 @@
 |---|---|
 | `/api/auth/login`, `…/callback`, `…/logout`, `…/info` | Вход и выход, см. [15](15-users-and-login.md) |
 | `GET /api/me` | Кто вошёл: номер, имя, почта |
-| `GET /api/info` | Модель, модель эмбеддингов, поддерживаемые форматы |
+| `GET /api/info` | Модель по умолчанию, модель эмбеддингов, поддерживаемые форматы |
+| `GET /api/models`, `/api/projects/{id}/models`, `…/model`, `…/model/check` | Каталог моделей и модель проекта, см. [18](18-model-choice.md) |
 | `POST /api/chat` | Вопрос → поток событий SSE |
 | `/api/projects/{id}/conversations`, `/api/conversations/{id}` | Диалоги проекта, см. [10](10-conversations.md) |
 | `/api/projects/{id}/context`, `…/glossary`, `…/note` | Словарь и справка проекта, см. [11](11-team-context.md) |
@@ -57,7 +58,7 @@
 
 | Событие | Поля |
 |---|---|
-| `done` | `answer`, `sources`, `unknown_citations`, `log_id`, `conversation` — диалог, в который записан ответ |
+| `done` | `answer`, `sources`, `unknown_citations`, `log_id`, `model` — название ответившей модели, `conversation` — диалог, в который записан ответ |
 | `fatal` | `message` — ответа не будет: нет проекта, диалога или документов, недоступна база или модель |
 
 Агент работает в отдельном потоке, события идут клиенту по мере появления (`api/sse.py`, `stream`). Любая ошибка превращается в событие `fatal`, и поток всегда закрывается.

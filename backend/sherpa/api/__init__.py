@@ -3,11 +3,11 @@
 Без входа отвечают только адреса /api/auth. Остальные собраны в private: у него проверка сессии
 стоит на всём наборе сразу, поэтому новый маршрут не может оказаться открытым по забывчивости.
 """
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from .. import config
 from ..ingest import convert
-from . import access, auth, catalog, chat, context, conversations, documents, projects
+from . import access, auth, catalog, chat, context, conversations, documents, models, projects
 from .auth import current_user
 
 private = APIRouter(dependencies=[Depends(current_user)])
@@ -18,12 +18,14 @@ private.include_router(conversations.router)
 private.include_router(chat.router)
 private.include_router(catalog.router)
 private.include_router(access.router)
+private.include_router(models.router)
 
 
 @private.get("/info")
-def info():
+def info(request: Request):
     return {
-        "model": config.LLM_MODEL,
+        # Модель по умолчанию; какая модель отвечает в проекте, сказано у проекта
+        "model": request.app.state.models.default.title,
         "embed_model": config.EMBED_MODEL,
         "formats": sorted(convert.SUPPORTED),
         "advice": config.CATALOG_ADVICE,   # даёт ли каталог совет модели

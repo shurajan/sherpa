@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import Icon from "../../shared/Icon";
+import { shortModel } from "../../shared/model";
 
 /** Короткое имя модели: поставщик перед косой чертой читателю не нужен. */
-function shortModel(model: string): string {
-  return model.slice(model.lastIndexOf("/") + 1);
-}
 
 /**
  * Поле вопроса внизу диалога. В нём же — добавление документов в проект и модель, которая ответит.

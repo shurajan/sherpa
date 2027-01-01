@@ -1,0 +1,75 @@
+# Подключаемые модели Sherpa. Скопируйте в models.toml и поправьте.
+#   [[models]]     каталог моделей для ответов: из него владельцы проекта выбирают модель на странице «Модель»
+#   [embeddings]   модель эмбеддингов — одна на всю установку
+# Файл читается при запуске сервера; ошибка в нём останавливает запуск и называет строку.
+# Без файла модель одна: qwen3:14b и bge-m3 на локальном Ollama.
+#
+# Поля модели:
+#   id           идентификатор: хранится у проекта и в журнале, поэтому не меняйте его у работающей модели
+#   model        имя модели на сервере
+#   title        название в интерфейсе (по умолчанию — model)
+#   description  чем модель известна: язык, тематика, скорость — владелец выбирает по этой строке
+#   base_url     адрес OpenAI-совместимого API
+#   api_key_env  имя переменной с ключом; сам ключ лежит в .env. У каждой облачной модели своя переменная:
+#                ключ одной модели тогда меняется, не задевая остальные. Локальной модели ключ не нужен
+#   [models.params]  параметры запроса сверх обычных: temperature, max_tokens, extra_body
+#
+# Модель обязана уметь вызывать инструменты: проверяется кнопкой «Проверить» на странице «Модель».
+
+# Модель по умолчанию — для новых проектов и для проектов, чью модель из каталога убрали.
+# Не задано — первая в списке.
+default = "qwen"
+
+# Локально через Ollama
+[[models]]
+id = "qwen"
+model = "qwen3:14b"
+title = "Qwen 3 14B"
+description = "Локальная; документы не покидают машину"
+base_url = "http://localhost:11434/v1"
+
+# Локальная модель из файла GGUF под llama-server: её поднимает ./start.sh --model
+# [[models]]
+# id = "gemma-local"
+# model = "gemma-4-E4B-it-Q8_0"        # имя файла GGUF без расширения или name из [local_model] в sherpa.toml
+# title = "Gemma 4 E4B (локальная)"
+# description = "Локальная, быстрая; нужен запуск ./start.sh --model"
+# base_url = "http://127.0.0.1:8080/v1"
+
+# LM Studio (Developer → Start Server)
+# [[models]]
+# id = "qwen-27b"
+# model = "qwen/qwen3.8-27b"
+# title = "Qwen 3.8 27B"
+# description = "Локальная, медленнее; надёжнее вызывает инструменты"
+# base_url = "http://localhost:1234/v1"
+#
+# [models.params.extra_body]   # пример: выключить размышления, если сервер модели это понимает
+# enable_thinking = false
+
+# Облачные модели Cloud.ru Foundation Models: ключ создаётся в консоли (AI Factory → Foundation Models → API-ключи)
+# [[models]]
+# id = "gigachat"
+# model = "GigaChat/GigaChat-4-708B-A41"
+# title = "GigaChat"
+# description = "Облако: только для публичных документов"
+# base_url = "https://foundation-models.api.cloud.ru/v1"
+# api_key_env = "GIGACHAT_API_KEY"
+#
+# [[models]]
+# id = "deepseek-flash"
+# model = "deepseek-ai/DeepSeek-V4.1-Flash-Latest"
+# title = "DeepSeek V4.1 Flash"
+# description = "Облако: быстрая"
+# base_url = "https://foundation-models.api.cloud.ru/v1"
+# api_key_env = "DEEPSEEK_API_KEY"
+
+# Модель эмбеддингов. От неё зависят уже загруженные проекты: после смены модели их нужно загрузить заново.
+# Поля: model, base_url, api_key_env — как у модели для ответов.
+[embeddings]
+model = "bge-m3"
+base_url = "http://localhost:11434/v1"
+# Облако (Cloud.ru): для публичных документов; внутренние документы компании — только локально
+# model = "BAAI/bge-m3"
+# base_url = "https://foundation-models.api.cloud.ru/v1"
+# api_key_env = "EMBED_API_KEY"

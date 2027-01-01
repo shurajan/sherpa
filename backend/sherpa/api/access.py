@@ -110,7 +110,7 @@ def draft_about(project_id: int, request: Request, user: dict = Depends(current_
             raise ProjectError("draft.no_documents")
         terms, note = context.terms(conn, project_id), context.note(conn, project_id)
     try:
-        found = advisor.draft(request.app.state.llm, current["name"], docs, terms, note)
+        found = advisor.draft(request.app.state.models.bound(current["llm_model"]), current["name"], docs, terms, note)
     except Exception as e:
         log.warning("description draft failed: %s", e)
         found = None

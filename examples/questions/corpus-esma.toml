@@ -1,0 +1,152 @@
+# Эталонные вопросы к примеру examples/corpus-esma — настоящие документы ЕС и ESMA об отчётности по EMIR.
+# Для живых тестов на настоящей модели (./live-test.sh). Поля вопроса описаны в corpus-en.toml.
+#
+# Ответы взяты из текста документов: статья или пункт названы в комментарии к вопросу.
+corpus = "corpus-esma"
+
+# 2022/1855, Article 9: «It shall apply from 29 April 2024»
+[[questions]]
+id = "application-date"
+question = "From what date does Commission Delegated Regulation (EU) 2022/1855 apply?"
+language = "en"
+document = "2022/1855"
+path = "Article 9"
+facts = ["29 April 2024"]
+search_language = "en"
+
+# 2022/1855, Article 2(1): action type «Terminate» и event type «Clearing»
+[[questions]]
+id = "cleared-trade"
+question = "How should a derivative that has already been reported be reported once it is subsequently cleared by a CCP?"
+language = "en"
+document = "2022/1855"
+path = "Article 2"
+facts = ["terminat", "clearing"]
+search_language = "en"
+
+# 2022/1855, Article 4(5): IFRS 13 Fair Value Measurement
+[[questions]]
+id = "valuation-method"
+question = "Which methodology is used to value derivatives that are not cleared by a CCP?"
+language = "en"
+document = "2022/1855"
+path = "Article 4"
+facts = ["IFRS\\s*13"]
+search_language = "en"
+
+# 2022/1855, Article 8: Delegated Regulation (EU) No 148/2013 is repealed
+[[questions]]
+id = "repealed-regulation"
+question = "Which regulation is repealed by Commission Delegated Regulation (EU) 2022/1855?"
+language = "en"
+document = "2022/1855"
+path = "Article 8"
+facts = ["148/2013"]
+search_language = "en"
+
+# 2022/1858, Article 1(3): within sixty minutes after it has received a derivative report
+[[questions]]
+id = "verification-time"
+question = "Within what time must a trade repository provide the report submitting entity with the results of the verification of a derivative report?"
+language = "en"
+document = "2022/1858"
+path = "Article 1"
+facts = ["sixty minutes|60 minutes|one hour"]
+search_language = "en"
+
+# 2022/1858, Article 4(2): no later than 06:00 UTC on the following working day
+[[questions]]
+id = "end-of-day"
+question = "By what time must a trade repository make the end-of-day information on derivatives available?"
+language = "en"
+document = "2022/1858"
+path = "Article 4"
+facts = ["0?6:00"]
+search_language = "en"
+
+# 2022/1858, Article 3(3)(g): thirty calendar days after the derivative is not outstanding
+[[questions]]
+id = "reconciliation-stop"
+question = "When does a trade repository stop seeking to reconcile a reported derivative that it could not reconcile?"
+language = "en"
+document = "2022/1858"
+path = "Article 3"
+facts = ["thirty calendar days|30 calendar days"]
+search_language = "en"
+
+# Guidance on registering trade repositories, п. 23: within 20 working days
+[[questions]]
+id = "completeness-assessment"
+question = "How long does ESMA have to assess whether an application for registration as a trade repository is complete?"
+language = "en"
+document = "registering trade repositories"
+facts = ["20 working days|twenty working days"]
+search_language = "en"
+
+# Guidance on registering trade repositories, п. 29: 40 working days
+[[questions]]
+id = "examination-period"
+question = "After the notification of completeness, how many working days does ESMA have to examine an application for registration as a trade repository?"
+language = "en"
+document = "registering trade repositories"
+facts = ["40 working days|forty working days"]
+search_language = "en"
+
+# Public Statement, п. 6: populate the field «Termination date» with «2020-12-31»
+[[questions]]
+id = "brexit-termination-date"
+question = "Which termination date should EU trade repositories set for outstanding derivatives reported by UK counterparties after the end of the UK transition period?"
+language = "en"
+document = "Public Statement"
+facts = ["2020-12-31|31 December 2020"]
+search_language = "en"
+
+# Q&A on EMIR, TR Answer 15: «No; … non-European subsidiaries are not subject to the reporting obligation»
+[[questions]]
+id = "non-eu-subsidiaries"
+question = "Does the EMIR reporting obligation apply to non-European subsidiaries of a group whose parent undertaking is established in the European Union?"
+language = "en"
+document = "Questions and Answers"
+facts = ["\\bno\\b|not subject|does not apply"]
+search_language = "en"
+
+# Guidelines on transfer of data, Guideline 18: only the latest state of the outstanding derivatives («trade state»)
+[[questions]]
+id = "voluntary-transfer-scope"
+question = "Which data is transferred between trade repositories when the transfer is requested by a TR participant and the registration of the old trade repository is not withdrawn?"
+language = "en"
+document = "transfer of data"
+facts = ["trade state|latest state"]
+search_language = "en"
+
+# Вопрос по-русски к английским документам: ответ по-русски, поиск — по-английски
+[[questions]]
+id = "ru-application-date"
+question = "С какой даты применяется Делегированный регламент (ЕС) 2022/1855?"
+language = "ru"
+document = "2022/1855"
+facts = ["29 апреля 2024|29\\.04\\.2024|29 April 2024"]
+search_language = "en"
+
+[[questions]]
+id = "ru-verification-time"
+question = "В какой срок торговый репозиторий сообщает результаты проверки отчёта по деривативу?"
+language = "ru"
+document = "2022/1858"
+facts = ["60 минут|шестидесяти минут|шестьдесят минут|одного часа|часа"]
+search_language = "en"
+
+# Ответа в документах нет
+[[questions]]
+id = "no-answer-en"
+question = "What is the minimum initial capital of a payment institution under PSD2?"
+language = "en"
+answerable = false
+search_language = "en"
+
+[[questions]]
+id = "no-answer-ru"
+question = "По какой ставке облагается налогом доход банка по облигациям?"
+language = "ru"
+answerable = false
+search_language = "en"

@@ -77,7 +77,8 @@ def turns(conn, conversation_id: int, last: int | None = None) -> list[dict]:
     """Ходы диалога по порядку. last — только столько последних: для контекста модели.
     Доступ к диалогу проверяет вызывающий: сначала get."""
     rows = conn.execute(
-        """SELECT id, created_at, question, answer, tool_calls, sources, unknown_citations, context, rating, comment
+        """SELECT id, created_at, llm_model, question, answer, tool_calls, sources, unknown_citations, context, rating,
+                  comment
            FROM query_log
            WHERE conversation_id = %s
            ORDER BY id DESC

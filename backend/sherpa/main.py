@@ -4,7 +4,6 @@
 Сборка фронтенда:  cd frontend && npm install && npm run build
 Разработка фронтенда:  cd frontend && npm run dev   (прокси /api на этот сервер)
 """
-import os
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -12,12 +11,13 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import api, config, llm
+from . import api, config, llm, models
 from .api import deps
 from .api.auth import Auth
 from .api.errors import install as install_error_texts
 from .auth import oidc
 from .auth.store import Store
+from .errors import ProjectError
 from .storage import connection, projects
 
 DIST = config.ROOT / "frontend" / "dist"
@@ -25,7 +25,7 @@ DIST = config.ROOT / "frontend" / "dist"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.llm = llm.llm_client()
+    app.state.models = models.load()
     app.state.embedder = llm.embed_client()
     app.state.auth = Auth(
         oidc.Client(config.OIDC_ISSUER, config.OIDC_CLIENT_ID, config.OIDC_CLIENT_SECRET, config.OIDC_SCOPES),
@@ -52,17 +52,24 @@ else:
 
 
 def main() -> None:
+    if config.PROBLEMS:
+        raise SystemExit("\n".join(str(problem) for problem in config.PROBLEMS))
     if not (config.OIDC_ISSUER and config.OIDC_CLIENT_ID):
         raise SystemExit(
-            "Не настроен вход. Задайте в .env сервис входа организации: OIDC_ISSUER, OIDC_CLIENT_ID, "
-            "OIDC_CLIENT_SECRET.\nДля разработки — учебный сервис с пользователями от user1 до user5: OIDC_MOCK=1."
+            "Не настроен вход. Задайте в sherpa.toml, раздел [login], сервис входа организации: issuer и client_id, "
+            "а секрет клиента — в .env: OIDC_CLIENT_SECRET.\n"
+            "Для разработки — учебный сервис с пользователями от user1 до user5: mock = true в разделе [login]."
         )
+    try:
+        catalog = models.load()
+    except ProjectError as e:
+        raise SystemExit(str(e))
     conn = connection.connect()
     connection.init_schema(conn)
     totals = projects.totals(conn)
     conn.close()
-    port = int(os.environ.get("WEB_PORT", "8000"))
-    print(f"Sherpa web: http://127.0.0.1:{port}  (модель: {config.LLM_MODEL}, "
+    port = config.WEB_PORT
+    print(f"Sherpa web: http://127.0.0.1:{port}  (модель: {catalog.default.title}, моделей в каталоге: {len(catalog)}, "
           f"проектов: {totals['projects']}, фрагментов: {totals['chunks']})", flush=True)
     if config.OIDC_MOCK:
         print(f"ВНИМАНИЕ: подключён учебный сервис входа ({config.OIDC_ISSUER}): войти может любой, "

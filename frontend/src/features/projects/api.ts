@@ -10,6 +10,11 @@ export interface ProjectInfo {
   name: string;
   created_at: string;
   embed_model: string;
+  /** Модель, которая отвечает в проекте: идентификатор в каталоге и название. */
+  model: string;
+  model_title: string;
+  /** Выбранную модель убрали из каталога: отвечает модель по умолчанию. */
+  model_lost: boolean;
   audience: Audience;
   role: Role;
   documents: number;

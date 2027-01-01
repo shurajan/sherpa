@@ -11,7 +11,7 @@ import type { ProjectView } from "./ProjectBar";
 /**
  * Строка под полем вопроса: кнопка проекта с меню его страниц и настроек. Меню показывает только
  * доступное человеку: пользователю проекта — «О проекте» и «Документы», владельцу — всё.
- * Сюда же встанет выбор модели. Строка видна и на страницах проекта, без поля вопроса.
+ * Строка видна и на страницах проекта, без поля вопроса.
  */
 export default function ProjectMenu({
   project,
@@ -55,6 +55,7 @@ export default function ProjectMenu({
         documents,
         { key: "context", label: t("project.context"), hint: contextHint, onSelect: () => onView("context") },
         { key: "access", label: t("project.access"), hint: accessHint, onSelect: () => onView("access") },
+        { key: "model", label: t("project.model"), hint: project.model_title, onSelect: () => onView("model") },
         { key: "rename", label: t("action.rename"), separated: true, onSelect: () => setRenaming(true) },
         { key: "delete", label: t("project.delete"), danger: true, disabled: locked, onSelect: () => setDeleting(true) },
       ]

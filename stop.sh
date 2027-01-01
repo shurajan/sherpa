@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Остановка Sherpa: веб-сервер, учебный сервис входа и контейнер PostgreSQL.
+# Остановка Sherpa: веб-сервер, учебный сервис входа, локальная модель и контейнер PostgreSQL.
 # ./stop.sh --keep-db — остановить только процессы, база останется запущенной.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -33,6 +33,13 @@ stop_process() {
 stop_process .web.pid sherpa.main "Веб-сервер"
 if [ -f .oidc.pid ]; then
   stop_process .oidc.pid mock_oidc "Учебный сервис входа"
+fi
+# Локальные модели, которые поднял ./start.sh. Сервер модели, запущенный иначе, скрипт не трогает.
+if [ -f .model.pid ]; then
+  stop_process .model.pid llama-server "Сервер локальной модели"
+fi
+if [ -f .embed.pid ]; then
+  stop_process .embed.pid llama-server "Сервер локальных эмбеддингов"
 fi
 
 if [ "${1:-}" = "--keep-db" ]; then

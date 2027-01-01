@@ -37,6 +37,19 @@ def set_comment(conn, log_id: int, comment: str | None, user_id: int) -> bool:
 
 # Вопрос q ждёт владельцев: в ответе нет ни одной проверенной ссылки на источник, ответ оценён «неверно»
 # или к нему оставлен комментарий без оценки — замечание, которое человек не стал называть ошибкой.
+def model_stats(conn, project_id: int) -> list[dict]:
+    """Сколько ответов дала в проекте каждая модель и как их оценили. Только числа: вопросов здесь нет."""
+    return conn.execute(
+        """SELECT llm_model, count(*) AS answers,
+                  count(*) FILTER (WHERE rating = 'correct') AS correct,
+                  count(*) FILTER (WHERE rating = 'incorrect') AS incorrect
+           FROM query_log
+           WHERE project_id = %s AND llm_model IS NOT NULL
+           GROUP BY llm_model""",
+        (project_id,),
+    ).fetchall()
+
+
 # Вопросы владельцев не считаются: ими проект проверяют. Закрытый вопрос больше не ждёт.
 _NO_SOURCES = "CASE WHEN jsonb_typeof(q.sources) = 'array' THEN jsonb_array_length(q.sources) ELSE 0 END = 0"
 WAITING = f"""q.resolved_at IS NULL

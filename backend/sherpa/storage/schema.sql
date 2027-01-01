@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS projects (
   name        text NOT NULL,
   created_at  timestamptz NOT NULL DEFAULT now(),
   embed_model text NOT NULL,       -- какой моделью посчитаны эмбеддинги проекта
+  llm_model   text,                -- модель проекта: идентификатор из каталога моделей; пусто — по умолчанию
   note        text,                -- справка о проекте: кто команда и что ей важно; не источник ответа
   note_by     bigint REFERENCES users(id) ON DELETE SET NULL,   -- кто и когда менял справку
   note_at     timestamptz,
@@ -62,6 +63,7 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 
 CREATE INDEX IF NOT EXISTS projects_about_idx ON projects USING gin (about_tsv);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS llm_model text;
 
 -- Люди проекта. Владелец (owner) может всё, владельцев несколько. Пользователь (user) спрашивает
 -- и оценивает ответы; запись нужна, когда проект открыт названным людям.

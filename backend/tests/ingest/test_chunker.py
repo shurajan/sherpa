@@ -291,6 +291,20 @@ class EnglishTests(unittest.TestCase):
         self.assertGreater(len(chunks), 1)
         self.assertEqual(chunks[0].path, f"Article 1 Scope (part 1 of {len(chunks)})")
 
+    def test_italic_article_with_a_bold_title_below_is_a_heading(self):
+        # Так PDF Официального журнала ЕС отдаёт статьи: номер курсивом, название жирным на следующей строке
+        text = ("HAS ADOPTED THIS REGULATION:\n\n_Article 2_\n\n**Cleared trades**\n\n"
+                "1. A cleared derivative shall be reported as terminated.\n\n"
+                "_Article 3_\n\n**Reporting at position level**\n\nPosition level reporting is allowed.\n")
+        _, chunks = self.split(text)
+        paths = [c.path for c in chunks]
+        self.assertIn("Article 2 — Cleared trades > para. 1", paths)
+        self.assertIn("Article 3 — Reporting at position level", paths)
+
+    def test_italic_inside_a_line_is_kept(self):
+        _, chunks = self.split("Article 1. Scope\n\nThe field _file_name_ and the word _term_ stay as written.\n")
+        self.assertIn("_file_name_ and the word _term_", chunks[-1].text)
+
     def test_russian_words_are_not_headings_in_an_english_document(self):
         _, chunks = self.split("Статья 1. Основные понятия\n\nТекст.\n")
         self.assertEqual([c.path for c in chunks], ["Beginning of the document"])

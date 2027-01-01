@@ -32,6 +32,8 @@ export type ServerEvent =
       sources: Source[];
       unknown_citations: number[];
       log_id: number;
+      /** Название модели, которая ответила. */
+      model: string;
       conversation: ConversationInfo;
     }
   | { type: "fatal"; message: string };
@@ -55,6 +57,8 @@ export interface StoredTurn {
   created_at: string;
   question: string;
   answer: string;
+  /** Название модели, которая ответила; null — ответ записан до того, как модель стали запоминать. */
+  model: string | null;
   tool_calls: { step: number; name: string; args: Record<string, unknown> }[];
   sources: Source[];
   unknown_citations: number[];
@@ -74,6 +78,8 @@ export interface Turn {
   sources: Source[];
   unknown: number[];
   logId: number | null;
+  /** Какая модель ответила: в одном диалоге их может быть несколько. */
+  model: string | null;
   error: string | null;
   rating: Rating | null;
   /** Комментарий автора к ответу; null — не оставлен. */
@@ -92,6 +98,7 @@ export function newTurn(question: string): Turn {
     sources: [],
     unknown: [],
     logId: null,
+    model: null,
     error: null,
     rating: null,
     comment: null,
@@ -112,6 +119,7 @@ export function storedTurn(t: StoredTurn): Turn {
     sources: t.sources,
     unknown: t.unknown_citations,
     logId: t.log_id,
+    model: t.model,
     error: null,
     rating: t.rating,
     comment: t.comment,
@@ -142,6 +150,7 @@ export function applyEvent(turn: Turn, ev: ServerEvent): Turn {
         sources: ev.sources,
         unknown: ev.unknown_citations,
         logId: ev.log_id,
+        model: ev.model,
       };
     case "fatal":
       return { ...turn, status: "error", error: ev.message };

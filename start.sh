@@ -1,30 +1,43 @@
 #!/usr/bin/env bash
 # Запуск Sherpa: PostgreSQL в Docker + веб-интерфейс (http://127.0.0.1:8000).
-# С OIDC_MOCK=1 в .env вместе с ним поднимается учебный сервис входа (http://127.0.0.1:8001).
+# С mock = true в разделе [login] файла sherpa.toml вместе с ним поднимается учебный сервис входа
+# (http://127.0.0.1:8001).
 # Если Docker не запущен, скрипт запускает его сам и ждёт готовности.
-# Повторный запуск не плодит процессы. Логи: .web.log и .oidc.log, PID: .web.pid и .oidc.pid.
+#
+# Локальная модель по умолчанию не запускается: она занимает память и нагружает машину.
+#   ./start.sh --model       поднять llama-server (llama.cpp) под файл GGUF из папки models/:
+#   ./start.sh --no-model    не поднимать, даже если в sherpa.toml стоит enabled = true в разделе [local_model]
+# Нет файла или llama-server — скрипт сообщает об этом и запускает Sherpa без локальной модели.
+# Какая модель отвечает, решает каталог models.toml: скрипт поднимает сервер и называет его адрес.
+# Каталога нет — отвечает поднятая модель.
+# Настройки локальной модели — раздел [local_model] в sherpa.toml: файл, имя, порт, размер контекста.
+# Подробности и рекомендации — docs/local-model-tests.md.
+#
+# Настройки Sherpa лежат в трёх файлах: .env — только секреты, sherpa.toml — приложение,
+# models.toml — подключаемые модели. Образцы: .env.example, sherpa.example.toml, models.example.toml.
+#
+# Повторный запуск не плодит процессы. Логи: .web.log, .oidc.log, .model.log, .embed.log; PID — в файлах *.pid.
 # Остановка: ./stop.sh
 set -euo pipefail
 cd "$(dirname "$0")"
+
+LOCAL_MODEL_FLAG=""
+for arg in "$@"; do
+  case "$arg" in
+    --model) LOCAL_MODEL_FLAG=1 ;;
+    --no-model) LOCAL_MODEL_FLAG=0 ;;
+    *) echo "Неизвестный параметр: $arg. Допустимы: --model — запустить локальную модель, --no-model — не запускать."; exit 1 ;;
+  esac
+done
 
 PID_FILE=".web.pid"
 LOG_FILE=".web.log"
 OIDC_PID_FILE=".oidc.pid"
 OIDC_LOG_FILE=".oidc.log"
-
-# Значение настройки: переменная окружения важнее .env — как в backend/sherpa/config.py
-#   $1 — имя настройки, $2 — значение по умолчанию
-setting() {
-  local from_env="${!1:-}" from_file
-  from_file="$(sed -n "s/^$1=//p" .env 2>/dev/null | tail -1)"
-  printf '%s' "${from_env:-${from_file:-$2}}"
-}
-PORT="$(setting WEB_PORT 8000)"
-OIDC_PORT="$(setting OIDC_MOCK_PORT 8001)"
-case "$(setting OIDC_MOCK "" | tr '[:upper:]' '[:lower:]')" in
-  1|true|yes|on) OIDC_MOCK=1 ;;
-  *) OIDC_MOCK=0 ;;
-esac
+MODEL_PID_FILE=".model.pid"
+MODEL_LOG_FILE=".model.log"
+EMBED_PID_FILE=".embed.pid"
+EMBED_LOG_FILE=".embed.log"
 
 # Жив ли процесс из PID-файла и тот ли это процесс: номер мог достаться чужой программе
 alive() {
@@ -92,6 +105,25 @@ if ! .venv/bin/python -c "import sherpa.main" 2>/dev/null; then
   .venv/bin/pip install -q -e backend
 fi
 
+# Настройки — те же, что видит сервер: переменная окружения, затем sherpa.toml и models.toml,
+# затем значение по умолчанию (backend/sherpa/config.py). Ошибка в файле настроек останавливает запуск.
+#   $1 — имя настройки
+setting() {
+  .venv/bin/python -m sherpa.config "$1"
+}
+PORT="$(setting WEB_PORT)"
+OIDC_PORT="$(setting OIDC_MOCK_PORT)"
+OIDC_MOCK="$(setting OIDC_MOCK)"
+LOCAL_MODEL="${LOCAL_MODEL_FLAG:-$(setting LOCAL_MODEL)}"
+LOCAL_PORT="$(setting LOCAL_MODEL_PORT)"
+LOCAL_CONTEXT="$(setting LOCAL_MODEL_CONTEXT)"
+LOCAL_EMBED_PORT="$(setting LOCAL_EMBED_PORT)"
+# Файлы рядом с моделями, которые моделями для ответов не являются; первая строка — модели эмбеддингов
+EMBED_NAMES='bge|embed|e5|nomic'
+NOT_CHAT_NAMES="$EMBED_NAMES|mmproj|rerank"
+# Сколько секунд ждать, пока модель загрузится в память
+MODEL_WAIT=300
+
 # 2. Docker: если он установлен, но не работает, запускаем его сами
 if ! docker info >/dev/null 2>&1; then
   start_docker || exit 1
@@ -133,9 +165,100 @@ if [ "$OIDC_MOCK" = 1 ]; then
   done
 fi
 
-# 6. Сервер
+# 6. Локальная модель — только по просьбе: llama-server под файл GGUF из models/.
+#    Не получилось — приложение запускается без неё.
+
+# Первый файл GGUF в models/ (и вложенных папках), имя которого подходит ($1 — yes) или не подходит ($1 — no) под $2
+find_gguf() {
+  [ -d models ] || return 0
+  if [ "$1" = yes ]; then
+    find models -name '*.gguf' 2>/dev/null | sort | grep -iE "/[^/]*($2)[^/]*$" | head -1 || true
+  else
+    find models -name '*.gguf' 2>/dev/null | sort | grep -viE "/[^/]*($2)[^/]*$" | head -1 || true
+  fi
+}
+
+# Поднимает llama-server и ждёт, пока модель загрузится. Возвращает 1, если сервер не поднялся.
+#   $1 — PID-файл, $2 — лог, $3 — порт, $4 — как назвать в сообщениях, остальное — параметры llama-server
+start_llama() {
+  local pid_file="$1" log_file="$2" port="$3" title="$4"
+  shift 4
+  if alive "$pid_file" llama-server; then
+    echo "==> $title уже запущена (PID $(cat "$pid_file"))"
+    return 0
+  fi
+  MODEL_STARTED=1
+  echo "==> $title: загружаю в память"
+  nohup llama-server --host 127.0.0.1 --port "$port" "$@" >"$log_file" 2>&1 &
+  echo $! >"$pid_file"
+  for _ in $(seq 1 "$MODEL_WAIT"); do
+    # Пока модель грузится, /health отвечает 503
+    curl -sf "http://127.0.0.1:$port/health" >/dev/null 2>&1 && return 0
+    if ! alive "$pid_file" llama-server; then
+      echo "$title не запустилась, последние строки $log_file:"
+      tail -5 "$log_file"
+      rm -f "$pid_file"
+      return 1
+    fi
+    sleep 1
+  done
+  echo "$title не загрузилась за $MODEL_WAIT с — смотрите $log_file"
+  return 1
+}
+
+MODEL_STARTED=0
+if [ "$LOCAL_MODEL" = 1 ]; then
+  CHAT_GGUF="$(setting LOCAL_MODEL_GGUF)"
+  [ -n "$CHAT_GGUF" ] || CHAT_GGUF="$(find_gguf no "$NOT_CHAT_NAMES")"
+  if [ -z "$CHAT_GGUF" ]; then
+    echo "==> Локальная модель: в models/ нет файла GGUF — отвечает модель из настроек"
+  elif [ ! -f "$CHAT_GGUF" ]; then
+    echo "==> Локальная модель: нет файла $CHAT_GGUF — отвечает модель из настроек"
+  elif ! command -v llama-server >/dev/null 2>&1; then
+    echo "==> Локальная модель: не найден llama-server (brew install llama.cpp) — отвечает модель из настроек"
+  else
+    CHAT_NAME="$(setting LOCAL_MODEL_NAME)"
+    [ -n "$CHAT_NAME" ] || CHAT_NAME="$(basename "$CHAT_GGUF" .gguf)"
+    # Адрес эмбеддингов запоминаем до подмены LLM_*: без своего адреса они идут туда же, куда LLM
+    EMBED_URL="$(setting EMBED_BASE_URL)"
+    EMBED_KEY="$(setting EMBED_API_KEY)"
+    if start_llama "$MODEL_PID_FILE" "$MODEL_LOG_FILE" "$LOCAL_PORT" "Локальная модель $CHAT_NAME" \
+        --model "$CHAT_GGUF" --alias "$CHAT_NAME" --jinja --ctx-size "$LOCAL_CONTEXT"; then
+      if [ -f "$(setting MODELS_FILE)" ]; then
+        echo "    Адрес: http://127.0.0.1:$LOCAL_PORT/v1, имя модели: $CHAT_NAME. Какая модель отвечает, решает models.toml."
+      else
+        export LLM_BASE_URL="http://127.0.0.1:$LOCAL_PORT/v1" LLM_API_KEY="local" LLM_MODEL="$CHAT_NAME"
+        export EMBED_BASE_URL="$EMBED_URL" EMBED_API_KEY="$EMBED_KEY"
+        echo "    Каталога models.toml нет: на вопросы отвечает она. Погасить её: ./stop.sh"
+      fi
+    else
+      echo "    Отвечает модель из настроек."
+    fi
+    # Локальные эмбеддинги — только когда на них указывает адрес эмбеддингов: смена модели эмбеддингов
+    # делает прежние проекты непригодными, поэтому сама она не подменяется
+    case "$EMBED_URL" in
+      "http://localhost:$LOCAL_EMBED_PORT/v1"|"http://127.0.0.1:$LOCAL_EMBED_PORT/v1")
+        EMBED_GGUF="$(setting LOCAL_EMBED_GGUF)"
+        [ -n "$EMBED_GGUF" ] || EMBED_GGUF="$(find_gguf yes "$EMBED_NAMES")"
+        if [ -n "$EMBED_GGUF" ] && [ -f "$EMBED_GGUF" ]; then
+          start_llama "$EMBED_PID_FILE" "$EMBED_LOG_FILE" "$LOCAL_EMBED_PORT" "Локальная модель эмбеддингов" \
+            --model "$EMBED_GGUF" --alias "$(setting EMBED_MODEL)" --embedding \
+            --ctx-size 8192 --batch-size 8192 --ubatch-size 8192 \
+            || echo "    Загрузка документов и поиск по смыслу работать не будут, пока она не запущена."
+        else
+          echo "==> Адрес эмбеддингов указывает на локальный сервер, но в models/ нет файла модели эмбеддингов (bge-m3)"
+        fi
+        ;;
+    esac
+  fi
+fi
+
+# 7. Сервер
 if alive "$PID_FILE" sherpa.main; then
   echo "Уже запущен (PID $(cat "$PID_FILE")): http://127.0.0.1:$PORT"
+  if [ "$MODEL_STARTED" = 1 ]; then
+    echo "Веб-сервер запущен раньше локальной модели и о ней не знает. Перезапустите: ./stop.sh && ./start.sh"
+  fi
   exit 0
 fi
 echo "==> Веб-сервер"

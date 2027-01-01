@@ -110,7 +110,7 @@ def _ask(llm, messages: list[dict], tools: list[dict]):
     """Один вызов модели с пределом ожидания: совет, которого не дождались, не показывается."""
     quick = getattr(llm, "with_options", None)
     client = quick(timeout=config.ADVICE_TIMEOUT, max_retries=1) if callable(quick) else llm
-    return client.chat.completions.create(model=config.LLM_MODEL, messages=messages, tools=tools, temperature=0)
+    return client.chat.completions.create(messages=messages, tools=tools, temperature=0)
 
 
 def _from_text(content: str | None) -> dict | None:

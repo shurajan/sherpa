@@ -79,7 +79,7 @@ def advice(req: AdviceRequest, request: Request, user: dict = Depends(current_us
     scope = store.visible_to(user["id"])
     with db() as conn:
         try:
-            found = advisor.advise(conn, request.app.state.llm, request.app.state.embedder, user["id"], scope,
+            found = advisor.advise(conn, request.app.state.models.bound(), request.app.state.embedder, user["id"], scope,
                                    question)
         except Exception as e:   # модель недоступна или не уложилась во время: список проектов уже на экране
             log.warning("catalog advice failed: %s", e)

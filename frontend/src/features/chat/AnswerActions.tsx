@@ -3,6 +3,7 @@ import { errorText } from "../../api/http";
 import { useT } from "../../i18n";
 import { copyText } from "../../shared/clipboard";
 import Icon from "../../shared/Icon";
+import { shortModel } from "../../shared/model";
 import Notice from "../../shared/Notice";
 import { rate } from "./api";
 import { answerAsText } from "./citations";
@@ -142,6 +143,11 @@ export default function AnswerActions({
           <button className="link-btn" onClick={() => editComment()}>
             {t("answer.add_comment")}
           </button>
+        )}
+        {turn.answer && turn.model && (
+          <span className="answer-model" title={t("answer.model", { model: turn.model })}>
+            {shortModel(turn.model)}
+          </span>
         )}
         <span className="sr-only" role="status">
           {copied ? t("answer.copied") : ""}

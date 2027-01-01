@@ -207,8 +207,15 @@ def with_recalled(question: str, rows: list[dict], missing: list[int]) -> str:
 
 
 def _strip_thinking(text: str) -> str:
-    """Некоторые локальные модели отдают рассуждения в тегах <think> — убираем их."""
-    return re.sub(r"<think>.*?</think>", "", text or "", flags=re.DOTALL).strip()
+    """Некоторые локальные модели отдают рассуждения в тегах <think> — убираем их.
+
+    Тег бывает и непарным. Сервер, который сам открывает размышления, отдаёт только закрывающий:
+    ответ — то, что после него. Открывающий без закрывающего значит, что модель не договорила
+    размышления: ответа после него нет.
+    """
+    text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.DOTALL)
+    text = text.rsplit("</think>", 1)[-1]
+    return text.split("<think>", 1)[0].strip()
 
 
 def run(conn, llm, embed_client, project_id: int, question: str, history: list[dict] | None = None,
@@ -278,7 +285,7 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
     for step in range(1, config.MAX_STEPS + 1):
         resp = rate_limit_retry(
             llm.chat.completions.create,
-            model=config.LLM_MODEL, messages=messages, tools=TOOLS, temperature=0,
+            messages=messages, tools=TOOLS, temperature=0,
             on_wait=lambda s: emit("notice", {"message": Text("llm.rate_pause", seconds=s)}),
         )
         msg = resp.choices[0].message
@@ -320,7 +327,7 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
                          "или сообщи, что ответ в документах не найден."})
         resp = rate_limit_retry(
             llm.chat.completions.create,
-            model=config.LLM_MODEL, messages=messages, temperature=0,
+            messages=messages, temperature=0,
             on_wait=lambda s: emit("notice", {"message": Text("llm.rate_pause", seconds=s)}),
         )
         answer = _strip_thinking(resp.choices[0].message.content)

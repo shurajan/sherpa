@@ -9,4 +9,15 @@ frontend/dist/
 .web.log
 .oidc.pid
 .oidc.log
+.model.pid
+.model.log
+.embed.pid
+.embed.log
 *.egg-info/
+
+# Каталог моделей этой установки (образец — models.example.toml) и файлы локальных моделей
+models.toml
+sherpa.toml
+/models/
+*.gguf
+.live/

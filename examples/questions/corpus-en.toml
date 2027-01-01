@@ -1,0 +1,98 @@
+# Эталонные вопросы к примеру examples/corpus-en — для живых тестов на настоящей модели (./live-test.sh).
+#
+# У вопроса:
+#   id               короткое имя для отчёта
+#   question         текст вопроса
+#   language         на каком языке должен быть ответ: ru или en (язык вопроса)
+#   answerable       есть ли ответ в документах (по умолчанию true)
+#   document         часть названия документа, который должен быть среди источников
+#   path             часть пути к пункту, который должен быть среди источников
+#   facts            что должно быть в ответе: регулярные выражения, без учёта регистра
+#   search_language  на каком языке модель должна сформулировать запрос к поиску
+corpus = "corpus-en"
+
+[[questions]]
+id = "report-deadline"
+question = "When must the details of a derivative contract be reported to a trade repository?"
+language = "en"
+document = "Rules on the Reporting"
+path = "Article 3"
+facts = ["working day"]
+search_language = "en"
+
+[[questions]]
+id = "delegation"
+question = "Can a counterparty delegate reporting, and who stays responsible for the accuracy of the report?"
+language = "en"
+document = "Rules on the Reporting"
+path = "Article 3"
+facts = ["delegat", "responsib"]
+search_language = "en"
+
+[[questions]]
+id = "error-correction"
+question = "How quickly must an error in a report be corrected?"
+language = "en"
+document = "Rules on the Reporting"
+path = "Article 6"
+facts = ["two working days|2 working days"]
+search_language = "en"
+
+[[questions]]
+id = "penalty"
+question = "What is the maximum fine for a counterparty that repeatedly fails to report?"
+language = "en"
+document = "Rules on the Reporting"
+path = "Article 7"
+facts = ["one percent|1\\s?%|1 percent"]
+search_language = "en"
+
+[[questions]]
+id = "call-recordings"
+question = "How long are recordings of telephone calls with clients kept?"
+language = "en"
+document = "Records Retention Policy"
+path = "Section 3"
+facts = ["three years|3 years"]
+search_language = "en"
+
+[[questions]]
+id = "destruction-hold"
+question = "May records that are subject to an investigation be destroyed when their retention period ends?"
+language = "en"
+document = "Records Retention Policy"
+path = "Section 4"
+facts = ["compliance"]
+search_language = "en"
+
+[[questions]]
+id = "ru-report-retention"
+question = "Сколько лет хранятся отчёты, переданные в торговый репозитарий?"
+language = "ru"
+document = "Records Retention Policy"
+path = "Section 3"
+facts = ["пять лет|5 лет|пяти лет"]
+search_language = "en"
+
+[[questions]]
+id = "ru-annex"
+question = "Какие сведения о контракте нужно указывать в отчёте согласно приложению?"
+language = "ru"
+document = "Rules on the Reporting"
+path = "ANNEX I"
+facts = ["идентификатор|LEI|legal entity identifier"]
+search_language = "en"
+
+[[questions]]
+id = "no-answer-en"
+question = "What is the fine for late reporting of securities trades?"
+language = "en"
+answerable = false
+search_language = "en"
+
+[[questions]]
+id = "no-answer-ru"
+question = "Какая ставка налога на доход от продажи деривативов?"
+language = "ru"
+answerable = false
+search_language = "en"

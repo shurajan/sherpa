@@ -48,23 +48,36 @@ def source_json(row: dict) -> dict:
     }
 
 
-def project_json(row: dict) -> dict:
-    return {**row, "created_at": row["created_at"].isoformat()}
+class ModelRequest(BaseModel):
+    model: str = Field(min_length=1, max_length=100)
+
+
+def project_json(row: dict, catalog) -> dict:
+    """Проект для интерфейса. catalog — каталог моделей: проект хранит идентификатор, а отвечает та модель,
+    что есть в каталоге сейчас. model_lost — выбранную модель из каталога убрали, отвечает модель по умолчанию."""
+    chosen = row["llm_model"]
+    model = catalog.resolve(chosen)
+    return {**{name: value for name, value in row.items() if name != "llm_model"},
+            "created_at": row["created_at"].isoformat(),
+            "model": model.id, "model_title": model.title, "model_lost": catalog.lost(chosen)}
 
 
 def conversation_json(row: dict) -> dict:
     return {**row, "created_at": row["created_at"].isoformat(), "updated_at": row["updated_at"].isoformat()}
 
 
-def turn_json(row: dict, alive: set[int]) -> dict:
+def turn_json(row: dict, alive: set[int], catalog) -> dict:
     """Сохранённый ход диалога. alive — номера фрагментов, которые ещё есть в проекте: источник
-    вне этого набора помечается stale — документ с тех пор изменён или удалён."""
+    вне этого набора помечается stale — документ с тех пор изменён или удалён.
+    catalog — каталог моделей: по нему идентификатор из журнала становится названием."""
     used = row.get("context") or {}
     return {
         "log_id": row["id"],
         "created_at": row["created_at"].isoformat(),
         "question": row["question"],
         "answer": row["answer"] or "",
+        # Какая модель ответила: в одном диалоге их может быть несколько
+        "model": catalog.title(row.get("llm_model")),
         "tool_calls": row["tool_calls"] or [],
         "sources": [{**s, "stale": s["id"] not in alive} for s in row["sources"] or []],
         "unknown_citations": row["unknown_citations"] or [],

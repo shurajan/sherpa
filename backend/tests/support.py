@@ -14,7 +14,7 @@ from urllib.parse import parse_qsl, urlsplit
 from fastapi.testclient import TestClient
 
 import mock_oidc
-from sherpa import config, main
+from sherpa import config, main, models
 from sherpa.api.auth import Auth
 from sherpa.auth import oidc
 from sherpa.auth.store import Store, digest
@@ -138,10 +138,12 @@ class FakeLLM:
     def __init__(self, *replies):
         self.replies = list(replies)
         self.requests: list[list[dict]] = []
+        self.models: list[str | None] = []     # имя модели в каждом запросе
         self.chat = types.SimpleNamespace(completions=types.SimpleNamespace(create=self._create))
 
     def _create(self, **kwargs):
         self.requests.append(list(kwargs["messages"]))
+        self.models.append(kwargs.get("model"))
         answer = self.replies.pop(0)
         if isinstance(answer, Exception):
             raise answer
@@ -209,9 +211,13 @@ class DbCase(unittest.TestCase):
         self.run_sql("TRUNCATE users, projects, query_log RESTART IDENTITY CASCADE")
         self.embedder = FakeEmbedder(self.TOPICS)
         self.llm = FakeLLM()
-        before = (getattr(main.app.state, "llm", None), getattr(main.app.state, "embedder", None))
-        main.app.state.llm, main.app.state.embedder = self.llm, self.embedder
-        self.addCleanup(lambda: setattr(main.app.state, "llm", before[0]))
+        before = (getattr(main.app.state, "models", None), getattr(main.app.state, "embedder", None))
+        # Каталог из двух моделей на одном подставном сервере: какой ушёл вопрос, видно в self.llm.models
+        catalog = models.Catalog([models.Model(id="main", name="fake-main", title="Основная"),
+                                  models.Model(id="second", name="fake-second", title="Вторая", description="быстрая")],
+                                 "main", make_client=lambda model: self.llm)
+        main.app.state.models, main.app.state.embedder = catalog, self.embedder
+        self.addCleanup(lambda: setattr(main.app.state, "models", before[0]))
         self.addCleanup(lambda: setattr(main.app.state, "embedder", before[1]))
         users = patch.dict(mock_oidc.USERS, {"user3": THIRD})
         users.start()

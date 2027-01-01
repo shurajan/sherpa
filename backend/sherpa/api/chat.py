@@ -39,7 +39,7 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
     question = req.question.strip()
     if not question:
         raise ApiError(400, "chat.empty_question")
-    llm, embedder = request.app.state.llm, request.app.state.embedder
+    catalog, embedder = request.app.state.models, request.app.state.embedder
 
     def work(emit: Emit) -> None:
         conn = connect()
@@ -49,6 +49,9 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
                 raise ProjectError("project.no_documents")
             if current["embed_model"] != config.EMBED_MODEL:
                 raise ProjectError("project.embed_mismatch_chat", was=current["embed_model"], now=config.EMBED_MODEL)
+            # Модель проекта читается с каждым вопросом: смена действует сразу, в том числе посреди диалога
+            model = catalog.resolve(current["llm_model"])
+            llm = catalog.bound(model.id)
             conversation_id = req.conversation_id
             past: list[dict] = []
             if conversation_id is not None:
@@ -77,7 +80,7 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
             elif not conversations.touch(conn, conversation_id, user["id"]):
                 raise ProjectError("conversation.deleted_meanwhile")
             sources = [source_json(r) for r in result.sources]
-            log_id = query_log.add(conn, user["id"], config.LLM_MODEL, current["name"], question,
+            log_id = query_log.add(conn, user["id"], model.id, current["name"], question,
                                    result.tool_calls, result.seen_ids, result.answer, conversation_id, sources,
                                    result.unknown_citations,
                                    {"note": note, "terms": terms} if note or terms else None,
@@ -89,6 +92,7 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
                 "sources": sources,
                 "unknown_citations": result.unknown_citations,
                 "log_id": log_id,
+                "model": model.title,
                 "conversation": conversation_json(saved),
             })
         finally:

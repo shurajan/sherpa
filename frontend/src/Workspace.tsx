@@ -16,6 +16,7 @@ import UploadStatus from "./features/documents/UploadStatus";
 import { useDocuments } from "./features/documents/useDocuments";
 import { useFileDrop } from "./features/documents/useFileDrop";
 import type { ProjectInfo } from "./features/projects/api";
+import ModelView from "./features/models/ModelView";
 import ProjectBar, { OWNER_VIEWS, type ProjectView } from "./features/projects/ProjectBar";
 import ProjectMenu from "./features/projects/ProjectMenu";
 import ProjectPage from "./features/projects/ProjectPage";
@@ -229,8 +230,10 @@ export default function Workspace({
           </div>
         </div>
         {view !== "chat" && allowed && (
-          <ProjectPage project={project} model={info?.model ?? null}>
-            {view === "access" ? (
+          <ProjectPage project={project}>
+            {view === "model" ? (
+              <ModelView project={project} locked={chat.running} reloadProjects={reloadProjects} />
+            ) : view === "access" ? (
               <AccessView project={project} access={access} reloadProjects={reloadProjects} />
             ) : view === "about" ? (
               <AboutView project={project} access={access} onExample={putExample} />
@@ -279,7 +282,7 @@ export default function Workspace({
               disabled={chat.running || chat.loading || empty}
               busy={chat.running}
               hint={empty ? t(owner ? "composer.no_documents" : "composer.no_documents_reader") : null}
-              model={info?.model ?? null}
+              model={project.model_title}
               formats={formats}
               canAttach={!documents.uploading && formats.length > 0}
               onAttach={owner ? documents.add : null}

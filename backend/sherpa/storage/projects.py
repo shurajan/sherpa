@@ -23,7 +23,7 @@ VISIBLE = """(p.audience = 'all'
                            AND (m.role = 'owner' OR p.audience = 'listed')))"""
 
 # unanswered — сколько вопросов без ответа ждут владельца; пользователю проекта число не сообщается
-_SUMMARY = f"""SELECT p.id, p.name, p.created_at, p.embed_model, p.audience,
+_SUMMARY = f"""SELECT p.id, p.name, p.created_at, p.embed_model, p.llm_model, p.audience,
                       CASE WHEN {OWNED} THEN 'owner' ELSE 'user' END AS role,
                       (SELECT count(*) FROM documents d WHERE d.project_id = p.id) AS documents,
                       (SELECT count(*) FROM chunks c JOIN documents d ON d.id = c.doc_id
@@ -121,3 +121,8 @@ def set_about(conn, project_id: int, description: str, examples: list[str], vect
 
 def set_audience(conn, project_id: int, audience: str) -> None:
     conn.execute("UPDATE projects SET audience = %s WHERE id = %s", (audience, project_id))
+
+
+def set_model(conn, project_id: int, model_id: str) -> None:
+    """Модель проекта — идентификатор из каталога моделей. Пусто — модель по умолчанию."""
+    conn.execute("UPDATE projects SET llm_model = %s WHERE id = %s", (model_id, project_id))

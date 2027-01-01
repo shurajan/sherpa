@@ -26,8 +26,9 @@ def rate_limit_retry(fn, /, *args, on_wait=None, **kwargs):
             time.sleep(delay)
 
 
-def llm_client() -> OpenAI:
-    return OpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY, max_retries=MAX_RETRIES)
+def chat_client(base_url: str, api_key: str) -> OpenAI:
+    """Клиент сервера моделей. Какая модель на нём отвечает, решает каталог (models.py)."""
+    return OpenAI(base_url=base_url, api_key=api_key, max_retries=MAX_RETRIES)
 
 
 def embed_client() -> OpenAI:
