@@ -1,5 +1,4 @@
 """Маршруты диалогов: список диалогов пространства, сохранённый диалог, переименование, удаление.
-Открытие сохранённого диалога снимает с него отметку о новом разъяснении владельца.
 
 Новый диалог создаёт первый вопрос (api.chat): отдельного маршрута создания нет.
 """
@@ -34,9 +33,7 @@ def get_conversation(conversation_id: int, request: Request, user: dict = Depend
         turns = conversations.turns(conn, conversation_id)
         cited = [s["id"] for turn in turns for s in turn["sources"] or []]
         alive = search.existing_ids(conn, found["space_id"], cited)
-        # Диалог открыт автором: отметка о новом разъяснении владельца снимается
-        conversations.mark_seen(conn, conversation_id)
-        return {**conversation_json(found), "unread": False,
+        return {**conversation_json(found),
                 "turns": [turn_json(t, alive, request.app.state.models) for t in turns]}
 
 

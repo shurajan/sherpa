@@ -12,11 +12,16 @@ class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
 
 
-class AskRequest(BaseModel):
-    """Человек передаёт свой вопрос владельцам пространства."""
-    log_id: int
-    # Что он им пишет: чего не хватило в ответе или что в нём не так. Можно не писать ничего
-    text: str | None = Field(default=None, max_length=2000)
+class QuestionRequest(BaseModel):
+    """Вопрос владельцам пространства и контекст к нему. Пределы здесь — от случайной вставки файла;
+    настоящие длины проверяет storage.questions.clean и объясняет человеку словами."""
+    question: str = Field(max_length=8000)
+    context: str | None = Field(default=None, max_length=16000)
+
+
+class QuestionContextRequest(BaseModel):
+    """Диалог, по которому модель пишет краткое содержание для вопроса владельцу. Пусто — диалога ещё нет."""
+    conversation_id: int | None = None
 
 
 class SpaceRequest(BaseModel):
@@ -71,12 +76,6 @@ def turn_json(row: dict, alive: set[int], catalog) -> dict:
     вне этого набора помечается stale — документ с тех пор изменён или удалён.
     catalog — каталог моделей: по нему идентификатор из журнала становится названием."""
     used = row.get("context") or {}
-    # Разъяснение владельца к этому вопросу — запись знаний пространства. Кто из владельцев её написал,
-    # не сказано: запись мог править другой, а все владельцы названы на странице «О пространстве».
-    clarification = None
-    if row.get("clarification_id") is not None:
-        clarification = {"answer_id": row["clarification_id"], "question": row["clarification_question"],
-                         "text": row["clarification_text"], "updated_at": iso(row["clarification_at"])}
     return {
         "log_id": row["id"],
         "created_at": row["created_at"].isoformat(),
@@ -89,11 +88,6 @@ def turn_json(row: dict, alive: set[int], catalog) -> dict:
         "unknown_citations": row["unknown_citations"] or [],
         # Что из контекста команды учла модель: была ли справка и какие термины словаря
         "context": {"note": bool(used.get("note")), "terms": [t["term"] for t in used.get("terms") or []]},
-        # Автор передал вопрос владельцам пространства: когда, что им написал и закрыт ли вопрос.
-        # Закрыт без разъяснения — владельцы в Sherpa отвечать не стали
-        "asked": {"at": iso(row["asked_at"]), "text": row["comment"], "closed": row["resolved_at"] is not None}
-                 if row.get("asked_at") else None,
-        "clarification": clarification,
     }
 
 
@@ -110,11 +104,6 @@ class AboutRequest(BaseModel):
 
 class AudienceRequest(BaseModel):
     audience: Literal["private", "listed", "all"]
-
-
-class ResolveRequest(BaseModel):
-    """Чем владелец закрывает вопрос без ответа: разобрал или оставил без ответа."""
-    resolution: Literal["handled", "dismissed"]
 
 
 class PersonRequest(BaseModel):
@@ -136,7 +125,7 @@ class AnswerRequest(BaseModel):
 
 
 class ReplyRequest(AnswerRequest):
-    """Ответ владельца на вопрос без ответа. answer_id — запись, которую он дополняет этим ответом;
+    """Ответ владельца на вопрос, который ему задали. answer_id — запись, которую он дополняет этим ответом;
     без него ответ становится новой записью."""
     answer_id: int | None = None
 

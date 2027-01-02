@@ -210,7 +210,7 @@ summary:focus-visible {
   scrollbar-width: none;
 }
 
-/* Закреплённые вкладки — каталог и вопросы без ответа — по ширине подписи и без крестика: закрыть их нельзя */
+/* Закреплённые вкладки — каталог и открытые вопросы — по ширине подписи и без крестика: закрыть их нельзя */
 .ptab.ptab-pinned {
   flex: none;
   min-width: 0;
@@ -722,7 +722,7 @@ summary:focus-visible {
   white-space: nowrap;
 }
 
-/* Отметка на диалоге: владелец пространства ответил на вопрос из него, автор ещё не открывал */
+/* Отметка на вопросе владельцу: владельцы ответили или закрыли его, спросивший ещё не открывал */
 .nav-row-dot {
   display: inline-block;
   width: 8px;
@@ -731,6 +731,25 @@ summary:focus-visible {
   border-radius: 50%;
   background: var(--color-accent);
   vertical-align: middle;
+}
+
+/* «Вопросы владельцу» под диалогами: отдельный список со своим заголовком */
+.nav-questions {
+  margin-top: var(--space-6);
+  border-top: 1px solid var(--color-border);
+}
+
+/* Состояние вопроса — словом, а не цветом: ждёт, ответ, закрыт */
+.nav-row-state {
+  flex: none;
+  padding: 0 var(--space-4) 0 var(--space-2);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.nav-row-state-answered {
+  color: var(--color-accent-strong);
+  font-weight: var(--font-weight-strong);
 }
 
 /* Меню строки видно при наведении, фокусе и у открытого диалога; на сенсорном экране — всегда */
@@ -1287,81 +1306,6 @@ button.cite:hover,
 }
 
 .answer-actions-row .chip-btn,
-.answer-actions-row .link-btn {
-  margin-left: var(--space-3);
-}
-
-/* Под ответом: вопрос передан владельцам пространства и что человек им написал */
-.answer-asked {
-  margin-top: var(--space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  font-size: var(--font-size-small);
-  color: var(--color-text-muted);
-}
-
-.answer-asked-text {
-  min-width: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* Разъяснение владельца пространства под ответом модели: не текст модели, поэтому отделено рамкой */
-.clarification {
-  margin-top: var(--space-5);
-  border: 1px solid var(--color-border);
-  border-left: 3px solid var(--color-accent);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-sunken);
-  padding: var(--space-5) var(--space-6);
-}
-
-.clarification-head,
-.clarification-note {
-  font-size: var(--font-size-small);
-  color: var(--color-text-muted);
-}
-
-.clarification-question {
-  margin-top: var(--space-3);
-  font-weight: var(--font-weight-strong);
-  overflow-wrap: anywhere;
-}
-
-.clarification-text {
-  margin: var(--space-2) 0 var(--space-3);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.ask-owner {
-  margin-top: var(--space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.ask-owner textarea {
-  font-size: var(--font-size-small);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-4) var(--space-5);
-  background: var(--color-surface);
-  resize: vertical;
-}
-
-.ask-owner-hint {
-  font-size: var(--font-size-small);
-  color: var(--color-text-muted);
-}
-
-.ask-owner-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-}
-
 /* --- Шаги поиска: открываются кнопкой под ответом --- */
 
 .trace {
@@ -1577,6 +1521,93 @@ button.cite:hover,
   flex: 1;
   overflow-y: auto;
   padding: var(--space-8);
+}
+
+/* --- Вопрос владельцу: форма и отправленный вопрос в той же панели, что и источник --- */
+
+.question-panel-title {
+  flex: 1;
+  font-size: var(--font-size-control);
+  font-weight: var(--font-weight-strong);
+}
+
+.question-form .field {
+  width: 100%;
+  font-size: var(--font-size-control);
+}
+
+.question-form .field + .context-hint {
+  margin-top: var(--space-3);
+}
+
+.question-form .notice {
+  margin-top: var(--space-4);
+}
+
+.question-form-failed {
+  color: var(--color-text);
+  font-weight: var(--font-weight-strong);
+}
+
+.question-view-title {
+  margin: var(--space-7) 0 var(--space-2);
+  font-size: var(--font-size-caption);
+  font-weight: normal;
+  color: var(--color-text-muted);
+}
+
+.question-view-text {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.question-view-context {
+  font-size: var(--font-size-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.question-view .context-hint,
+.question-view-closed {
+  margin-top: var(--space-7);
+}
+
+.question-view-closed {
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  padding: var(--space-5) var(--space-6);
+  font-size: var(--font-size-small);
+}
+
+/* Ответ владельца — главное в панели: выделен цветной полосой и фоном, подписан именем и датой */
+.owner-answer {
+  margin-top: var(--space-7);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  padding: var(--space-5) var(--space-6);
+}
+
+.owner-answer-head {
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-strong);
+  color: var(--color-accent-strong);
+}
+
+.owner-answer-text {
+  margin: var(--space-3) 0;
+  line-height: var(--line-height-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.owner-answer-note {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
 }
 
 .source-title {
@@ -2101,7 +2132,7 @@ textarea.field {
   font-size: var(--font-size-control);
 }
 
-/* --- Доступ, люди пространства, «О пространстве», вопросы без ответа --- */
+/* --- Доступ, люди пространства, «О пространстве», открытые вопросы --- */
 
 .context-section.context-section-first {
   border-top: none;
@@ -2195,7 +2226,7 @@ textarea.field {
   padding: var(--space-3) var(--space-5);
 }
 
-/* Список строк с действием справа: люди пространства, вопросы без ответа */
+/* Список строк с действием справа: люди пространства, открытые вопросы */
 .people {
   margin: 0;
   padding: 0;
@@ -2245,7 +2276,7 @@ textarea.field {
   font-weight: var(--font-weight-strong);
 }
 
-/* Два способа закрыть вопрос — одна под другой, одной ширины */
+/* Ответить и закрыть без ответа — одна под другой, одной ширины */
 .unanswered-close {
   flex: none;
   display: flex;
@@ -2338,14 +2369,31 @@ a.btn {
   text-decoration: underline;
 }
 
-/* Вопрос — главное в строке: жирнее комментария и пояснения под ним */
+/* Вопрос владельцу — главное в строке: крупнее и жирнее всего остального */
 .unanswered-question {
-  font-size: var(--font-size-control);
+  margin-top: var(--space-2);
+  font-size: var(--font-size-body);
   font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.unanswered-comment {
+/* Контекст от спросившего — приведённый текст: на утопленной поверхности, как пришёл */
+.unanswered-context {
+  margin-top: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  padding: var(--space-4) var(--space-6);
   font-size: var(--font-size-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.unanswered-context-title {
+  margin-bottom: var(--space-1);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
 }
 
 /* Ответ модели — приведённый текст: на утопленной поверхности, с переносами как в ответе */
@@ -2727,7 +2775,7 @@ a.btn {
     width: auto;
   }
 
-  /* Вкладка вопросов без ответа на телефоне — значок и число: подпись уступает место пространствам.
+  /* Вкладка открытых вопросов на телефоне — значок и число: подпись уступает место пространствам.
      Подпись остаётся в названии вкладки для читающих с экрана */
   .ptab-name-wide {
     position: absolute;

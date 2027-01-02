@@ -15,6 +15,9 @@ import AddDocuments from "./features/documents/AddDocuments";
 import DocumentsView from "./features/documents/DocumentsView";
 import UploadStatus from "./features/documents/UploadStatus";
 import { useDocuments } from "./features/documents/useDocuments";
+import QuestionPanel from "./features/questions/QuestionPanel";
+import QuestionsList from "./features/questions/QuestionsList";
+import { useQuestions } from "./features/questions/useQuestions";
 import { useFileDrop } from "./features/documents/useFileDrop";
 import type { SpaceInfo } from "./features/spaces/api";
 import ModelView from "./features/models/ModelView";
@@ -42,7 +45,8 @@ export interface Prefill {
 }
 
 /**
- * Рабочая область одной вкладки: диалоги пространства слева, диалог или страница пространства в центре, источник справа.
+ * Рабочая область одной вкладки: диалоги пространства и вопросы владельцу слева, диалог или страница пространства
+ * в центре, справа — источник ответа или вопрос владельцу.
  * У каждой вкладки своя область, и скрытая продолжает работать: ответ и загрузка идут, пока открыта другая.
  */
 export default function Workspace({
@@ -83,6 +87,8 @@ export default function Workspace({
   // Справку и словарь пользователю пространства сервер не отдаёт
   const context = useSpaceContext(owner ? space.id : null);
   const access = useAccess(space);
+  // Вопросы владельцу — отдельно от чата: список слева, форма и ответ — в панели справа
+  const questions = useQuestions(space.id, active);
   const [view, setView] = useState<SpaceView>("chat");
   // Вопрос, подставленный примером; из каталога приходит свой, берётся более поздний
   const [example, setExample] = useState<Prefill | null>(null);
@@ -97,6 +103,18 @@ export default function Workspace({
   function openView(next: SpaceView) {
     chat.closeSource();
     setView(next);
+  }
+
+  // Справа одна панель: источник ответа или вопрос владельцу. Черновик вопроса при этом не пропадает
+  function showSource(turn: number, id: number) {
+    questions.close();
+    chat.showSource(turn, id);
+  }
+
+  function askOwner() {
+    chat.closeSource();
+    setView("chat");
+    questions.openForm(chat.activeId);
   }
 
   // Роль могли поменять, пока страница открыта: страница не по роли уступает место диалогу
@@ -122,6 +140,7 @@ export default function Workspace({
   const conversation = chat.conversations.find((c) => c.id === chat.activeId);
   const sourceTurn = chat.openTurn !== null ? chat.turns[chat.openTurn] : null;
   const sourceOpen = view === "chat" && !!sourceTurn && chat.openSource !== null;
+  const questionOpen = view === "chat" && !sourceOpen && questions.panel !== null;
   const terms = context.terms.length;
   const contextHint =
     context.note !== null && terms > 0
@@ -162,6 +181,16 @@ export default function Workspace({
             }}
             onRename={chat.renameConversation}
             onDelete={chat.removeConversation}
+          />
+          <QuestionsList
+            questions={questions.list}
+            activeId={questionOpen && questions.panel?.kind === "question" ? questions.panel.id : null}
+            onSelect={(id) => {
+              chat.closeSource();
+              setView("chat");
+              questions.open(id);
+              onLeaveNav();
+            }}
           />
         </nav>
         <div className="sidebar-foot">
@@ -224,9 +253,7 @@ export default function Workspace({
                 visible={active && view === "chat"}
                 openTurn={chat.openTurn}
                 openSource={chat.openSource}
-                onCite={chat.showSource}
-                canAsk={!owner}
-                onAsked={chat.asked}
+                onCite={showSource}
               />
             </div>
           </div>
@@ -290,6 +317,8 @@ export default function Workspace({
               formats={formats}
               canAttach={!documents.uploading && formats.length > 0}
               onAttach={owner ? documents.add : null}
+              onAskOwner={owner ? null : askOwner}
+              askOpen={questionOpen && questions.panel?.kind === "form"}
               prefill={question}
             />
             {/* Пользователь пространства предупреждён до вопроса, а не после */}
@@ -325,6 +354,19 @@ export default function Workspace({
             selected={chat.openSource}
             onSelect={(id) => chat.showSource(chat.openTurn!, id)}
             onClose={chat.closeSource}
+          />
+        </>
+      )}
+
+      {questionOpen && questions.panel && (
+        <>
+          {/* На узком экране вопрос владельцу лежит поверх диалога. Щелчок мимо закрывает панель;
+              набранное в форме остаётся до отправки или отмены */}
+          <div className="source-backdrop" onClick={questions.close} />
+          <QuestionPanel
+            key={questions.panel.kind === "form" ? "form" : questions.panel.id}
+            questions={questions}
+            spaceName={space.name}
           />
         </>
       )}

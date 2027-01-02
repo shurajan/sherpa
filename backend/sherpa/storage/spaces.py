@@ -7,7 +7,7 @@
 """
 from .. import config
 from ..errors import SpaceError
-from .query_log import WAITING
+from .questions import WAITING
 
 AUDIENCES = ("private", "listed", "all")
 
@@ -29,14 +29,14 @@ ANSWERS_DOC = "space_answer"
 UPLOADED = f"d.doc_type <> '{ANSWERS_DOC}'"
 
 # documents и chunks — загруженные документы и их фрагменты, answers — записи «вопрос — ответ».
-# unanswered — сколько вопросов без ответа ждут владельца; пользователю пространства число не сообщается
+# unanswered — сколько вопросов владельцам ждут ответа; пользователю пространства число не сообщается
 _SUMMARY = f"""SELECT p.id, p.name, p.created_at, p.embed_model, p.llm_model, p.audience,
                       CASE WHEN {OWNED} THEN 'owner' ELSE 'user' END AS role,
                       (SELECT count(*) FROM documents d WHERE d.space_id = p.id AND {UPLOADED}) AS documents,
                       (SELECT count(*) FROM chunks c JOIN documents d ON d.id = c.doc_id
                        WHERE d.space_id = p.id AND {UPLOADED}) AS chunks,
                       (SELECT count(*) FROM answers a WHERE a.space_id = p.id) AS answers,
-                      CASE WHEN {OWNED} THEN (SELECT count(*) FROM query_log q
+                      CASE WHEN {OWNED} THEN (SELECT count(*) FROM owner_questions q
                                               WHERE q.space_id = p.id AND {WAITING}) ELSE 0 END AS unanswered
                FROM spaces p"""
 

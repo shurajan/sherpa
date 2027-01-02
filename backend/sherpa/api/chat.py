@@ -9,7 +9,7 @@ from ..storage import context, conversations, documents, query_log
 from .auth import current_user
 from .deps import connect, db, space_or_404
 from .errors import ApiError, language
-from .schemas import AskRequest, ChatRequest, conversation_json, source_json
+from .schemas import ChatRequest, conversation_json, source_json
 from .sse import stream
 
 router = APIRouter()
@@ -106,13 +106,3 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
             conn.close()
 
     return stream(work, language(request))
-
-
-@router.post("/ask")
-def ask_owner(req: AskRequest, user: dict = Depends(current_user)):
-    """«Уточнить у владельца»: человек передаёт свой вопрос владельцам пространства. Это единственный путь
-    вопроса к ним; передать можно один раз."""
-    with db() as conn:
-        if not query_log.ask(conn, req.log_id, user["id"], (req.text or "").strip() or None):
-            raise ApiError(404, "log.not_found")
-    return {"ok": True}

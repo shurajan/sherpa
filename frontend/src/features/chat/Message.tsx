@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { formatDay, useT } from "../../i18n";
+import { useT } from "../../i18n";
 import Markdown from "../../shared/markdown/Markdown";
 import Notice from "../../shared/Notice";
 import { isAnswer, sourceTitle, type Source } from "../../shared/source";
@@ -56,15 +56,11 @@ export default function Message({
   turn,
   openSource,
   onCite,
-  canAsk,
-  onAsked,
 }: {
   turn: Turn;
   /** Источник этого ответа, открытый в панели; null — панель закрыта или показывает другой ответ. */
   openSource: number | null;
   onCite: (id: number) => void;
-  canAsk: boolean;
-  onAsked: (text: string | null) => void;
 }) {
   const t = useT();
   const stepsId = useId();
@@ -114,19 +110,7 @@ export default function Message({
             stepsOpen={stepsOpen}
             onToggleSteps={() => setStepsChoice(!stepsOpen)}
             onOpenSources={() => turn.sources[0] && onCite(turn.sources[0].id)}
-            canAsk={canAsk}
-            onAsked={onAsked}
           />
-        )}
-        {turn.clarification && (
-          <section className="clarification" aria-label={t("clarification.title")}>
-            <div className="clarification-head">
-              {t("clarification.title")} · {formatDay(turn.clarification.updated_at)}
-            </div>
-            <div className="clarification-question">{turn.clarification.question}</div>
-            <div className="clarification-text">{turn.clarification.text}</div>
-            <div className="clarification-note">{t("clarification.note")}</div>
-          </section>
         )}
         {stepsOpen && <StepsTrace id={stepsId} trace={turn.trace} />}
       </div>

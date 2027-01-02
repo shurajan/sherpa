@@ -17,7 +17,7 @@ import Workspace, { type Prefill, type WorkspaceStatus } from "./Workspace";
 const NAV_KEY = "sherpa.nav";
 
 /**
- * Каркас: полоса вкладок — каталог, вопросы без ответа и открытые пространства — и под ней закреплённая
+ * Каркас: полоса вкладок — каталог, открытые вопросы и открытые пространства — и под ней закреплённая
  * страница или рабочая область пространства. Области остальных вкладок остаются в документе скрытыми:
  * их ответы и загрузки продолжаются.
  */
@@ -35,7 +35,7 @@ export default function App() {
   const [prefill, setPrefill] = useState<Prefill | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
 
-  // Вопросы без ответа бывают только в пространстве, открытом другим людям: вкладка есть у его владельцев.
+  // Открытые вопросы бывают только в пространстве, открытом другим людям: вкладка есть у его владельцев.
   // Пространство могли снова закрыть от всех — ждущие вопросы остаются, и вкладка с ними
   const owned = spaces.spaces.filter((p) => p.role === "owner");
   const waiting = owned.reduce((sum, p) => sum + p.unanswered, 0);
@@ -56,7 +56,7 @@ export default function App() {
   const loadError = infoError ?? spaces.error;
   const reload = spaces.reload;
 
-  // Доступ к пространству и роль в нём меняют другие люди, а вопросы без ответа появляются, пока владелец
+  // Доступ к пространству и роль в нём меняют другие люди, а открытые вопросы появляются, пока владелец
   // занят другим: список перечитывается, когда человек возвращается в окно и когда переходит на вкладку
   useEffect(() => {
     const refresh = () => void reload().catch(() => undefined);
@@ -202,7 +202,7 @@ export default function App() {
       ))}
 
       {/* Каталог не размонтируется, пока открыто пространство: набранный запрос и найденное остаются.
-          Вопросы без ответа читаются заново при каждом открытии вкладки */}
+          Открытые вопросы читаются заново при каждом открытии вкладки */}
       {spaces.loaded && (
         <div className="workspace" role="tabpanel" aria-labelledby={PINNED_TAB[page ?? "catalog"]} hidden={!page}>
           <aside className="sidebar" id={page ? "sidebar" : undefined} aria-label={t("settings.title")} hidden={!navOpen}>

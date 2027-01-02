@@ -81,20 +81,17 @@ class SpaceModelTests(DbCase):
         self.ask()
         self.assertEqual((self.llm.models, self.logged()), (["fake-main"], ["main"]))
 
-    def test_answers_and_questions_to_owners_are_counted_per_model(self):
+    def test_answers_are_counted_per_model(self):
         for model, answers in (("main", 3), ("second", 1)):
             self.choose(model)
             for _ in range(answers):
                 self.ask()
-        # Сколько ответов каждой модели люди передали владельцам: два у первой, ни одного у второй
-        self.run_sql("UPDATE query_log SET asked_at = now() WHERE id IN "
-                     "(SELECT id FROM query_log WHERE llm_model = 'main' ORDER BY id LIMIT 2) RETURNING id")
         other = self.new_space(self.one, "Другой")      # ответы другого пространства в счёт не идут
         self.log_question(other, self.id1)
         listed = self.one.get(f"/api/spaces/{self.space}/models").json()
         self.assertEqual((listed["current"], listed["default"], listed["lost"]), ("second", "main", None))
-        self.assertEqual([(m["id"], m["answers"], m["asked"]) for m in listed["models"]],
-                         [("main", 3, 2), ("second", 1, 0)])
+        self.assertEqual([(m["id"], m["answers"]) for m in listed["models"]], [("main", 3), ("second", 1)])
+        self.assertNotIn("asked", listed["models"][0])   # вопрос владельцу к ответу модели не привязан
 
     def test_check_asks_the_chosen_model_to_call_a_tool(self):
         self.llm.replies.append(reply(tool_calls=[call("echo", {"word": "sherpa"})]))

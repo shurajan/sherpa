@@ -12,8 +12,6 @@ export default function Dialog({
   openTurn,
   openSource,
   onCite,
-  canAsk,
-  onAsked,
 }: {
   turns: Turn[];
   /** Диалог на экране. Скрытый элемент прокрутить нельзя. */
@@ -22,9 +20,6 @@ export default function Dialog({
   openTurn: number | null;
   openSource: number | null;
   onCite: (turn: number, id: number) => void;
-  /** Человек может передать вопрос владельцам пространства: он сам не владелец. */
-  canAsk: boolean;
-  onAsked: (turn: number, text: string | null) => void;
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -48,8 +43,6 @@ export default function Dialog({
           turn={t}
           openSource={openTurn === i ? openSource : null}
           onCite={(id) => onCite(i, id)}
-          canAsk={canAsk}
-          onAsked={(text) => onAsked(i, text)}
         />
       ))}
       <div ref={bottomRef} />

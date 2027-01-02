@@ -3,10 +3,9 @@ import { useT } from "../../i18n";
 import Icon from "../../shared/Icon";
 import { shortModel } from "../../shared/model";
 
-/** Короткое имя модели: поставщик перед косой чертой читателю не нужен. */
-
 /**
- * Поле вопроса внизу диалога. В нём же — добавление документов в пространство и модель, которая ответит.
+ * Поле вопроса внизу диалога. В нём же — добавление документов в пространство, модель, которая ответит,
+ * и «Спросить владельца»: вопрос владельцу задаётся отсюда, а не под ответом модели.
  * Под полем — строка пространства с его настройками (SpaceMenu).
  */
 export default function Composer({
@@ -18,6 +17,8 @@ export default function Composer({
   formats,
   canAttach,
   onAttach,
+  onAskOwner,
+  askOpen,
   prefill,
 }: {
   onSend: (q: string) => void;
@@ -32,6 +33,10 @@ export default function Composer({
   canAttach: boolean;
   /** null — кнопки нет: документы добавляют только владельцы пространства. */
   onAttach: ((files: File[]) => void) | null;
+  /** Открывает форму вопроса владельцу. null — кнопки нет: владельцу пространства спрашивать некого. */
+  onAskOwner: (() => void) | null;
+  /** Форма вопроса владельцу открыта. */
+  askOpen: boolean;
   /** Вопрос, который подставить в поле: из каталога или из примеров. stamp отличает один раз от другого. */
   prefill: { text: string; stamp: number } | null;
 }) {
@@ -106,6 +111,12 @@ export default function Composer({
                 }}
               />
             </>
+          )}
+          {onAskOwner && (
+            <button className="chip-btn" aria-expanded={askOpen} title={t("composer.ask_owner.hint")} onClick={onAskOwner}>
+              <Icon name="unanswered" size={16} />
+              {t("composer.ask_owner")}
+            </button>
           )}
           {model && (
             <span className="composer-model" title={t("composer.model", { model })}>

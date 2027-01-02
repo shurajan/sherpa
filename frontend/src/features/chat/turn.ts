@@ -49,26 +49,6 @@ export interface ConversationInfo {
   created_at: string;
   updated_at: string;
   turns: number;
-  /** В диалоге есть разъяснение владельца пространства, которое автор ещё не видел. */
-  unread: boolean;
-}
-
-/** Разъяснение владельца пространства к вопросу: запись «вопрос — ответ» в её нынешнем виде. */
-export interface Clarification {
-  answer_id: number;
-  /** Вопрос записи: владелец мог переписать его своими словами. */
-  question: string;
-  text: string;
-  updated_at: string;
-}
-
-/** Автор передал вопрос владельцам пространства кнопкой «Уточнить у владельца». */
-export interface Asked {
-  at: string;
-  /** Что он им написал; null — ничего. */
-  text: string | null;
-  /** Владельцы закрыли вопрос. Без разъяснения это значит: отвечать в Sherpa не стали. */
-  closed: boolean;
 }
 
 /** Ход диалога, сохранённый на сервере. */
@@ -84,8 +64,6 @@ export interface StoredTurn {
   unknown_citations: number[];
   /** Что из контекста команды получила модель: была ли справка и какие термины словаря. */
   context: { note: boolean; terms: string[] };
-  asked: Asked | null;
-  clarification: Clarification | null;
 }
 
 export interface Turn {
@@ -101,10 +79,6 @@ export interface Turn {
   /** Какая модель ответила: в одном диалоге их может быть несколько. */
   model: string | null;
   error: string | null;
-  /** Вопрос передан владельцам пространства; null — не передан. */
-  asked: Asked | null;
-  /** Ответ владельца пространства на этот вопрос; null — владелец не отвечал. */
-  clarification: Clarification | null;
 }
 
 let counter = 0;
@@ -121,8 +95,6 @@ export function newTurn(question: string): Turn {
     logId: null,
     model: null,
     error: null,
-    asked: null,
-    clarification: null,
   };
 }
 
@@ -142,8 +114,6 @@ export function storedTurn(t: StoredTurn): Turn {
     logId: t.log_id,
     model: t.model,
     error: null,
-    asked: t.asked,
-    clarification: t.clarification,
   };
 }
 

@@ -1,14 +1,17 @@
-"""Владелец отвечает на вопрос без ответа (фича 23, этап 4): ответ становится записью знаний
-пространства, вопрос закрывается, спросивший владельцам назван. Нужна база: см. tests.support.DbCase.
+"""Вопрос владельцу и ответ на него (фича 23, этапы 4–6 и 9): человек пишет вопрос рядом с чатом,
+владелец отвечает, ответ становится записью знаний пространства, а спросивший видит его под своим вопросом.
+Нужна база: см. tests.support.DbCase.
 """
 from unittest.mock import patch
 
 from sherpa import config
 from sherpa.rag import advisor
+from sherpa.storage import questions
 from tests.support import DbCase, browser, call, reply, sign_in
 
 NOT_FOUND, REFUSED = 404, 403
 ASKED = "Привет! Я из отдела продаж, когда мне сдавать отчёт?"
+CONTEXT = "Спрашивал про сроки отчётности: ассистент назвал 30 дней, про отдел продаж в документах нет."
 QUESTION = "В какой срок направляется отчёт?"
 ANSWER = "Отчёт направляется в течение 30 дней после окончания квартала."
 
@@ -20,7 +23,7 @@ class ReplyCase(DbCase):
         super().setUp()
         self.space = self.shared_space(self.one, "Правила", "Правила отчётности")
         self.add_person(self.one, self.space, "owner", user_id=self.id3)
-        self.log = self.log_question(self.space, self.id2, ASKED)
+        self.asked = self.owner_question(self.space, self.id2, ASKED, CONTEXT)
 
     def unanswered(self, client=None) -> list[dict]:
         answer = (client or self.one).get("/api/unanswered")
@@ -31,11 +34,14 @@ class ReplyCase(DbCase):
         spaces = (client or self.one).get("/api/spaces").json()
         return next(p["unanswered"] for p in spaces if p["id"] == self.space)
 
-    def answer(self, client=None, log_id: int | None = None, question: str = QUESTION, answer: str = ANSWER,
+    def answer(self, client=None, question_id: int | None = None, question: str = QUESTION, answer: str = ANSWER,
                space: int | None = None, **extra):
         return (client or self.one).post(
-            f"/api/spaces/{space or self.space}/unanswered/{log_id or self.log}/answer",
+            f"/api/spaces/{space or self.space}/unanswered/{question_id or self.asked}/answer",
             json={"question": question, "answer": answer, **extra})
+
+    def dismiss(self, client=None, question_id: int | None = None):
+        return (client or self.one).post(f"/api/spaces/{self.space}/unanswered/{question_id or self.asked}/dismiss")
 
     def entries(self, client=None) -> list[dict]:
         return (client or self.one).get(f"/api/spaces/{self.space}/answers").json()
@@ -50,9 +56,23 @@ class ReplyCase(DbCase):
         sign_in(self.idp, client, "user4")
         return client
 
-    def log_row(self, log_id: int | None = None) -> dict:
-        return self.run_sql("SELECT resolution, resolved_by, answer_id FROM query_log WHERE id = %s",
-                            (log_id or self.log,))[0]
+    def row(self, question_id: int | None = None) -> dict:
+        return self.run_sql("SELECT resolution, resolved_by, answer_id FROM owner_questions WHERE id = %s",
+                            (question_id or self.asked,))[0]
+
+    def mine(self, client=None) -> list[dict]:
+        """Вопросы человека владельцам пространства — его список «Вопросы владельцу»."""
+        answer = (client or self.two).get(f"/api/spaces/{self.space}/questions")
+        self.assertEqual(answer.status_code, 200, answer.text)
+        return answer.json()
+
+    def chat(self, client, question: str, conversation: int | None = None) -> dict:
+        """Вопрос модели в диалоге; документов по нему не нашлось."""
+        self.llm.replies.append(reply("В документах ответа нет."))
+        body = {"space_id": self.space, "question": question, "conversation_id": conversation}
+        done = self.events(client.post("/api/chat", json=body))[-1]
+        self.assertEqual(done["type"], "done", done)
+        return done
 
 
 class AskerTests(ReplyCase):
@@ -62,13 +82,134 @@ class AskerTests(ReplyCase):
         self.assertEqual(self.unanswered(self.three)[0]["asker"], question["asker"])
 
     def test_nobody_else_gets_the_question_or_the_name(self):
-        """Пользователь пространства и сам спросивший владельцами не являются: список у них пуст."""
+        """Пользователь пространства и сам спросивший владельцами не являются: очередь у них пуста."""
         self.assertEqual(self.unanswered(self.two), [])
         self.assertEqual(self.unanswered(self.fourth()), [])
 
-    def test_question_of_a_person_who_is_gone_has_no_asker(self):
-        self.run_sql("UPDATE query_log SET user_id = NULL WHERE id = %s RETURNING id", (self.log,))
-        self.assertIsNone(self.unanswered()[0]["asker"])
+
+class AskTests(ReplyCase):
+    """Человек спрашивает владельцев (этап 9): вопрос и контекст уходят такими, какими были в форме."""
+
+    def ask(self, client=None, space: int | None = None, **body):
+        return (client or self.two).post(f"/api/spaces/{space or self.space}/questions", json=body)
+
+    def test_question_leaves_with_the_text_and_the_context_of_the_form(self):
+        sent = self.ask(question="  Как получить LEI в Швейцарии?\n", context=" Просил схему получения LEI. ")
+        self.assertEqual(sent.status_code, 200, sent.text)
+        saved = sent.json()
+        self.assertEqual((saved["question"], saved["context"], saved["state"], saved["unread"], saved["answer"]),
+                         ("Как получить LEI в Швейцарии?", "Просил схему получения LEI.", "waiting", False, None))
+        found = next(q for q in self.unanswered() if q["id"] == saved["id"])
+        self.assertEqual((found["question"], found["context"], found["asker"]["name"]),
+                         ("Как получить LEI в Швейцарии?", "Просил схему получения LEI.", "user2"))
+
+    def test_context_is_optional(self):
+        """Спросить можно и без диалога: контекст пуст."""
+        for context in (None, "", "   "):
+            self.assertIsNone(self.ask(question="Вопрос", context=context).json()["context"])
+        self.assertIsNone(self.ask(question="Вопрос").json()["context"])
+
+    def test_question_is_needed_and_has_limits(self):
+        for body in ({"question": "  "}, {"question": "а" * (questions.QUESTION_MAX + 1)},
+                     {"question": "Вопрос", "context": "а" * (questions.CONTEXT_MAX + 1)}):
+            self.assertEqual(self.ask(**body).status_code, 400)
+        self.assertEqual(self.ask(context="без вопроса").status_code, 422)
+        self.assertEqual(self.ask(question="Вопрос на пределе", context="а" * questions.CONTEXT_MAX).status_code, 200)
+        self.assertEqual(self.waiting(), 2)
+
+    def test_any_number_of_questions(self):
+        for text in ("Первый", "Второй", "Третий"):
+            self.assertEqual(self.ask(question=text).status_code, 200)
+        self.assertEqual([q["question"] for q in self.mine()], ["Третий", "Второй", "Первый", ASKED])   # сначала поздние
+        self.assertEqual(self.waiting(), 4)
+
+    def test_owner_has_nobody_to_ask(self):
+        for owner in (self.one, self.three):
+            refused = self.ask(owner, question="Вопрос владельца")
+            self.assertEqual((refused.status_code, refused.json()),
+                             (REFUSED, {"detail": "Вы владелец этого пространства: спрашивать некого"}))
+        self.assertEqual(self.waiting(), 1)
+
+    def test_space_must_be_visible(self):
+        private = self.new_space(self.one, "Личное")
+        self.assertEqual(self.ask(space=private, question="Вопрос").status_code, NOT_FOUND)
+        self.assertEqual(self.two.get(f"/api/spaces/{private}/questions").status_code, NOT_FOUND)
+
+    def test_other_peoples_questions_are_not_listed(self):
+        """В «Вопросы владельцу» — только свои: ни другого пользователя, ни владельца в списке нет."""
+        fourth = self.fourth()
+        theirs = self.ask(fourth, question="Вопрос четвёртого").json()["id"]
+        self.assertEqual([q["id"] for q in self.mine()], [self.asked])
+        self.assertEqual([q["id"] for q in self.mine(fourth)], [theirs])
+        self.assertEqual((self.mine(self.one), self.mine(self.three)), ([], []))
+        self.assertEqual(self.two.post(f"/api/questions/{theirs}/seen").status_code, NOT_FOUND)
+
+
+class ContextTests(ReplyCase):
+    """Краткое содержание диалога для вопроса владельцу: его пишет модель пространства, когда открывается форма."""
+    SUMMARY = "Спрашивал, когда сдавать отчёт. Ассистент ответа в документах не нашёл."
+
+    def setUp(self):
+        super().setUp()
+        self.first = self.chat(self.two, "Когда сдавать отчёт?")
+        self.conversation = self.first["conversation"]["id"]
+        self.llm.requests.clear()
+
+    def context(self, client=None, conversation: int | None = None, space: int | None = None):
+        return (client or self.two).post(f"/api/spaces/{space or self.space}/questions/context",
+                                         json={"conversation_id": conversation})
+
+    def test_summary_of_the_open_dialog(self):
+        self.chat(self.two, "А отделу продаж?", self.conversation)
+        self.llm.requests.clear()
+        self.llm.replies.append(reply(f"<think>думаю</think>  {self.SUMMARY}\n"))
+        found = self.context(conversation=self.conversation)
+        self.assertEqual((found.status_code, found.json()), (200, {"context": self.SUMMARY}))
+        (system, user), = self.llm.requests
+        self.assertEqual(system["content"], advisor.SUMMARY_PROMPT)
+        for part in ("Вопрос сотрудника: Когда сдавать отчёт?", "Вопрос сотрудника: А отделу продаж?",
+                     "Ответ ассистента: В документах ответа нет."):
+            self.assertIn(part, user["content"])
+        self.assertNotIn("user2", user["content"])            # имя спросившего модели не нужно
+        self.assertEqual(self.llm.models, ["fake-main"] * 3)  # модель пространства — та же, что отвечает в диалоге
+
+    def test_no_dialog_no_summary_and_no_model_call(self):
+        found = self.context()
+        self.assertEqual((found.status_code, found.json()), (200, {"context": ""}))
+        self.assertEqual(self.llm.requests, [])
+
+    def test_summary_saves_nothing(self):
+        self.llm.replies.append(reply(self.SUMMARY))
+        before = self.run_sql("SELECT (SELECT count(*) FROM query_log) AS log, "
+                              "(SELECT count(*) FROM owner_questions) AS questions")
+        self.context(conversation=self.conversation)
+        after = self.run_sql("SELECT (SELECT count(*) FROM query_log) AS log, "
+                             "(SELECT count(*) FROM owner_questions) AS questions")
+        self.assertEqual(after, before)
+
+    def test_long_summary_is_cut(self):
+        self.llm.replies.append(reply("слово " * 400))
+        text = self.context(conversation=self.conversation).json()["context"]
+        self.assertLessEqual(len(text), advisor.SUMMARY_MAX + 1)
+        self.assertTrue(text.endswith("слово…"))
+
+    def test_failed_summary_is_reported_and_the_question_still_goes(self):
+        """Модель недоступна: содержания нет, а форма работает — вопрос уходит с пустым контекстом."""
+        for bad in (RuntimeError("модель недоступна"), reply(""), reply(None)):
+            self.llm.replies.append(bad)
+            failed = self.context(conversation=self.conversation)
+            self.assertEqual(failed.status_code, 502)
+            self.assertIn("Краткое содержание составить не удалось", failed.json()["detail"])
+        sent = self.two.post(f"/api/spaces/{self.space}/questions", json={"question": "Вопрос", "context": ""})
+        self.assertEqual((sent.status_code, sent.json()["context"]), (200, None))
+
+    def test_only_own_dialog_of_this_space(self):
+        other = self.shared_space(self.one, "Отпуска", "Отпуска и больничные")
+        self.assertEqual(self.context(self.fourth(), self.conversation).status_code, NOT_FOUND)   # чужой диалог
+        self.assertEqual(self.context(conversation=self.conversation, space=other).status_code, NOT_FOUND)
+        self.assertEqual(self.context(conversation=99999).status_code, NOT_FOUND)
+        self.assertEqual(self.context(self.one, None).status_code, REFUSED)                      # владелец
+        self.assertEqual(self.llm.requests, [])
 
 
 class ReplyTests(ReplyCase):
@@ -78,18 +219,19 @@ class ReplyTests(ReplyCase):
         (entry,) = self.entries()
         self.assertEqual((entry["id"], entry["question"], entry["answer"], entry["kind"], entry["created_by"]),
                          (saved.json()["id"], QUESTION, ANSWER, "clarification", "Анна Третья"))
-        self.assertEqual(self.log_row(), {"resolution": "answered", "resolved_by": self.id3, "answer_id": entry["id"]})
+        self.assertEqual(self.row(), {"resolution": "answered", "resolved_by": self.id3, "answer_id": entry["id"]})
         # Из списка вопрос уходит у всех владельцев, и число на вкладке — тоже
         self.assertEqual((self.unanswered(), self.unanswered(self.three), self.waiting(), self.waiting(self.three)),
                          ([], [], 0, 0))
 
-    def test_entry_does_not_name_the_asker(self):
-        """Запись видят все пользователи пространства: в ней только то, что написал владелец."""
+    def test_entry_gets_the_owners_question_and_not_the_context_or_the_asker(self):
+        """Запись видят все пользователи пространства: в ней только то, что написал владелец.
+        Ни имени спросившего, ни его формулировки, ни контекста из диалога в знаниях нет."""
         self.answer()
         for client in (self.one, self.two):
             text = str(self.entries(client))
-            self.assertNotIn("user2", text)
-            self.assertNotIn("отдела продаж", text)
+            for private in ("user2", "отдела продаж", "ассистент назвал"):
+                self.assertNotIn(private, text)
         fragment = self.run_sql("SELECT path, text FROM chunks WHERE doc_type = 'space_answer'")
         self.assertEqual(fragment, [{"path": QUESTION, "text": ANSWER}])
 
@@ -100,7 +242,7 @@ class ReplyTests(ReplyCase):
         events = self.events(self.fourth().post("/api/chat", json={"space_id": self.space, "question": ASKED}))
         (source,) = events[-1]["sources"]
         self.assertEqual((source["answer_id"], source["path"], source["text"]), (entry["id"], QUESTION, ANSWER))
-        self.assertEqual(self.unanswered(), [])   # ответ с источником владельцев не ждёт
+        self.assertEqual(self.unanswered(), [])   # вопрос модели владельцев не ждёт
 
     def test_only_an_owner_answers(self):
         self.assertEqual(self.answer(self.two).status_code, REFUSED)
@@ -108,30 +250,28 @@ class ReplyTests(ReplyCase):
         self.assertEqual((self.entries(), self.waiting()), ([], 1))
 
     def test_closed_question_cannot_be_answered(self):
-        self.one.post(f"/api/spaces/{self.space}/unanswered/{self.log}/resolve", json={"resolution": "dismissed"})
+        self.assertEqual(self.dismiss().status_code, 200)
         self.assertEqual(self.answer().status_code, NOT_FOUND)
         self.assertEqual(self.entries(), [])
-        self.assertEqual(self.log_row()["resolution"], "dismissed")
+        self.assertEqual(self.row()["resolution"], "dismissed")
 
     def test_question_is_answered_once(self):
         self.assertEqual(self.answer().status_code, 200)
         self.assertEqual(self.answer(self.three, answer="Другой ответ.").status_code, NOT_FOUND)
+        self.assertEqual(self.dismiss().status_code, NOT_FOUND)
         self.assertEqual([e["answer"] for e in self.entries()], [ANSWER])
 
-    def test_question_that_does_not_wait_cannot_be_answered(self):
-        """Вопрос, который человек владельцам не передал, и вопрос владельца в список не попадают:
-        отвечать на них этим путём нельзя."""
-        fine = self.log_question(self.space, self.id2, "не передан", asked=False)
-        own = self.log_question(self.space, self.id1, "вопрос владельца")
-        for log_id in (fine, own):
-            self.assertEqual(self.answer(log_id=log_id).status_code, NOT_FOUND)
+    def test_question_to_the_model_cannot_be_answered_this_way(self):
+        """Отвечают на вопрос владельцу. Вопрос модели из журнала сюда не подставить."""
+        turn = self.chat(self.two, "Вопрос модели")["log_id"] + 1000
+        self.assertEqual(self.answer(question_id=turn).status_code, NOT_FOUND)
         self.assertEqual(self.entries(), [])
 
     def test_question_of_another_space_cannot_be_answered_here(self):
         other = self.shared_space(self.two, "Чужой", "Другое")
-        theirs = self.log_question(other, self.id3, "без источника")
-        self.assertEqual(self.answer(log_id=theirs).status_code, NOT_FOUND)
-        self.assertEqual(self.answer(log_id=theirs, space=other).status_code, REFUSED)
+        theirs = self.owner_question(other, self.id3)
+        self.assertEqual(self.answer(question_id=theirs).status_code, NOT_FOUND)
+        self.assertEqual(self.answer(question_id=theirs, space=other).status_code, REFUSED)
         self.assertEqual(len(self.unanswered(self.two)), 1)
 
     def test_empty_or_long_answer_leaves_the_question_waiting(self):
@@ -143,18 +283,12 @@ class ReplyTests(ReplyCase):
     def test_embedding_failure_saves_nothing(self):
         self.embedder.broken = True
         self.assertEqual(self.answer().status_code, 502)
-        self.assertEqual((self.entries(), self.waiting(), self.log_row()["resolution"]), ([], 1, None))
-
-    def test_closing_by_hand_does_not_take_answered(self):
-        closed = self.one.post(f"/api/spaces/{self.space}/unanswered/{self.log}/resolve",
-                               json={"resolution": "answered"})
-        self.assertEqual(closed.status_code, 422)
-        self.assertEqual(self.waiting(), 1)
+        self.assertEqual((self.entries(), self.waiting(), self.row()["resolution"]), ([], 1, None))
 
     def test_deleted_entry_leaves_the_question_closed(self):
         entry = self.answer().json()
         self.one.delete(f"/api/spaces/{self.space}/answers/{entry['id']}")
-        self.assertEqual(self.log_row(), {"resolution": "answered", "resolved_by": self.id1, "answer_id": None})
+        self.assertEqual(self.row(), {"resolution": "answered", "resolved_by": self.id1, "answer_id": None})
         self.assertEqual(self.unanswered(), [])
 
 
@@ -195,8 +329,8 @@ class ExtendTests(ReplyCase):
         extended = next(e for e in self.entries() if e["id"] == self.entry["id"])
         self.assertEqual((extended["answer"], extended["updated_by"], len(self.entries())), (longer, "user1", 2))
         self.assertNotEqual(extended["fragment_id"], self.entry["fragment_id"])   # правка заменяет фрагмент
-        self.assertEqual(self.log_row(), {"resolution": "answered", "resolved_by": self.id1,
-                                          "answer_id": self.entry["id"]})
+        self.assertEqual(self.row(), {"resolution": "answered", "resolved_by": self.id1,
+                                      "answer_id": self.entry["id"]})
 
     def test_entry_that_already_answers_is_linked_as_it_is(self):
         """Запись подошла слово в слово: менять её и считать вектор заново незачем."""
@@ -204,7 +338,7 @@ class ExtendTests(ReplyCase):
         saved = self.answer(answer_id=self.entry["id"])
         self.assertEqual(saved.status_code, 200, saved.text)
         self.assertEqual(saved.json()["fragment_id"], self.entry["fragment_id"])
-        self.assertEqual(self.log_row()["answer_id"], self.entry["id"])
+        self.assertEqual(self.row()["answer_id"], self.entry["id"])
 
     def test_unknown_entry_leaves_the_question_waiting(self):
         other = self.new_space(self.one, "Другой")
@@ -214,128 +348,103 @@ class ExtendTests(ReplyCase):
         self.assertEqual(self.waiting(), 1)
 
 
-class ClarificationTests(ReplyCase):
-    """Спросивший видит ответ владельца в своём диалоге (этап 5): блок под ответом модели
-    и отметка на диалоге, пока он его не открыл."""
+class AnswerViewTests(ReplyCase):
+    """Спросивший видит ответ владельца под своим вопросом (этап 9), а в ленте чата про владельца ничего нет."""
 
     def setUp(self):
         super().setUp()
-        # Настоящий вопрос в диалоге; человек нажал под ответом «Уточнить у владельца» —
-        # без этого владельцы вопроса не видят
-        self.asked = self.ask(self.two, ASKED)
-        self.turn, self.conversation = self.asked["log_id"], self.asked["conversation"]["id"]
-        self.assertEqual(self.two.post("/api/ask", json={"log_id": self.turn, "text": "а по факту как?"}).status_code,
-                         200)
+        # Настоящий вопрос модели в диалоге и вопрос владельцу по смежной теме — они друг с другом не связаны
+        self.turn = self.chat(self.two, "Нарисуй схему сдачи отчёта")
+        self.conversation = self.turn["conversation"]["id"]
 
-    def ask(self, client, question: str, conversation: int | None = None) -> dict:
-        self.llm.replies.append(reply("В документах ответа нет."))
-        body = {"space_id": self.space, "question": question, "conversation_id": conversation}
-        done = self.events(client.post("/api/chat", json=body))[-1]
-        self.assertEqual(done["type"], "done", done)
-        return done
-
-    def conversations(self, client=None) -> dict[int, bool]:
-        """Диалоги человека в пространстве: стоит ли на каждом отметка о новом разъяснении."""
-        found = (client or self.two).get(f"/api/spaces/{self.space}/conversations").json()
-        return {c["id"]: c["unread"] for c in found}
-
-    def opened(self, client=None, conversation: int | None = None) -> dict:
-        answer = (client or self.two).get(f"/api/conversations/{conversation or self.conversation}")
+    def dialog(self, client=None) -> dict:
+        answer = (client or self.two).get(f"/api/conversations/{self.conversation}")
         self.assertEqual(answer.status_code, 200, answer.text)
         return answer.json()
 
-    def clarifications(self) -> list[dict | None]:
-        return [turn["clarification"] for turn in self.opened()["turns"]]
+    def question(self, client=None) -> dict:
+        return next(q for q in self.mine(client) if q["id"] == self.asked)
 
-    def test_nothing_before_the_owner_answers(self):
-        self.assertFalse(self.asked["conversation"]["unread"])
-        self.assertEqual(self.conversations(), {self.conversation: False})
-        self.assertEqual(self.clarifications(), [None])
-        asked = self.opened()["turns"][0]["asked"]
-        self.assertEqual((asked["text"], asked["closed"]), ("а по факту как?", False))
+    def seen(self, client=None, question_id: int | None = None):
+        return (client or self.two).post(f"/api/questions/{question_id or self.asked}/seen")
 
-    def test_asker_sees_that_the_owners_closed_the_question_without_an_answer(self):
-        closed = self.one.post(f"/api/spaces/{self.space}/unanswered/{self.turn}/resolve",
-                               json={"resolution": "dismissed"})
-        self.assertEqual(closed.status_code, 200)
-        turn = self.opened()["turns"][0]
-        self.assertEqual((turn["asked"]["closed"], turn["clarification"]), (True, None))
+    def test_question_waits_with_its_text_and_context(self):
+        found = self.question()
+        self.assertEqual(set(found), {"id", "space_id", "question", "context", "created_at", "state", "unread",
+                                      "answer"})
+        self.assertEqual((found["question"], found["context"], found["state"], found["unread"], found["answer"]),
+                         (ASKED, CONTEXT, "waiting", False, None))
 
-    def test_answer_appears_under_the_question_it_answers(self):
-        later = self.ask(self.two, "А комиссия какая?", self.conversation)
-        entry = self.answer(log_id=self.turn).json()
-        first, second = self.opened()["turns"]
-        self.assertEqual(first["clarification"], {"answer_id": entry["id"], "question": QUESTION, "text": ANSWER,
-                                                  "updated_at": entry["updated_at"]})
-        self.assertEqual((second["log_id"], second["clarification"]), (later["log_id"], None))
+    def test_answer_is_under_the_question_signed_by_the_owner(self):
+        """Спросивший видит свою формулировку и ответ владельца с его именем и датой."""
+        entry = self.answer(self.three).json()
+        found = self.question()
+        self.assertEqual((found["question"], found["state"], found["unread"]), (ASKED, "answered", True))
+        self.assertEqual(found["answer"], {"text": ANSWER, "by": "Анна Третья", "at": entry["updated_at"]})
 
-    def test_block_does_not_name_the_owner(self):
-        self.answer(self.three, log_id=self.turn)
-        self.assertNotIn("Анна Третья", str(self.opened()))
-        self.assertNotIn("Анна Третья", str(self.two.get(f"/api/spaces/{self.space}/conversations").json()))
+    def test_chat_feed_does_not_change(self):
+        """В ленте чата про владельца ничего нет — ни до ответа, ни после: вопрос к ходу диалога не привязан."""
+        before = self.dialog()
+        listed = self.two.get(f"/api/spaces/{self.space}/conversations").json()
+        self.answer()
+        self.assertEqual(self.dialog(), before)
+        self.assertEqual(self.two.get(f"/api/spaces/{self.space}/conversations").json(), listed)
+        text = str(before)
+        for word in ("asked", "clarification", "unread", ANSWER):
+            self.assertNotIn(word, text)
 
-    def test_conversation_is_marked_until_its_author_opens_it(self):
-        other = self.ask(self.two, "Другой вопрос")["conversation"]["id"]
-        self.answer(log_id=self.turn)
-        self.assertEqual(self.conversations(), {self.conversation: True, other: False})
-        self.opened(conversation=other)                       # открыт другой диалог: отметка на месте
-        self.assertEqual(self.conversations()[self.conversation], True)
-        self.assertFalse(self.opened()["unread"])             # открытый диалог уже прочитан
-        self.assertEqual(self.conversations(), {self.conversation: False, other: False})
-        self.assertIsNotNone(self.clarifications()[0])        # блок остаётся, отметки больше нет
+    def test_mark_stays_until_the_asker_opens_the_question(self):
+        self.assertEqual(self.seen().status_code, 200)        # вопрос ещё ждёт: отмечать нечего
+        self.answer()
+        self.assertTrue(self.question()["unread"])            # открыт до ответа — отметка всё равно появляется
+        self.assertEqual(self.seen(self.one).status_code, NOT_FOUND)    # владелец отметку не снимает
+        self.assertTrue(self.question()["unread"])
+        self.assertEqual(self.seen().status_code, 200)
+        self.assertFalse(self.question()["unread"])
+        self.assertEqual(self.seen(question_id=99999).status_code, NOT_FOUND)
 
-    def test_mark_is_only_for_the_asker(self):
-        """Диалог личный: владельцу он не открывается, и отметку владелец снять не может."""
-        mine = self.ask(self.one, "Вопрос владельца")["conversation"]["id"]
-        self.answer(log_id=self.turn)
-        self.assertEqual(self.conversations(self.one), {mine: False})
-        self.assertEqual(self.one.get(f"/api/conversations/{self.conversation}").status_code, NOT_FOUND)
-        self.assertEqual(self.conversations(), {self.conversation: True})
-
-    def test_next_question_in_a_marked_conversation_keeps_the_mark(self):
-        self.answer(log_id=self.turn)
-        done = self.ask(self.two, "Ещё вопрос", self.conversation)
-        self.assertTrue(done["conversation"]["unread"])
+    def test_question_closed_without_an_answer(self):
+        """Владельцы закрыли вопрос без ответа: спросивший это видит, причины нет."""
+        self.assertEqual(self.dismiss(self.three).status_code, 200)
+        found = self.question()
+        self.assertEqual((found["state"], found["answer"], found["unread"]), ("closed", None, True))
+        self.seen()
+        self.assertFalse(self.question()["unread"])
+        self.assertNotIn("Анна Третья", str(self.mine()))
 
     def test_edited_entry_shows_its_new_text_without_a_new_mark(self):
-        entry = self.answer(log_id=self.turn).json()
-        self.opened()
-        changed = self.one.put(f"/api/spaces/{self.space}/answers/{entry['id']}",
-                               json={"question": QUESTION, "answer": "Отчёт направляется в течение 45 дней."}).json()
-        (block,) = self.clarifications()
-        self.assertEqual((block["text"], block["updated_at"]), ("Отчёт направляется в течение 45 дней.",
-                                                                changed["updated_at"]))
-        self.assertEqual(self.conversations(), {self.conversation: False})
+        entry = self.answer().json()
+        self.seen()
+        changed = self.three.put(f"/api/spaces/{self.space}/answers/{entry['id']}",
+                                 json={"question": QUESTION, "answer": "Отчёт направляется в течение 45 дней."}).json()
+        found = self.question()
+        self.assertEqual((found["answer"]["text"], found["answer"]["at"], found["unread"]),
+                         ("Отчёт направляется в течение 45 дней.", changed["updated_at"], False))
+        self.assertEqual(found["answer"]["by"], "user1")      # подписан тот, кто ответил на вопрос
 
-    def test_deleted_entry_takes_the_block_and_the_mark_away(self):
-        entry = self.answer(log_id=self.turn).json()
+    def test_deleted_entry_leaves_the_question_closed_without_an_answer(self):
+        entry = self.answer().json()
         self.one.delete(f"/api/spaces/{self.space}/answers/{entry['id']}")
-        self.assertEqual(self.conversations(), {self.conversation: False})
-        self.assertEqual(self.clarifications(), [None])
+        found = self.question()
+        self.assertEqual((found["state"], found["answer"]), ("closed", None))
 
-    def test_closing_without_an_answer_leaves_no_mark(self):
-        self.one.post(f"/api/spaces/{self.space}/unanswered/{self.turn}/resolve", json={"resolution": "handled"})
-        self.assertEqual(self.conversations(), {self.conversation: False})
-        self.assertEqual(self.clarifications(), [None])
-
-    def test_entry_extended_for_one_question_answers_it_too(self):
+    def test_entry_extended_for_the_question_answers_it_whole(self):
         """Владелец дополнил существующую запись: спросивший видит её целиком."""
         existing = self.one.post(f"/api/spaces/{self.space}/answers",
                                  json={"question": QUESTION, "answer": ANSWER}).json()
-        self.answer(log_id=self.turn, answer=ANSWER + "\n\nОтдел продаж — в тот же срок.", answer_id=existing["id"])
-        (block,) = self.clarifications()
-        self.assertEqual((block["answer_id"], block["text"]), (existing["id"], ANSWER + "\n\nОтдел продаж — в тот же срок."))
+        longer = ANSWER + "\n\nОтдел продаж — в тот же срок."
+        self.answer(answer=longer, answer_id=existing["id"])
+        self.assertEqual(self.question()["answer"]["text"], longer)
 
-    def test_deleted_conversation_does_not_break_the_answer(self):
+    def test_deleted_conversation_does_not_touch_the_question(self):
         self.assertEqual(self.two.delete(f"/api/conversations/{self.conversation}").status_code, 200)
-        self.assertEqual(self.answer(log_id=self.turn).status_code, 200)
-        self.assertEqual(self.conversations(), {})
-        self.assertEqual(self.log_row(self.turn)["resolution"], "answered")
+        self.assertEqual(self.answer().status_code, 200)
+        self.assertEqual(self.question()["state"], "answered")
 
-    def test_model_history_is_unchanged_by_the_clarification(self):
-        """Разъяснение — запись знаний: в следующий вопрос оно попадает поиском, а не историей диалога."""
-        self.answer(log_id=self.turn)
-        self.ask(self.two, "А дальше?", self.conversation)
+    def test_model_history_is_unchanged_by_the_answer(self):
+        """Ответ владельца — запись знаний: в следующий вопрос он попадает поиском, а не историей диалога."""
+        self.answer()
+        self.chat(self.two, "А дальше?", self.conversation)
         history = [m["content"] for m in self.llm.requests[-1] if m["role"] in ("user", "assistant")]
         self.assertNotIn(ANSWER, " ".join(str(c) for c in history))
 
@@ -343,16 +452,9 @@ class ClarificationTests(ReplyCase):
 class HelpTests(ReplyCase):
     """Модель помогает владельцу (этап 6): набросок ответа и проверка того, что она ответит теперь.
     Оба — по кнопке, без записи в журнал и в диалоги."""
-    SOURCE = {"id": 7, "title": "Регламент", "doc_type": "internal_policy", "number": None, "edition_date": None,
-              "path": "п. 4", "text": "Отчёт направляется в течение 30 дней после окончания квартала."}
 
-    def setUp(self):
-        super().setUp()
-        self.noted = self.log_question(self.space, self.id2, ASKED, sources=[self.SOURCE],
-                                       comment="а для отдела продаж?")
-
-    def compose(self, client=None, log_id: int | None = None):
-        return (client or self.one).post(f"/api/spaces/{self.space}/unanswered/{log_id or self.noted}/compose")
+    def compose(self, client=None, question_id: int | None = None):
+        return (client or self.one).post(f"/api/spaces/{self.space}/unanswered/{question_id or self.asked}/compose")
 
     def check(self, question: str = ASKED, client=None):
         return (client or self.one).post(f"/api/spaces/{self.space}/answers/check", json={"question": question})
@@ -369,22 +471,28 @@ class HelpTests(ReplyCase):
         self.llm.replies.append(reply(tool_calls=[call("propose", {"question": QUESTION, "answer": ANSWER})]))
         size = self.log_size()
         self.compose()
-        self.assertEqual((self.entries(), self.waiting(), self.log_size()), ([], 2, size))
+        self.assertEqual((self.entries(), self.waiting(), self.log_size()), ([], 1, size))
 
-    def test_model_gets_what_the_person_asked_and_what_was_found(self):
+    def test_model_gets_the_question_the_context_and_what_the_documents_say(self):
+        """Набросок строится по вопросу владельцу и контексту; фрагменты документов находит поиск по вопросу."""
         self.llm.replies.append(reply(tool_calls=[call("propose", {"question": QUESTION, "answer": ANSWER})]))
         self.compose()
         system, user = self.llm.requests[-1]
         self.assertEqual(system["content"], advisor.COMPOSE_PROMPT)
-        for part in (ASKED, "а для отдела продаж?", "Ответ ассистента: ответ", "Регламент — п. 4: Отчёт направляется"):
+        for part in (f"Вопрос сотрудника: {ASKED}", f"Контекст от сотрудника: {CONTEXT}",
+                     "policy.md", "Отчёт направляется в срок до 30 дней."):
             self.assertIn(part, user["content"])
         self.assertNotIn("user2", user["content"])            # имя спросившего модели не нужно
 
-    def test_question_without_sources_says_so_to_the_model(self):
-        self.llm.replies.append(reply(tool_calls=[call("propose", {"question": QUESTION, "answer": ""})]))
-        found = self.compose(log_id=self.log)
-        self.assertEqual(found.json(), {"question": QUESTION, "answer": ""})   # ответа модель не выдумала
-        self.assertIn("ассистент ни на что не сослался", self.llm.requests[-1][1]["content"])
+    def test_question_without_context_or_fragments_says_so_to_the_model(self):
+        bare = self.owner_question(self.space, self.id2, "Сколько дней отпуска?")
+        self.embedder.broken = True                           # поиск не удался: набросок вопроса всё равно нужен
+        self.llm.replies.append(reply(tool_calls=[call("propose", {"question": "Сколько дней отпуска?", "answer": ""})]))
+        found = self.compose(question_id=bare)
+        self.assertEqual(found.json(), {"question": "Сколько дней отпуска?", "answer": ""})   # ответа модель не выдумала
+        asked = self.llm.requests[-1][1]["content"]
+        self.assertIn("по вопросу ничего не найдено", asked)
+        self.assertNotIn("Контекст от сотрудника", asked)
 
     def test_draft_written_as_text_is_accepted(self):
         self.llm.replies.append(reply('Вот набросок: {"question": "Срок отчёта?", "answer": "30 дней."}'))
@@ -398,7 +506,7 @@ class HelpTests(ReplyCase):
 
     def test_draft_is_for_owners_and_waiting_questions(self):
         self.assertEqual(self.compose(self.two).status_code, REFUSED)
-        self.one.post(f"/api/spaces/{self.space}/unanswered/{self.noted}/resolve", json={"resolution": "handled"})
+        self.dismiss()
         self.assertEqual(self.compose().status_code, NOT_FOUND)
         self.assertEqual(self.llm.requests, [])               # модель не вызывалась
 
@@ -420,7 +528,7 @@ class HelpTests(ReplyCase):
         self.assertEqual(self.check().status_code, 200)
         self.assertEqual(self.log_size(), size)
         self.assertEqual(self.one.get(f"/api/spaces/{self.space}/conversations").json(), [])
-        self.assertEqual(self.waiting(), 1)                    # ответ без источников в список не попал
+        self.assertEqual(self.waiting(), 0)                    # проверка вопросов владельцам не заводит
 
     def test_check_asks_as_a_new_question(self):
         """Без прошлых ходов: модель получает системный промпт и один вопрос."""

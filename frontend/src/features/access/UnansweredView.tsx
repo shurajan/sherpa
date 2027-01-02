@@ -2,16 +2,14 @@ import { useEffect, useState } from "react";
 import { errorText } from "../../api/http";
 import { formatDayTime, useT } from "../../i18n";
 import Notice from "../../shared/Notice";
-import { answerAsText } from "../chat/citations";
-import { fetchUnanswered, resolveUnanswered, type Resolution, type UnansweredQuestion } from "./api";
+import { dismissUnanswered, fetchUnanswered, type UnansweredQuestion } from "./api";
 import ReplyForm from "./ReplyForm";
-import Markdown from "../../shared/markdown/Markdown";
 
 /**
- * Вкладка «Вопросы без ответа»: вопросы, которые пользователи пространств передали владельцам кнопкой
- * «Уточнить у владельца», — по всем пространствам, где человек владелец. Сначала ранние: они ждут дольше
- * всех. У вопроса названо, кто спросил и что написал. Владелец отвечает сам — ответ становится
- * записью знаний пространства — или закрывает вопрос без ответа.
+ * Вкладка «Открытые вопросы»: вопросы, которые пользователи пространств задали владельцам, — по всем
+ * пространствам, где человек владелец. Сначала ранние: они ждут дольше всех. Главное в строке — сам вопрос;
+ * над ним пространство и кто спросил, под ним — контекст, который человек приложил. Владелец отвечает —
+ * ответ становится записью знаний пространства — или закрывает вопрос без ответа.
  */
 export default function UnansweredView({
   onOpen,
@@ -27,8 +25,6 @@ export default function UnansweredView({
   const [busy, setBusy] = useState<number | null>(null);
   // Вопрос, на который владелец сейчас пишет ответ
   const [replying, setReplying] = useState<number | null>(null);
-  // Ответы длинные: каждый открывается по ссылке в своей строке
-  const [shown, setShown] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -41,11 +37,11 @@ export default function UnansweredView({
     };
   }, []);
 
-  async function close(q: UnansweredQuestion, resolution: Resolution) {
+  async function dismiss(q: UnansweredQuestion) {
     setBusy(q.id);
     setError(null);
     try {
-      await resolveUnanswered(q.space_id, q.id, resolution);
+      await dismissUnanswered(q.space_id, q.id);
       setQuestions((list) => (list ?? []).filter((other) => other.id !== q.id));
       onChanged();
     } catch (e) {
@@ -73,37 +69,20 @@ export default function UnansweredView({
                   </button>{" "}
                   · {formatDayTime(q.created_at)}
                 </span>
-                {q.asker && (
-                  <span className="people-meta unanswered-asker">
-                    {t("unanswered.asker", { name: q.asker.name })}
-                    {q.asker.email && (
-                      <>
-                        {" · "}
-                        <a href={`mailto:${q.asker.email}`}>{q.asker.email}</a>
-                      </>
-                    )}
-                  </span>
-                )}
-                <span className="unanswered-question">{q.question}</span>
-                {q.comment && <span className="unanswered-comment">{t("unanswered.comment", { text: q.comment })}</span>}
-                <span className="people-meta">
-                  <button
-                    className="link-btn"
-                    aria-expanded={shown.includes(q.id)}
-                    aria-controls={`unanswered-answer-${q.id}`}
-                    onClick={() => setShown((ids) => (ids.includes(q.id) ? ids.filter((id) => id !== q.id) : [...ids, q.id]))}
-                  >
-                    {t(shown.includes(q.id) ? "unanswered.hide_answer" : "unanswered.show_answer")}
-                  </button>
+                <span className="people-meta unanswered-asker">
+                  {t("unanswered.asker", { name: q.asker.name })}
+                  {q.asker.email && (
+                    <>
+                      {" · "}
+                      <a href={`mailto:${q.asker.email}`}>{q.asker.email}</a>
+                    </>
+                  )}
                 </span>
-                {/* Что человек получил в ответ: без этого его вопрос владельцам не понять */}
-                {shown.includes(q.id) && (
-                  <div className="unanswered-answer" id={`unanswered-answer-${q.id}`}>
-                    {q.answer ? (
-                      <Markdown text={answerAsText(q.answer, q.sources)} origin="answer" />
-                    ) : (
-                      t("unanswered.no_answer")
-                    )}
+                <span className="unanswered-question">{q.question}</span>
+                {q.context && (
+                  <div className="unanswered-context">
+                    <div className="unanswered-context-title">{t("unanswered.context")}</div>
+                    {q.context}
                   </div>
                 )}
               </div>
@@ -115,10 +94,7 @@ export default function UnansweredView({
                 >
                   {t("unanswered.answer")}
                 </button>
-                <button className="btn btn-small" disabled={busy !== null || replying === q.id} onClick={() => close(q, "handled")}>
-                  {t("unanswered.resolve")}
-                </button>
-                <button className="btn btn-small" disabled={busy !== null || replying === q.id} onClick={() => close(q, "dismissed")}>
+                <button className="btn btn-small" disabled={busy !== null || replying === q.id} onClick={() => dismiss(q)}>
                   {t("unanswered.dismiss")}
                 </button>
               </div>

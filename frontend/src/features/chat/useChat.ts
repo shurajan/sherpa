@@ -82,8 +82,8 @@ export function useChat(space: SpaceInfo | null, shown = true) {
     };
   }, [spaceId]);
 
-  // Список перечитывается, когда к вкладке пространства или к окну возвращаются: так автор видит отметку
-  // о разъяснении владельца, не перезагружая страницу. Первое чтение — в эффекте выше.
+  // Список перечитывается, когда к вкладке пространства или к окну возвращаются: диалог мог появиться
+  // в другом окне. Первое чтение — в эффекте выше.
   useEffect(() => {
     if (spaceId === null || !shown) return;
     let cancelled = false;
@@ -103,28 +103,15 @@ export function useChat(space: SpaceInfo | null, shown = true) {
     };
   }, [spaceId, shown]);
 
-  // На открытом диалоге стоит отметка: владелец пространства ответил на вопрос из него
-  const activeUnread =
-    spaceId !== null && activeId !== null && (lists[spaceId] ?? []).some((c) => c.id === activeId && c.unread);
-
-  // Ходы открытого диалога загружаются один раз; дальше он пополняется ответами на вопросы.
-  // Диалог с отметкой перечитывается: в нём появилось разъяснение владельца. Сервер снимает отметку
-  // при чтении, здесь она снимается в списке.
+  // Ходы открытого диалога загружаются один раз; дальше он пополняется ответами на вопросы
   useEffect(() => {
     if (spaceId === null || activeId === null) return;
-    const loaded = turnsBy[savedKey(activeId)] !== undefined;
-    if (loaded && (!activeUnread || running)) return;
+    if (turnsBy[savedKey(activeId)] !== undefined) return;
     let cancelled = false;
     fetchConversation(activeId)
       .then((c) => {
         if (cancelled) return;
-        setTurnsBy((all) =>
-          savedKey(c.id) in all && !activeUnread ? all : { ...all, [savedKey(c.id)]: c.turns.map(storedTurn) },
-        );
-        setLists((all) => ({
-          ...all,
-          [spaceId]: (all[spaceId] ?? []).map((other) => (other.id === c.id ? { ...other, unread: false } : other)),
-        }));
+        setTurnsBy((all) => (savedKey(c.id) in all ? all : { ...all, [savedKey(c.id)]: c.turns.map(storedTurn) }));
       })
       .catch((e) => {
         if (cancelled) return;
@@ -138,7 +125,7 @@ export function useChat(space: SpaceInfo | null, shown = true) {
     return () => {
       cancelled = true;
     };
-  }, [spaceId, activeId, activeUnread, running]);
+  }, [spaceId, activeId]);
 
   async function ask(sid: number, conversationId: number | null, startKey: string, idx: number, question: string) {
     let k = startKey;
@@ -222,10 +209,5 @@ export function useChat(space: SpaceInfo | null, shown = true) {
     send,
     showSource: (turn: number, id: number) => setPanel({ turn, source: id }),
     closeSource: () => setPanel(null),
-    /** Вопрос передан владельцам пространства: под ответом это видно сразу, без перечитывания диалога. */
-    asked: (idx: number, text: string | null) => {
-      const asked = { at: new Date().toISOString(), text, closed: false };
-      if (key !== null) setTurns(key, (ts) => ts.map((t, i) => (i === idx ? { ...t, asked } : t)));
-    },
   };
 }

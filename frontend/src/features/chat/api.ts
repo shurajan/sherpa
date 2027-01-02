@@ -27,8 +27,3 @@ export async function renameConversation(id: number, title: string): Promise<Con
 export async function deleteConversation(id: number): Promise<void> {
   await jsonOrThrow(await request(`/api/conversations/${id}`, { method: "DELETE" }));
 }
-
-/** «Уточнить у владельца»: передаёт свой вопрос владельцам пространства. text — что человек им пишет. */
-export async function askOwner(logId: number, text: string | null): Promise<void> {
-  await jsonOrThrow(await request("/api/ask", json("POST", { log_id: logId, text })));
-}

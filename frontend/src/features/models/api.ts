@@ -1,14 +1,12 @@
 import { json, jsonOrThrow, request } from "../../api/http";
 import type { SpaceInfo } from "../spaces/api";
 
-/** Модель каталога глазами пространства: что это за модель и сколько её ответов в этом пространстве люди передали владельцам. */
+/** Модель каталога глазами пространства: что это за модель и сколько ответов она дала в этом пространстве. */
 export interface ModelChoice {
   id: string;
   title: string;
   description: string;
   answers: number;
-  /** Сколько ответов модели люди передали владельцам пространства. */
-  asked: number;
 }
 
 export interface SpaceModels {

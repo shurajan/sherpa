@@ -1,5 +1,5 @@
-"""Советчик: модель говорит, в каком пространстве задать вопрос, предлагает описание пространства и набросок
-ответа владельца на вопрос без ответа.
+"""Советчик: модель говорит, в каком пространстве задать вопрос, предлагает описание пространства, набросок
+ответа владельца на вопрос и краткое содержание диалога для вопроса владельцу.
 
 Правила те же, что у агента: модель выбирает только из того, что нашёл код, и код это проверяет.
 Совет — не ответ по существу: он говорит, где спросить; ответ со ссылками даёт диалог пространства.
@@ -85,16 +85,17 @@ DRAFT_PROMPT = """Ты помогаешь владельцу пространс�
 
 Ответ дай вызовом propose."""
 
-COMPOSE_PROMPT = """Ты помогаешь владельцу пространства с документами ответить на вопрос сотрудника, \
-на который ассистент ответил плохо. Ответ владельца станет записью «вопрос — ответ»: её увидят все \
-пользователи пространства, и ассистент будет на неё ссылаться.
+COMPOSE_PROMPT = """Ты помогаешь владельцу пространства с документами ответить на вопрос сотрудника. \
+Ответ владельца станет записью «вопрос — ответ»: её увидят все пользователи пространства, и ассистент \
+будет на неё ссылаться.
 
-Ниже — вопрос сотрудника, его комментарий, ответ ассистента и фрагменты документов, на которые тот сослался.
+Ниже — вопрос сотрудника владельцу, контекст, который он к вопросу приложил, и фрагменты документов \
+пространства, найденные по этому вопросу.
 
 1. Перепиши вопрос так, чтобы он был понятен сам по себе и годился для всех: одна фраза, суть без \
 приветствий, имён, должностей и других личных подробностей.
 2. Набросай ответ — коротко и по существу, только по приведённым фрагментам. Не выдумывай того, чего в них \
-нет, и не пересказывай ответ ассистента, если фрагменты его не подтверждают. Если по фрагментам ответить \
+нет, и не пересказывай контекст, если фрагменты его не подтверждают. Если по фрагментам ответить \
 нельзя, оставь ответ пустым: владелец напишет его сам.
 3. Пиши на языке вопроса.
 
@@ -144,11 +145,12 @@ class Advice:
     question: str
 
 
-def _ask(llm, messages: list[dict], tools: list[dict]):
+def _ask(llm, messages: list[dict], tools: list[dict] | None):
     """Один вызов модели с пределом ожидания: совет, которого не дождались, не показывается."""
     quick = getattr(llm, "with_options", None)
     client = quick(timeout=config.ADVICE_TIMEOUT, max_retries=1) if callable(quick) else llm
-    return client.chat.completions.create(messages=messages, tools=tools, temperature=0)
+    extra = {"tools": tools} if tools else {}
+    return client.chat.completions.create(messages=messages, temperature=0, **extra)
 
 
 def _from_text(content: str | None) -> dict | None:
@@ -295,19 +297,19 @@ def clean_composed(args: dict) -> dict | None:
     return {"question": question, "answer": str(args.get("answer") or "").strip()}
 
 
-def compose(llm, asked: str, answer: str | None, sources: list[dict], comment: str | None) -> dict | None:
-    """Набросок записи «вопрос — ответ» по вопросу человека и тому, что ассистент для него нашёл:
-    его ответу и фрагментам, на которые он сослался. None — модель не справилась. Ничего не ищет
+def compose(llm, asked: str, context: str | None, fragments: list[dict]) -> dict | None:
+    """Набросок записи «вопрос — ответ» по вопросу человека владельцу, контексту, который он приложил,
+    и фрагментам документов, найденным по вопросу. None — модель не справилась. Ничего не ищет
     и не сохраняет: один вызов модели."""
     lines = [f"Вопрос сотрудника: {asked}"]
-    if comment:
-        lines += ["", f"Что сотрудник написал владельцу пространства: {comment}"]
-    lines += ["", f"Ответ ассистента: {answer or 'ответа нет'}", "", "Фрагменты документов:"]
-    for s in sources[:COMPOSE_SOURCES]:
+    if context:
+        lines += ["", f"Контекст от сотрудника: {context}"]
+    lines += ["", "Фрагменты документов:"]
+    for s in fragments[:COMPOSE_SOURCES]:
         text = str(s.get("text") or "")[:COMPOSE_SOURCE_CHARS]
         lines.append(f"- {s.get('title') or ''} — {s.get('path') or ''}: {text}")
-    if not sources:
-        lines.append("ассистент ни на что не сослался")
+    if not fragments:
+        lines.append("по вопросу ничего не найдено")
     messages = [{"role": "system", "content": COMPOSE_PROMPT}, {"role": "user", "content": "\n".join(lines)}]
     msg = _ask(llm, messages, COMPOSE_TOOLS).choices[0].message
     for tc in msg.tool_calls or []:
@@ -318,3 +320,40 @@ def compose(llm, asked: str, answer: str | None, sources: list[dict], comment: s
                 return None
     args = _from_text(msg.content)
     return clean_composed(args) if args else None
+
+
+# Сколько последних ходов диалога и сколько знаков каждого ответа модель читает, когда пишет краткое содержание
+SUMMARY_TURNS = 10
+SUMMARY_ANSWER_CHARS = 1500
+# Краткое содержание длиннее этого обрезается: это подсказка владельцу, а не пересказ диалога
+SUMMARY_MAX = 1200
+
+SUMMARY_PROMPT = """Сотрудник хочет задать вопрос владельцу пространства с документами. Ниже — его диалог \
+с ассистентом. Напиши краткое содержание диалога, которое сотрудник приложит к вопросу, чтобы владельцу \
+было понятно, откуда вопрос.
+
+1. Три-четыре предложения: о чём сотрудник спрашивал, что ассистент ответил и по каким документам, \
+чего в ответах не оказалось.
+2. Пиши от лица сотрудника, без обращений и без вопроса к владельцу: вопрос он напишет сам.
+3. Не добавляй того, чего в диалоге нет.
+4. Пиши на языке диалога, обычным текстом без разметки."""
+
+
+def summarize(llm, turns: list[dict]) -> str | None:
+    """Краткое содержание диалога для вопроса владельцу: что человек спрашивал и что получил в ответ.
+    turns — ходы диалога по порядку. None — модель не справилась. Один вызов модели."""
+    lines = []
+    for turn in turns[-SUMMARY_TURNS:]:
+        answer = " ".join(str(turn.get("answer") or "ответа нет").split())[:SUMMARY_ANSWER_CHARS]
+        titles = sorted({str(s.get("title")) for s in turn.get("sources") or [] if s.get("title")})
+        lines += [f"Вопрос сотрудника: {turn['question']}", f"Ответ ассистента: {answer}"]
+        if titles:
+            lines.append("Документы, на которые сослался ассистент: " + "; ".join(titles))
+        lines.append("")
+    messages = [{"role": "system", "content": SUMMARY_PROMPT}, {"role": "user", "content": "\n".join(lines).strip()}]
+    text = " ".join(_strip_thinking(_ask(llm, messages, None).choices[0].message.content or "").split())
+    if not text:
+        return None
+    if len(text) > SUMMARY_MAX:
+        text = text[:SUMMARY_MAX].rsplit(" ", 1)[0].rstrip(" ,;:—-") + "…"
+    return text

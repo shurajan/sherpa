@@ -56,19 +56,19 @@ export async function similarAnswers(spaceId: number, question: string, answer: 
 }
 
 /**
- * Ответ владельца на вопрос без ответа: становится записью знаний и закрывает вопрос.
+ * Ответ владельца на вопрос, который ему задали: становится записью знаний и закрывает вопрос.
  * answerId — запись, которую владелец дополняет; без него ответ сохраняется новой записью.
  */
 export async function replyToQuestion(
   spaceId: number,
-  logId: number,
+  questionId: number,
   question: string,
   answer: string,
   answerId?: number,
 ): Promise<Answer> {
   return (await jsonOrThrow(
     await request(
-      `/api/spaces/${spaceId}/unanswered/${logId}/answer`,
+      `/api/spaces/${spaceId}/unanswered/${questionId}/answer`,
       json("POST", { question, answer, answer_id: answerId ?? null }),
     ),
   )) as Answer;

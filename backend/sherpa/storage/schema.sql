@@ -172,7 +172,7 @@ CREATE TABLE IF NOT EXISTS query_log (
   llm_model   text,
   user_id     bigint REFERENCES users(id) ON DELETE SET NULL,   -- кто спросил
   space_name text,               -- название пространства на момент вопроса: журнал переживает удаление пространства
-  -- Само пространство: по нему считается популярность и собираются вопросы без ответа. После удаления пространства — пусто.
+  -- Само пространство: по нему считается популярность. После удаления пространства — пусто.
   space_id  bigint REFERENCES spaces(id) ON DELETE SET NULL,
   -- Диалог, в котором задан вопрос. Журнал переживает и удаление диалога: ссылка обнуляется.
   conversation_id bigint REFERENCES conversations(id) ON DELETE SET NULL,
@@ -184,24 +184,34 @@ CREATE TABLE IF NOT EXISTS query_log (
   sources     jsonb,
   unknown_citations bigint[],      -- ссылки ответа, которые не прошли проверку
   -- Что из контекста команды получила модель с этим вопросом: справка и термины словаря
-  context     jsonb,
-  -- Человек нажал под ответом «Уточнить у владельца»: с этого времени вопрос ждёт владельцев пространства.
-  -- comment — что он им написал: чего не хватило в ответе или что в нём не так. Может быть пустым.
-  asked_at    timestamptz,
-  comment     text,
-  -- Вопрос закрыт владельцем пространства: в списке «Вопросы без ответа» его больше нет.
-  -- resolution — чем закрыт: handled (разобрано), dismissed (оставлен без ответа)
-  -- или answered (владелец ответил: ответ стал записью знаний, см. answer_id)
-  resolved_at timestamptz,
-  resolved_by bigint REFERENCES users(id) ON DELETE SET NULL,
-  resolution  text,
-  -- Запись знаний, которой владелец ответил на этот вопрос. Запись удалили — ссылка обнуляется,
-  -- вопрос остаётся закрытым.
-  answer_id   bigint REFERENCES answers(id) ON DELETE SET NULL,
-  -- Когда спросивший открыл диалог с этим разъяснением. Пусто — на диалоге стоит отметка.
-  answer_seen_at timestamptz
+  context     jsonb
 );
 
 CREATE INDEX IF NOT EXISTS query_log_conversation_idx ON query_log (conversation_id, id);
 CREATE INDEX IF NOT EXISTS query_log_space_idx ON query_log (space_id, created_at);
-CREATE INDEX IF NOT EXISTS query_log_answer_idx ON query_log (answer_id) WHERE answer_id IS NOT NULL;
+
+-- Вопрос владельцам пространства — отдельное сообщение со своим текстом: к сообщениям чата он не привязан.
+-- Владельцы видят вопрос, контекст и имя спросившего; сам диалог остаётся личным.
+CREATE TABLE IF NOT EXISTS owner_questions (
+  id          bigserial PRIMARY KEY,
+  space_id    bigint NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  user_id     bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,   -- кто спросил
+  question    text NOT NULL,
+  -- Краткое содержание диалога, из которого задан вопрос: его составила модель, а человек мог поправить
+  -- или стереть. В знания пространства не попадает.
+  context     text,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  -- Вопрос закрыт владельцем: в списке «Открытые вопросы» его больше нет.
+  -- resolution — чем закрыт: answered (владелец ответил: ответ стал записью знаний, см. answer_id)
+  -- или dismissed (закрыт без ответа)
+  resolved_at timestamptz,
+  resolved_by bigint REFERENCES users(id) ON DELETE SET NULL,
+  resolution  text,
+  -- Запись знаний, которой владелец ответил. Запись удалили — ссылка обнуляется, вопрос остаётся закрытым.
+  answer_id   bigint REFERENCES answers(id) ON DELETE SET NULL,
+  -- Когда спросивший увидел, что вопрос закрыт. Пусто — на вопросе в его списке стоит отметка.
+  seen_at     timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS owner_questions_space_idx ON owner_questions (space_id, resolved_at, id);
+CREATE INDEX IF NOT EXISTS owner_questions_user_idx ON owner_questions (user_id, space_id, id);

@@ -285,20 +285,26 @@ class DbCase(unittest.TestCase):
         return answer.json()
 
     def log_question(self, space_id: int, user_id: int, question: str = "вопрос", sources: list | None = None,
-                     asked: bool = True, comment: str | None = None, days_ago: float = 0) -> int:
-        """Запись журнала, как после вопроса в пространстве, который человек передал владельцам кнопкой
-        «Уточнить у владельца»; comment — что он им написал. asked=False — вопрос владельцам не передан."""
+                     days_ago: float = 0) -> int:
+        """Запись журнала, как после вопроса в пространстве."""
         conn = connection.connect()
         try:
             log_id = query_log.add(conn, user_id, "model", "пространство", question, [], [], "ответ",
                                    sources=sources, space_id=space_id)
             at = datetime.now(timezone.utc) - timedelta(days=days_ago)
-            conn.execute("UPDATE query_log SET asked_at = %s, comment = %s, created_at = %s WHERE id = %s",
-                         (at if asked else None, comment, at, log_id))
+            conn.execute("UPDATE query_log SET created_at = %s WHERE id = %s", (at, log_id))
             conn.commit()
             return log_id
         finally:
             conn.close()
+
+    def owner_question(self, space_id: int, user_id: int, question: str = "вопрос владельцу",
+                       context: str | None = None, days_ago: float = 0) -> int:
+        """Вопрос владельцам пространства, как после «Отправить владельцу»: прямо в базу, без проверки доступа."""
+        at = datetime.now(timezone.utc) - timedelta(days=days_ago)
+        return self.run_sql("INSERT INTO owner_questions (space_id, user_id, question, context, created_at) "
+                            "VALUES (%s, %s, %s, %s, %s) RETURNING id",
+                            (space_id, user_id, question, context, at))[0]["id"]
 
     def catalog(self, client, query: str = "") -> list[dict]:
         answer = client.get("/api/catalog", params={"q": query})

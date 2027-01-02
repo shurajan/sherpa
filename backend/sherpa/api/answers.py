@@ -12,8 +12,8 @@ from .. import config, llm
 from ..errors import SpaceError
 from ..ingest import context as files
 from ..ingest import language
-from ..rag import advisor
-from ..storage import answers, query_log
+from ..rag import advisor, search
+from ..storage import answers, questions
 from .auth import current_user
 from .chat import ask_agent
 from .context import read_upload
@@ -163,18 +163,26 @@ def check_answer(space_id: int, req: CheckRequest, request: Request, user: dict 
                 "unknown_citations": result.unknown_citations, "model": model.title}
 
 
-@router.post("/spaces/{space_id}/unanswered/{log_id}/compose")
-def compose_reply(space_id: int, log_id: int, request: Request, user: dict = Depends(current_user)):
-    """Набросок ответа владельца от модели: самостоятельный вопрос без личного и ответ по фрагментам,
-    на которые сослался неудачный ответ. Один вызов модели пространства; ничего не сохраняет."""
+@router.post("/spaces/{space_id}/unanswered/{question_id}/compose")
+def compose_reply(space_id: int, question_id: int, request: Request, user: dict = Depends(current_user)):
+    """Набросок ответа владельца от модели: самостоятельный вопрос без личного и ответ по фрагментам
+    документов, найденным по вопросу. Поиск и один вызов модели пространства; ничего не сохраняет."""
     with db() as conn:
         current = owned_or_403(conn, space_id, user)
-        waiting = query_log.waiting(conn, space_id, log_id)
-    if waiting is None:
-        raise ApiError(404, "unanswered.not_found")
+        waiting = questions.waiting(conn, space_id, question_id)
+        if waiting is None:
+            raise ApiError(404, "unanswered.not_found")
+        try:
+            found = search.hybrid_search(conn, request.app.state.embedder, space_id, waiting["question"],
+                                         limit=advisor.COMPOSE_SOURCES)
+        except Exception as e:
+            # Поиск не удался — набросок вопроса всё равно полезен: модель получит вопрос без фрагментов
+            log.warning("reply draft search failed: %s", e)
+            found = []
+        fragments = [source_json(row) for row in found]
     try:
         found = advisor.compose(request.app.state.models.bound(current["llm_model"]), waiting["question"],
-                                waiting["answer"], waiting["sources"] or [], waiting["comment"])
+                                waiting["context"], fragments)
     except Exception as e:
         log.warning("reply draft failed: %s", e)
         found = None
@@ -183,15 +191,15 @@ def compose_reply(space_id: int, log_id: int, request: Request, user: dict = Dep
     return found
 
 
-@router.post("/spaces/{space_id}/unanswered/{log_id}/answer")
-def answer_question(space_id: int, log_id: int, req: ReplyRequest, request: Request,
+@router.post("/spaces/{space_id}/unanswered/{question_id}/answer")
+def answer_question(space_id: int, question_id: int, req: ReplyRequest, request: Request,
                     user: dict = Depends(current_user)):
-    """Владелец отвечает на вопрос без ответа: ответ становится записью знаний пространства — новой или
+    """Владелец отвечает на вопрос, который ему задали: ответ становится записью знаний пространства — новой или
     дополненной существующей, — а вопрос закрывается и уходит из списка у всех владельцев.
     Кто задал вопрос, в запись не попадает."""
     with db() as conn:
         current = owned_or_403(conn, space_id, user)
-        if not query_log.waits(conn, space_id, log_id):
+        if questions.waiting(conn, space_id, question_id) is None:
             raise ApiError(404, "unanswered.not_found")
         before = answers.get(conn, space_id, req.answer_id) if req.answer_id is not None else None
     if req.answer_id is not None and before is None:
@@ -211,7 +219,7 @@ def answer_question(space_id: int, log_id: int, req: ReplyRequest, request: Requ
         if saved is None:
             raise ApiError(404, "answers.not_found")
         # Вопрос успел закрыть другой владелец: запись не сохраняется, транзакция откатывается
-        if not query_log.resolve(conn, space_id, log_id, user["id"], "answered", answer_id=saved["id"]):
+        if not questions.resolve(conn, space_id, question_id, user["id"], "answered", answer_id=saved["id"]):
             raise ApiError(404, "unanswered.not_found")
         return answer_json(saved, True)
 

@@ -1,4 +1,4 @@
-"""Маршруты общего пространства: описание для каталога, кому пространство открыто, люди пространства, вопросы без ответа.
+"""Маршруты общего пространства: описание для каталога, кому пространство открыто, люди пространства.
 
 Страницу «О пространстве» видит каждый, кому видно пространство; всё остальное здесь — только владельцы.
 """
@@ -11,13 +11,13 @@ from .. import config, llm
 from ..errors import SpaceError
 from ..rag import advisor, catalog
 from ..storage import catalog as store
-from ..storage import context, documents, people, spaces, query_log, users
+from ..storage import context, documents, people, spaces, users
 from ..storage.connection import to_pgvector
 from .auth import current_user
 from .catalog import match_json
 from .deps import db, owned_or_403, space_or_404
 from .errors import ApiError
-from .schemas import AboutRequest, AudienceRequest, PersonRequest, ResolveRequest, RoleRequest, iso
+from .schemas import AboutRequest, AudienceRequest, PersonRequest, RoleRequest, iso
 
 log = logging.getLogger("sherpa.catalog")
 
@@ -168,34 +168,3 @@ def remove_person(space_id: int, person_id: int, user: dict = Depends(current_us
         if not people.remove(conn, space_id, person_id):
             raise ApiError(404, "people.entry_not_found")
         return people_json(conn, space_id, user)
-
-
-def unanswered_json(row: dict) -> dict:
-    """Вопрос, который человек передал владельцам: что спросил, что им написал, что ответила модель
-    и на что она сослалась.
-    Текст источников не нужен: документы пространства владельцу открыты и так."""
-    sources = [{key: s.get(key) for key in ("id", "title", "doc_type", "number", "edition_date", "path")}
-               for s in row["sources"] or []]
-    name, email = row.pop("asker_name"), row.pop("asker_email")
-    # Кто спросил: вопрос бывает проще выяснить разговором. None — человека в Sherpa уже нет
-    asker = {"name": name, "email": email} if name is not None else None
-    return {**row, "created_at": iso(row["created_at"]), "answer": row["answer"] or "", "sources": sources,
-            "asker": asker}
-
-
-@router.get("/unanswered")
-def unanswered(user: dict = Depends(current_user)):
-    """Вопросы без ответа по всем пространствам, где человек владелец, сначала ранние, с именем и почтой спросившего.
-    Пространств без права владельца в списке нет: у того, кто ничем не владеет, он пуст."""
-    with db() as conn:
-        return [unanswered_json(row) for row in query_log.unanswered(conn, user["id"])]
-
-
-@router.post("/spaces/{space_id}/unanswered/{log_id}/resolve")
-def resolve(space_id: int, log_id: int, req: ResolveRequest, user: dict = Depends(current_user)):
-    """Закрывает вопрос: разобран или оставлен без ответа. Из списка он уходит у всех владельцев."""
-    with db() as conn:
-        owned_or_403(conn, space_id, user)
-        if not query_log.resolve(conn, space_id, log_id, user["id"], req.resolution):
-            raise ApiError(404, "unanswered.not_found")
-    return {"ok": True}

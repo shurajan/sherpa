@@ -190,6 +190,8 @@ class PeopleSearchTests(DbCase):
 
 
 class UnansweredTests(DbCase):
+    """Очередь владельца: вопросы, которые люди задали владельцам пространств (фича 23, этап 9)."""
+
     def setUp(self):
         super().setUp()
         self.space = self.shared_space(self.one, "Правила", "Правила отчётности")
@@ -205,63 +207,45 @@ class UnansweredTests(DbCase):
         spaces = (client or self.one).get("/api/spaces").json()
         return next(p["unanswered"] for p in spaces if p["id"] == self.space)
 
-    def close(self, client, log_id: int, resolution: str = "handled", space: int | None = None):
-        return client.post(f"/api/spaces/{space or self.space}/unanswered/{log_id}/resolve",
-                           json={"resolution": resolution})
+    def close(self, client, question_id: int, space: int | None = None):
+        return client.post(f"/api/spaces/{space or self.space}/unanswered/{question_id}/dismiss")
 
-    def test_only_questions_sent_by_the_button_reach_the_owners(self):
-        """Путь к владельцам один — «Уточнить у владельца». Сам вопрос, даже без ответа в документах,
+    def test_only_questions_to_the_owners_reach_them(self):
+        """Путь к владельцам один — «Спросить владельца». Вопрос модели, даже без ответа в документах,
         к ним не попадает."""
-        source = [{"id": 1, "title": "Документ"}]
-        silent = self.log_question(self.space, self.id2, "без источника", asked=False)
-        answered = self.log_question(self.space, self.id2, "с источником", sources=source, asked=False)
-        self.log_question(self.space, self.id1, "вопрос владельца")       # владельцы проверяют пространство
-        self.log_question(self.space, self.id3, "вопрос второго владельца")
+        self.log_question(self.space, self.id2, "без источника")
+        self.log_question(self.space, self.id2, "с источником", sources=[{"id": 1, "title": "Документ"}])
         self.assertEqual((self.unanswered(), self.waiting()), ([], 0))
-        self.assertEqual(self.two.post("/api/ask", json={"log_id": silent}).status_code, 200)
-        sent = self.two.post("/api/ask", json={"log_id": answered, "text": " не хватает приложения 2 "})
-        self.assertEqual(sent.status_code, 200)
-        found = {q["id"]: q for q in self.unanswered()}
-        self.assertEqual(set(found), {silent, answered})
-        self.assertEqual((found[silent]["question"], found[silent]["comment"]), ("без источника", None))
-        self.assertEqual(found[answered]["comment"], "не хватает приложения 2")
-        self.assertEqual(self.waiting(), 2)
+        sent = self.two.post(f"/api/spaces/{self.space}/questions",
+                             json={"question": " Как получить LEI в Швейцарии? ", "context": " Спрашивал схему. "})
+        self.assertEqual(sent.status_code, 200, sent.text)
+        (found,) = self.unanswered()
+        self.assertEqual((found["id"], found["question"], found["context"]),
+                         (sent.json()["id"], "Как получить LEI в Швейцарии?", "Спрашивал схему."))
+        self.assertEqual(self.waiting(), 1)
 
-    def test_question_is_sent_once_and_not_by_an_owner(self):
-        mine = self.log_question(self.space, self.id2, "вопрос", asked=False)
-        own = self.log_question(self.space, self.id1, "вопрос владельца", asked=False)
-        self.assertEqual(self.two.post("/api/ask", json={"log_id": mine, "text": "первое"}).status_code, 200)
-        self.assertEqual(self.two.post("/api/ask", json={"log_id": mine, "text": "второе"}).status_code, NOT_FOUND)
-        self.assertEqual(self.one.post("/api/ask", json={"log_id": own}).status_code, NOT_FOUND)
-        self.assertEqual([(q["id"], q["comment"]) for q in self.unanswered()], [(mine, "первое")])
-
-    def test_question_names_its_space_and_asker(self):
-        """Спросивший владельцам назван (фича 23): вопрос бывает проще выяснить разговором."""
-        self.log_question(self.space, self.id2, "без источника")
+    def test_question_names_its_space_and_asker_and_nothing_of_the_dialog(self):
+        """Владелец видит только то, что человек отправил: вопрос, контекст и кто спросил.
+        Вопросов модели, её ответов и источников в очереди нет: диалог личный."""
+        self.log_question(self.space, self.id2, "вопрос модели", sources=[{"id": 1, "title": "Документ"}])
+        self.owner_question(self.space, self.id2, "вопрос владельцу", "контекст")
         (question,) = self.unanswered()
-        self.assertEqual(set(question), {"id", "space_id", "space_name", "created_at", "question", "answer",
-                                         "sources", "comment", "asker"})
+        self.assertEqual(set(question), {"id", "space_id", "space_name", "created_at", "question", "context", "asker"})
         self.assertEqual((question["space_id"], question["space_name"]), (self.space, "Правила"))
-        self.assertEqual(question["asker"]["name"], "user2")
+        self.assertEqual(question["asker"], {"name": "user2", "email": "user2@sherpa.test"})
+        self.assertNotIn("вопрос модели", str(question))
 
-    def test_owners_see_the_answer_the_person_got(self):
-        source = [{"id": 7, "title": "Регламент", "doc_type": "law", "number": "648", "edition_date": None,
-                   "path": "Статья 9 > п. 1", "text": "полный текст пункта"}]
-        self.log_question(self.space, self.id2, "неверно", sources=source, days_ago=1)
-        self.log_question(self.space, self.id2, "без источника")
-        wrong, without = self.unanswered()
-        self.assertEqual(wrong["answer"], "ответ")
-        self.assertEqual(wrong["sources"], [{"id": 7, "title": "Регламент", "doc_type": "law", "number": "648",
-                                             "edition_date": None, "path": "Статья 9 > п. 1"}])
-        self.assertEqual((without["answer"], without["sources"]), ("ответ", []))
+    def test_context_may_be_empty(self):
+        self.owner_question(self.space, self.id2, "без диалога")
+        self.assertIsNone(self.unanswered()[0]["context"])
 
     def test_one_list_for_all_owned_spaces_earliest_first(self):
         second = self.shared_space(self.one, "Отпуска", "Отпуска и больничные")
         theirs = self.shared_space(self.two, "Чужой", "Другое")
-        late = self.log_question(self.space, self.id2, "поздний")
-        early = self.log_question(second, self.id2, "ранний", days_ago=3)
-        middle = self.log_question(self.space, self.id2, "средний", days_ago=1)
-        self.log_question(theirs, self.id3, "в чужом пространстве")
+        late = self.owner_question(self.space, self.id2, "поздний")
+        early = self.owner_question(second, self.id2, "ранний", days_ago=3)
+        middle = self.owner_question(self.space, self.id2, "средний", days_ago=1)
+        self.owner_question(theirs, self.id3, "в чужом пространстве")
         found = self.unanswered()
         self.assertEqual([q["id"] for q in found], [early, middle, late])
         self.assertEqual([q["space_name"] for q in found], ["Отпуска", "Правила", "Правила"])
@@ -270,41 +254,40 @@ class UnansweredTests(DbCase):
         self.assertEqual([q["id"] for q in self.unanswered(self.three)], [middle, late])
 
     def test_waiting_number_is_for_owners_only(self):
-        self.log_question(self.space, self.id2, "без источника")
+        self.owner_question(self.space, self.id2)
         self.assertEqual((self.waiting(), self.waiting(self.three), self.waiting(self.two)), (1, 1, 0))
         self.assertNotIn("unanswered", self.one.get(f"/api/spaces/{self.space}/access").json())
 
     def test_closed_question_leaves_the_list_for_every_owner(self):
-        handled = self.log_question(self.space, self.id2, "без источника")
-        rude = self.log_question(self.space, self.id2, "ерунда")
+        first = self.owner_question(self.space, self.id2, "первый")
+        rude = self.owner_question(self.space, self.id2, "ерунда")
         self.assertEqual(self.waiting(), 2)
-        self.assertEqual(self.close(self.three, handled).status_code, 200)
-        self.assertEqual(self.close(self.one, rude, "dismissed").status_code, 200)   # оставлен без ответа
+        self.assertEqual(self.close(self.three, first).status_code, 200)
+        self.assertEqual(self.close(self.one, rude).status_code, 200)
         self.assertEqual((self.unanswered(), self.unanswered(self.three), self.waiting()), ([], [], 0))
-        self.assertEqual(self.close(self.one, handled).status_code, NOT_FOUND)       # закрыт: закрывать нечего
-        closed = self.run_sql("SELECT id, resolution, resolved_by FROM query_log ORDER BY id")
-        self.assertEqual([(r["id"], r["resolution"], r["resolved_by"]) for r in closed],
-                         [(handled, "handled", self.id3), (rude, "dismissed", self.id1)])
-
-    def test_closing_needs_a_known_way(self):
-        log_id = self.log_question(self.space, self.id2, "без источника")
-        for body in ({}, {"resolution": "deleted"}, {"resolution": "answered"}):
-            answer = self.one.post(f"/api/spaces/{self.space}/unanswered/{log_id}/resolve", json=body)
-            self.assertEqual(answer.status_code, 422)
-        self.assertEqual(self.waiting(), 1)
+        self.assertEqual(self.close(self.one, first).status_code, NOT_FOUND)       # закрыт: закрывать нечего
+        closed = self.run_sql("SELECT id, resolution, resolved_by, answer_id FROM owner_questions ORDER BY id")
+        self.assertEqual([(r["id"], r["resolution"], r["resolved_by"], r["answer_id"]) for r in closed],
+                         [(first, "dismissed", self.id3, None), (rude, "dismissed", self.id1, None)])
 
     def test_question_of_another_space_cannot_be_closed_here(self):
         other = self.shared_space(self.two, "Чужой", "Другое")
-        log_id = self.log_question(other, self.id3, "без источника")
-        self.assertEqual(self.close(self.one, log_id).status_code, NOT_FOUND)
-        self.assertEqual(self.close(self.one, log_id, space=other).status_code, REFUSED)   # не владелец
+        question = self.owner_question(other, self.id3)
+        self.assertEqual(self.close(self.one, question).status_code, NOT_FOUND)
+        self.assertEqual(self.close(self.one, question, space=other).status_code, REFUSED)   # не владелец
         self.assertEqual(len(self.unanswered(self.two)), 1)
 
     def test_space_user_cannot_close_a_question(self):
-        log_id = self.log_question(self.space, self.id2, "без источника")
-        self.assertEqual(self.close(self.two, log_id).status_code, REFUSED)
+        question = self.owner_question(self.space, self.id2)
+        self.assertEqual(self.close(self.two, question).status_code, REFUSED)
         self.assertEqual(self.unanswered(self.two), [])
         self.assertEqual(self.waiting(), 1)
+
+    def test_deleted_space_takes_its_questions(self):
+        self.owner_question(self.space, self.id2)
+        self.assertEqual(self.one.delete(f"/api/spaces/{self.space}").status_code, 200)
+        self.assertEqual(self.unanswered(self.three), [])
+        self.assertEqual(self.run_sql("SELECT count(*) AS n FROM owner_questions")[0]["n"], 0)
 
 
 class PopularityTests(DbCase):

@@ -1,5 +1,4 @@
 import { json, jsonOrThrow, request } from "../../api/http";
-import type { Source } from "../../shared/source";
 import type { Match } from "../catalog/api";
 import type { Audience, Role } from "../spaces/api";
 
@@ -51,7 +50,7 @@ export interface SearchCheck {
   match: Match | null;
 }
 
-/** Вопрос, который пользователь пространства передал владельцам кнопкой «Уточнить у владельца». */
+/** Вопрос, который пользователь пространства задал его владельцам: отдельное сообщение, не ход диалога. */
 export interface UnansweredQuestion {
   id: number;
   /** Пространство, в котором задан вопрос. */
@@ -59,17 +58,11 @@ export interface UnansweredQuestion {
   space_name: string;
   created_at: string;
   question: string;
-  /** Что человек написал владельцам; null — ничего. */
-  comment: string | null;
-  /** Ответ, который получил человек, и то, на что модель в нём сослалась. */
-  answer: string;
-  sources: Omit<Source, "text" | "stale">[];
-  /** Кто спросил: владелец может выяснить вопрос разговором. null — человека в Sherpa уже нет. */
-  asker: { name: string; email: string | null } | null;
+  /** Краткое содержание диалога, которое человек приложил к вопросу; null — без контекста. */
+  context: string | null;
+  /** Кто спросил: владелец может выяснить вопрос разговором. */
+  asker: { name: string; email: string | null };
 }
-
-/** Чем владелец закрывает вопрос: разобрал или оставил без ответа — исправлять нечего. */
-export type Resolution = "handled" | "dismissed";
 
 const base = (spaceId: number) => `/api/spaces/${spaceId}`;
 
@@ -128,11 +121,12 @@ export async function removePerson(spaceId: number, memberId: number): Promise<M
   return (await jsonOrThrow(await request(`${base(spaceId)}/people/${memberId}`, { method: "DELETE" }))) as Member[];
 }
 
-/** Вопросы без ответа по всем пространствам, где человек владелец, сначала ранние. */
+/** Открытые вопросы по всем пространствам, где человек владелец, сначала ранние. */
 export async function fetchUnanswered(): Promise<UnansweredQuestion[]> {
   return (await jsonOrThrow(await request("/api/unanswered"))) as UnansweredQuestion[];
 }
 
-export async function resolveUnanswered(spaceId: number, logId: number, resolution: Resolution): Promise<void> {
-  await jsonOrThrow(await request(`${base(spaceId)}/unanswered/${logId}/resolve`, json("POST", { resolution })));
+/** Закрывает вопрос без ответа: он уходит из списка у всех владельцев пространства. */
+export async function dismissUnanswered(spaceId: number, questionId: number): Promise<void> {
+  await jsonOrThrow(await request(`${base(spaceId)}/unanswered/${questionId}/dismiss`, { method: "POST" }));
 }

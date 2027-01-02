@@ -25,9 +25,9 @@ const COMPOSED: Record<"answer" | "question", Key> = {
 };
 
 /**
- * Ответ владельца на вопрос без ответа. Ответ становится записью знаний пространства, поэтому перед
+ * Ответ владельца на вопрос, который ему задали. Ответ становится записью знаний пространства, поэтому перед
  * сохранением показываются похожие записи: дополнить существующую лучше, чем завести вторую о том же.
- * Модель помогает по кнопке: набрасывает вопрос и ответ до сохранения и показывает, что ответит на
+ * Модель помогает по ссылке: набрасывает вопрос и ответ до сохранения и показывает, что ответит на
  * вопрос человека после него.
  */
 export default function ReplyForm({
@@ -206,7 +206,7 @@ export default function ReplyForm({
     <div className="unanswered-reply">
       <div className="context-lead">{t("reply.lead")}</div>
       <div className="reply-compose">
-        <button className="btn btn-small" disabled={busy} onClick={() => void compose()}>
+        <button className="link-btn" disabled={busy} onClick={() => void compose()}>
           {busy ? t("reply.compose.running") : t("reply.compose")}
         </button>
         <span className="context-hint">{t(composeNote ? COMPOSED[composeNote] : "reply.compose.hint")}</span>

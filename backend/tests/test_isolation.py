@@ -14,8 +14,9 @@ from tests.support import DbCase, call, reply
 NOT_FOUND, REFUSED = 404, 403
 
 # Кому отвечает адрес: see — каждому, кто видит пространство; own — только владельцу;
-# personal — только автору диалога, даже если пространство общее
-SEE, OWN, PERSONAL = "see", "own", "personal"
+# personal — только автору диалога или вопроса владельцу, даже если пространство общее;
+# ask — тому, кто пространство видит, но не владеет им: владельцу спрашивать некого
+SEE, OWN, PERSONAL, ASK = "see", "own", "personal", "ask"
 
 
 class AccessCase(DbCase):
@@ -36,11 +37,12 @@ class AccessCase(DbCase):
                      (self.space,))
         conn.commit()
         conn.close()
-        # Вопрос пользователя без ответа и запись о человеке — то, что называют адреса людей и разбора вопросов
+        # Вопрос владельцам и запись о человеке — то, что называют адреса людей и открытых вопросов.
+        # Вопросы задал user3: в тестах он то посторонний, то пользователь, то второй владелец пространства
         self.person = self.add_person(self.one, self.space, "user", email="later@sherpa.test")[-1]["id"]
-        self.unanswered = self.log_question(self.space, self.id2, "вопрос без ответа")
+        self.unanswered = self.owner_question(self.space, self.id3, "вопрос владельцам")
         # Закрыть вопрос можно один раз: у ответа владельца — свой
-        self.to_answer = self.log_question(self.space, self.id2, "вопрос, на который ответят")
+        self.to_answer = self.owner_question(self.space, self.id3, "вопрос, на который ответят")
         self.answer = self.one.post(f"/api/spaces/{self.space}/answers",
                                     json={"question": "Срок отчёта?", "answer": "30 дней."}).json()["id"]
 
@@ -58,8 +60,9 @@ class AccessCase(DbCase):
                 "people": conn.execute("SELECT user_id, email, role FROM space_people WHERE space_id = %s "
                                        "ORDER BY id", (self.space,)).fetchall(),
                 "conversation": conversations.get(conn, self.conversation, self.id1),
-                "log": conn.execute("SELECT id, asked_at, comment, user_id, resolved_at FROM query_log ORDER BY id")
-                           .fetchall(),
+                "log": conn.execute("SELECT id, user_id, question FROM query_log ORDER BY id").fetchall(),
+                "questions": conn.execute("SELECT id, user_id, question, context, resolved_at, seen_at "
+                                          "FROM owner_questions ORDER BY id").fetchall(),
             }
         finally:
             conn.close()
@@ -81,9 +84,13 @@ class AccessCase(DbCase):
             ("GET", "/api/spaces/{space_id}/answers/export"): (OWN, {}),
             ("GET", "/api/spaces/{space_id}/context"): (OWN, {}),
             ("GET", "/api/spaces/{space_id}/search-check"): (OWN, {"params": {"q": "отчёт"}}),
-            ("POST", "/api/spaces/{space_id}/unanswered/{log_id}/compose"): (OWN, {}),
-            ("POST", "/api/spaces/{space_id}/unanswered/{log_id}/resolve"): (OWN, {"json": {"resolution": "handled"}}),
-            ("POST", "/api/spaces/{space_id}/unanswered/{log_id}/answer"): (OWN, {"json": {"question": "Захвачен?", "answer": "Да."}}),
+            ("GET", "/api/spaces/{space_id}/questions"): (SEE, {}),
+            ("POST", "/api/spaces/{space_id}/questions/context"): (ASK, {"json": {}}),
+            ("POST", "/api/spaces/{space_id}/questions"): (ASK, {"json": {"question": "Захвачен?"}}),
+            ("POST", "/api/questions/{question_id}/seen"): (PERSONAL, {}),
+            ("POST", "/api/spaces/{space_id}/unanswered/{question_id}/compose"): (OWN, {}),
+            ("POST", "/api/spaces/{space_id}/unanswered/{question_id}/dismiss"): (OWN, {}),
+            ("POST", "/api/spaces/{space_id}/unanswered/{question_id}/answer"): (OWN, {"json": {"question": "Захвачен?", "answer": "Да."}}),
             ("POST", "/api/spaces/{space_id}/answers/similar"): (OWN, {"json": {"question": "Захвачен?", "answer": "Да."}}),
             ("PUT", "/api/spaces/{space_id}/about"): (OWN, {"json": {"description": "Захвачен", "examples": []}}),
             ("POST", "/api/spaces/{space_id}/about/draft"): (OWN, {}),
@@ -114,7 +121,7 @@ class AccessCase(DbCase):
     def fill(self, path: str) -> str:
         ids = {"space_id": self.space, "doc_id": self.doc, "chunk_id": self.chunk,
                "conversation_id": self.conversation, "person_id": self.person,
-               "log_id": self.to_answer if path.endswith("/answer") else self.unanswered,
+               "question_id": self.to_answer if path.endswith("/answer") else self.unanswered,
                "answer_id": self.answer}
         return re.sub(r"\{(\w+)\}", lambda m: str(ids[m.group(1)]), path)
 
@@ -146,19 +153,6 @@ class StrangerTests(AccessCase):
         own = self.new_space(self.two, "Пространство user2")
         self.assertEqual([p["id"] for p in self.two.get("/api/spaces").json()], [own])
         self.assertEqual([p["id"] for p in self.one.get("/api/spaces").json()], [self.space])
-
-    def test_only_the_asker_sends_a_question_to_the_owners(self):
-        """«Уточнить у владельца» — только у своего вопроса: чужой вопрос владельцам не передать."""
-        mine = self.log_question(self.space, self.id2, "вопрос user2", asked=False)
-        before = self.snapshot()
-        for client in (self.three, self.one):
-            answer = client.post("/api/ask", json={"log_id": mine, "text": "чужой"})
-            self.assertEqual(answer.status_code, NOT_FOUND)
-        self.assertEqual(self.snapshot(), before)
-        self.assertEqual(self.two.post("/api/ask", json={"log_id": mine, "text": "свой"}).status_code, 200)
-        saved = self.run_sql("SELECT asked_at, comment FROM query_log WHERE id = %s", (mine,))[0]
-        self.assertEqual((saved["asked_at"] is not None, saved["comment"]), (True, "свой"))
-        self.assertEqual(self.two.post("/api/ask", json={}).status_code, 422)
 
     def test_stranger_cannot_ask_a_space(self):
         before = self.snapshot()
@@ -202,12 +196,42 @@ class SpaceUserTests(AccessCase):
         before = self.snapshot()
         expected = {SEE: 200, OWN: REFUSED, PERSONAL: NOT_FOUND}
         for (method, path), (level, body) in self.requests().items():
+            if level == ASK:
+                continue    # спросить владельцев пользователь может: см. test_user_asks_the_owners
             with self.subTest(method=method, path=path):
                 answer = self.two.request(method, self.fill(path), **body)
                 self.assertEqual(answer.status_code, expected[level], answer.text)
                 if level == OWN:
                     self.assertEqual(answer.json(), {"detail": "Это может только владелец пространства"})
         self.assertEqual(self.snapshot(), before)
+
+    def test_user_asks_the_owners(self):
+        """Вопрос владельцам задаёт пользователь пространства; он пополняет только список вопросов."""
+        before = self.snapshot()
+        for (method, path), (level, body) in self.requests().items():
+            if level == ASK:
+                with self.subTest(method=method, path=path):
+                    self.assertEqual(self.two.request(method, self.fill(path), **body).status_code, 200)
+        after = self.snapshot()
+        known = before.pop("questions")
+        added = [q for q in after.pop("questions") if q not in known]
+        self.assertEqual([(q["user_id"], q["question"], q["context"]) for q in added], [(self.id2, "Захвачен?", None)])
+        # У владельца стало на один открытый вопрос больше; остальное в пространстве прежнее
+        self.assertEqual(after["space"].pop("unanswered"), before["space"].pop("unanswered") + 1)
+        self.assertEqual(after, before)
+        self.assertEqual(self.llm.requests, [])               # без диалога модель не вызывалась
+
+    def test_questions_to_the_owners_are_personal(self):
+        """Свои вопросы владельцам видит только спросивший — и владельцы в своей очереди."""
+        mine = self.two.post(f"/api/spaces/{self.space}/questions", json={"question": "Вопрос user2"}).json()["id"]
+        listed = lambda client: [q["id"] for q in client.get(f"/api/spaces/{self.space}/questions").json()]
+        self.assertEqual((listed(self.two), listed(self.three), listed(self.one)),
+                         ([mine], [self.to_answer, self.unanswered], []))
+        self.assertEqual(self.three.post(f"/api/questions/{mine}/seen").status_code, NOT_FOUND)
+        self.assertEqual(self.one.post(f"/api/questions/{mine}/seen").status_code, NOT_FOUND)
+        self.assertEqual(self.two.post(f"/api/questions/{mine}/seen").status_code, 200)
+        self.assertIn(mine, [q["id"] for q in self.one.get("/api/unanswered").json()])
+        self.assertEqual(self.two.get("/api/unanswered").json(), [])
 
     def test_refusal_is_in_the_request_language(self):
         answer = self.two.delete(f"/api/spaces/{self.space}", headers={"Accept-Language": "en"})
@@ -233,21 +257,23 @@ class SpaceUserTests(AccessCase):
         """Двое спрашивают в одном общем пространстве и не видят диалоги и оценки друг друга."""
         conn = connection.connect()
         theirs = conversations.create(conn, self.space, self.id2, "Диалог user2")
-        their_log = query_log.add(conn, self.id2, "model", "Пространство user1", "вопрос user2", [], [], "ответ", theirs,
-                                  space_id=self.space)
+        query_log.add(conn, self.id2, "model", "Пространство user1", "вопрос user2", [], [], "ответ", theirs,
+                      space_id=self.space)
         conn.commit()
         conn.close()
         mine = [c["id"] for c in self.one.get(f"/api/spaces/{self.space}/conversations").json()]
         yours = [c["id"] for c in self.two.get(f"/api/spaces/{self.space}/conversations").json()]
         self.assertEqual((mine, yours), ([self.conversation], [theirs]))
-        # Владелец пространства — не исключение: чужой диалог ему недоступен даже по номеру, и передать
-        # владельцам чужой вопрос он не может
+        # Владелец пространства — не исключение: чужой диалог ему недоступен даже по номеру, и краткое
+        # содержание чужого диалога для вопроса владельцу никто не получит
         self.assertEqual(self.one.get(f"/api/conversations/{theirs}").status_code, NOT_FOUND)
         self.assertEqual(self.one.delete(f"/api/conversations/{theirs}").status_code, NOT_FOUND)
-        self.assertEqual(self.one.post("/api/ask", json={"log_id": their_log}).status_code, NOT_FOUND)
         self.assertEqual(self.two.get(f"/api/conversations/{self.conversation}").status_code, NOT_FOUND)
-        self.assertEqual(self.two.post("/api/ask", json={"log_id": their_log, "text": "не та редакция"}).status_code,
-                         200)
+        for conversation in (self.conversation, 99999):
+            answer = self.two.post(f"/api/spaces/{self.space}/questions/context",
+                                   json={"conversation_id": conversation})
+            self.assertEqual(answer.status_code, NOT_FOUND)
+        self.assertEqual(self.llm.requests, [])
 
     def test_closing_the_space_hides_it_again(self):
         self.assertEqual(self.two.get(f"/api/spaces/{self.space}/documents").status_code, 200)
@@ -277,10 +303,14 @@ class SecondOwnerTests(AccessCase):
                              reply(tool_calls=[call("propose", {"description": "Черновик", "examples": ["Срок?"]})]),
                              reply("Ответ.")]
         with patch.object(config, "EMBED_MODEL", self.one.get("/api/spaces").json()[0]["embed_model"]):
-            for (method, path), (_, body) in self.requests().items():
+            for (method, path), (level, body) in self.requests().items():
                 with self.subTest(method=method, path=path):
                     answer = self.three.request(method, self.fill(path), **body)
-                    self.assertEqual(answer.status_code, 200, answer.text)
+                    if level == ASK:      # владельцу спрашивать некого
+                        self.assertEqual((answer.status_code, answer.json()),
+                                         (REFUSED, {"detail": "Вы владелец этого пространства: спрашивать некого"}))
+                    else:
+                        self.assertEqual(answer.status_code, 200, answer.text)
         self.assertEqual(self.one.get("/api/spaces").json(), [])   # пространство удалено вторым владельцем
 
     def test_owner_sees_who_changed_what(self):

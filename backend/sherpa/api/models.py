@@ -25,13 +25,12 @@ def list_models(request: Request):
 
 @router.get("/spaces/{space_id}/models")
 def space_models(space_id: int, request: Request, user: dict = Depends(current_user)):
-    """Каталог глазами пространства: какая модель выбрана, сколько ответов дала каждая и сколько из них
-    люди передали владельцам — числа, без вопросов."""
+    """Каталог глазами пространства: какая модель выбрана и сколько ответов дала каждая — числа, без вопросов."""
     catalog = request.app.state.models
     with db() as conn:
         current = owned_or_403(conn, space_id, user)
         stats = {row["llm_model"]: row for row in query_log.model_stats(conn, space_id)}
-    empty = {"answers": 0, "asked": 0}
+    empty = {"answers": 0}
     return {
         "current": catalog.resolve(current["llm_model"]).id,
         "default": catalog.default.id,
