@@ -17,8 +17,8 @@ from .api.auth import Auth
 from .api.errors import install as install_error_texts
 from .auth import oidc
 from .auth.store import Store
-from .errors import ProjectError
-from .storage import connection, projects
+from .errors import SpaceError
+from .storage import connection, spaces
 
 DIST = config.ROOT / "frontend" / "dist"
 
@@ -62,15 +62,15 @@ def main() -> None:
         )
     try:
         catalog = models.load()
-    except ProjectError as e:
+    except SpaceError as e:
         raise SystemExit(str(e))
     conn = connection.connect()
     connection.init_schema(conn)
-    totals = projects.totals(conn)
+    totals = spaces.totals(conn)
     conn.close()
     port = config.WEB_PORT
     print(f"Sherpa web: http://127.0.0.1:{port}  (модель: {catalog.default.title}, моделей в каталоге: {len(catalog)}, "
-          f"проектов: {totals['projects']}, фрагментов: {totals['chunks']})", flush=True)
+          f"пространств: {totals['spaces']}, фрагментов: {totals['chunks']})", flush=True)
     if config.OIDC_MOCK:
         print(f"ВНИМАНИЕ: подключён учебный сервис входа ({config.OIDC_ISSUER}): войти может любой, "
               "без пароля. Только для разработки.", flush=True)

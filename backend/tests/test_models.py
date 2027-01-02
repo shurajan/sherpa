@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from sherpa import config, models
-from sherpa.errors import ProjectError
+from sherpa.errors import SpaceError
 from sherpa.rag import agent, probe
 from tests.support import FakeLLM, call, reply
 
@@ -43,7 +43,7 @@ class ReadTests(unittest.TestCase):
             return models.read(text, {"CLOUD_KEY": "secret"} if env is None else env)
 
     def problem(self, text: str, env: dict | None = None) -> str:
-        with self.assertRaises(ProjectError) as caught:
+        with self.assertRaises(SpaceError) as caught:
             self.read(text, env)
         return caught.exception.text.key
 
@@ -94,7 +94,7 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(self.problem(TWO, env={}), "models.no_key")
 
     def test_problem_names_the_model_and_the_field(self):
-        with self.assertRaises(ProjectError) as caught:
+        with self.assertRaises(SpaceError) as caught:
             self.read('[[models]]\nid = "a"\nmodel = "x"\n[[models]]\nid = "b"\n')
         self.assertIn("2", str(caught.exception))
         self.assertIn("model", str(caught.exception))

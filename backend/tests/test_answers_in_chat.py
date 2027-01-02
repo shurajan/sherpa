@@ -13,7 +13,7 @@ ANSWER = "Отчёт направляется в течение 30 дней по
 
 class FormatTests(unittest.TestCase):
     """Как модель видит запись. База не нужна."""
-    ENTRY = {"id": 7, "title": "Q&A", "doc_type": "project_answer", "number": None, "edition_date": None,
+    ENTRY = {"id": 7, "title": "Q&A", "doc_type": "space_answer", "number": None, "edition_date": None,
              "path": QUESTION, "text": ANSWER, "answer_id": 3, "answer_kind": "clarification",
              "answer_date": date(2027, 1, 5)}
     CLAUSE = {"id": 8, "title": "Политика", "doc_type": "internal_policy", "number": "12",
@@ -22,14 +22,14 @@ class FormatTests(unittest.TestCase):
 
     def test_entry_is_labelled_with_its_kind_and_date(self):
         self.assertEqual(search.format_fragment(self.ENTRY),
-                         f"[#7] Вопросы и ответы проекта (разъяснение владельца, 05.01.2027) — {QUESTION}\n{ANSWER}")
+                         f"[#7] Вопросы и ответы пространства (разъяснение владельца, 05.01.2027) — {QUESTION}\n{ANSWER}")
 
     def test_clause_of_a_document_is_labelled_as_before(self):
         self.assertEqual(search.format_source(self.CLAUSE),
                          "Политика (внутренняя политика, № 12, ред. 01.03.2026) — п. 2")
 
     def test_rule_about_entries_is_given_only_when_there_are_entries(self):
-        self.assertNotIn("Вопросы и ответы проекта", agent.system_prompt())
+        self.assertNotIn("Вопросы и ответы пространства", agent.system_prompt())
         prompt = agent.system_prompt(answers=True, languages=["ru"])
         self.assertIn(agent.ANSWERS_RULES, prompt)
         self.assertLess(prompt.index(agent.SYSTEM_PROMPT), prompt.index(agent.ANSWERS_RULES))
@@ -37,10 +37,10 @@ class FormatTests(unittest.TestCase):
 
     def test_catalog_advice_names_an_entry_as_an_entry(self):
         found = catalog.Found(1, 0.5, 0.0, 0.5, chunks=[
-            {"title": "Q&A", "doc_type": "project_answer", "path": QUESTION, "text": ANSWER},
+            {"title": "Q&A", "doc_type": "space_answer", "path": QUESTION, "text": ANSWER},
             {"title": "Политика", "doc_type": "unknown", "path": "п. 2", "text": "Текст."}])
         lines = advisor.format_candidate({"id": 1, "name": "Отчётность", "description": "", "examples": ""}, found)
-        self.assertEqual(lines.split("\n")[1:], [f"Найдено в вопросах и ответах проекта: {QUESTION} — {ANSWER}",
+        self.assertEqual(lines.split("\n")[1:], [f"Найдено в вопросах и ответах пространства: {QUESTION} — {ANSWER}",
                                                  "Найдено в документах: Политика — п. 2: Текст."])
 
 
@@ -50,20 +50,20 @@ class ChatCase(DbCase):
 
     def setUp(self):
         super().setUp()
-        self.project = self.new_project(self.one, "Отчётность")
-        self.doc, (self.clause,) = self.add_document(self.project, "policy.md", "Комиссия за перевод — 1 %.")
-        self.url = f"/api/projects/{self.project}/answers"
+        self.space = self.new_space(self.one, "Отчётность")
+        self.doc, (self.clause,) = self.add_document(self.space, "policy.md", "Комиссия за перевод — 1 %.")
+        self.url = f"/api/spaces/{self.space}/answers"
         self.entry = self.add()
 
-    def add(self, question: str = QUESTION, answer: str = ANSWER, project: int | None = None) -> dict:
-        saved = self.one.post(f"/api/projects/{project or self.project}/answers",
+    def add(self, question: str = QUESTION, answer: str = ANSWER, space: int | None = None) -> dict:
+        saved = self.one.post(f"/api/spaces/{space or self.space}/answers",
                               json={"question": question, "answer": answer})
         self.assertEqual(saved.status_code, 200, saved.text)
         return saved.json()
 
-    def ask(self, question: str, *replies, client=None, project: int | None = None, conversation: int | None = None):
+    def ask(self, question: str, *replies, client=None, space: int | None = None, conversation: int | None = None):
         self.llm.replies += list(replies)
-        body = {"project_id": project or self.project, "question": question, "conversation_id": conversation}
+        body = {"space_id": space or self.space, "question": question, "conversation_id": conversation}
         return self.events((client or self.one).post("/api/chat", json=body))
 
     def tool_output(self, request: int = -1) -> str:
@@ -81,14 +81,14 @@ class AnswerTests(ChatCase):
         self.assertEqual(done["unknown_citations"], [])
         (source,) = done["sources"]
         self.assertEqual((source["id"], source["doc_type"], source["path"], source["text"]),
-                         (fragment, "project_answer", QUESTION, ANSWER))
+                         (fragment, "space_answer", QUESTION, ANSWER))
         self.assertEqual((source["answer_id"], source["answer_kind"], source["answer_date"]),
                          (self.entry["id"], "clarification", self.entry["updated_at"][:10]))
 
     def test_model_sees_the_entry_with_its_kind_and_date(self):
         self.ask("Когда сдавать отчёт?", reply(tool_calls=[call("search", {"query": "срок отчёта"})]), reply("Ответ."))
         written = date.fromisoformat(self.entry["updated_at"][:10])
-        self.assertIn(f"[#{self.entry['fragment_id']}] Вопросы и ответы проекта "
+        self.assertIn(f"[#{self.entry['fragment_id']}] Вопросы и ответы пространства "
                       f"(разъяснение владельца, {written:%d.%m.%Y}) — {QUESTION}\n{ANSWER}", self.tool_output())
 
     def test_entry_is_found_by_the_words_of_its_question_and_by_meaning(self):
@@ -108,26 +108,26 @@ class AnswerTests(ChatCase):
     def test_rule_about_entries_reaches_the_model(self):
         self.ask("Вопрос", reply("Ответ."))
         self.assertIn(agent.ANSWERS_RULES, self.llm.requests[-1][0]["content"])
-        empty = self.new_project(self.one, "Без записей")
+        empty = self.new_space(self.one, "Без записей")
         self.add_document(empty, "a.md", "Текст.")
-        self.ask("Вопрос", reply("Ответ."), project=empty)
+        self.ask("Вопрос", reply("Ответ."), space=empty)
         self.assertNotIn(agent.ANSWERS_RULES, self.llm.requests[-1][0]["content"])
 
-    def test_project_with_entries_only_can_be_asked(self):
-        only = self.new_project(self.one, "Только записи")
-        saved = self.add(project=only)
+    def test_space_with_entries_only_can_be_asked(self):
+        only = self.new_space(self.one, "Только записи")
+        saved = self.add(space=only)
         events = self.ask("Когда сдавать отчёт?", reply(tool_calls=[call("search", {"query": "срок отчёта"})]),
-                          reply(f"Через 30 дней [#{saved['fragment_id']}]."), project=only)
+                          reply(f"Через 30 дней [#{saved['fragment_id']}]."), space=only)
         self.assertEqual([s["answer_id"] for s in events[-1]["sources"]], [saved["id"]])
-        nothing = self.new_project(self.one, "Пустой")
-        events = self.ask("Вопрос", project=nothing)
+        nothing = self.new_space(self.one, "Пустой")
+        events = self.ask("Вопрос", space=nothing)
         self.assertEqual([e["type"] for e in events], ["fatal"])
 
-    def test_entry_of_another_project_is_not_found(self):
-        other = self.new_project(self.one, "Другой проект")
+    def test_entry_of_another_space_is_not_found(self):
+        other = self.new_space(self.one, "Другое пространство")
         self.add_document(other, "a.md", "Отчёт сдаётся раз в год.")
         events = self.ask("Когда сдавать отчёт?", reply(tool_calls=[call("search", {"query": "срок отчёта"})]),
-                          reply(f"Через 30 дней [#{self.entry['fragment_id']}]."), project=other)
+                          reply(f"Через 30 дней [#{self.entry['fragment_id']}]."), space=other)
         rows = next(e["rows"] for e in events if e["type"] == "fragments")
         self.assertNotIn(self.entry["fragment_id"], [r["id"] for r in rows])
         self.assertEqual((events[-1]["sources"], events[-1]["unknown_citations"]), ([], [self.entry["fragment_id"]]))
@@ -193,7 +193,7 @@ class SavedConversationTests(ChatCase):
     def test_follow_up_recalls_the_entry(self):
         self.ask("А точнее?", reply(f"30 дней [#{self.entry['fragment_id']}]."), conversation=self.conversation)
         asked = self.llm.requests[-1][-1]["content"]
-        self.assertIn("Вопросы и ответы проекта (разъяснение владельца", asked)
+        self.assertIn("Вопросы и ответы пространства (разъяснение владельца", asked)
         self.assertIn(ANSWER, asked)
 
 
@@ -213,8 +213,8 @@ class CitedCountTests(ChatCase):
         self.assertEqual(self.entry["cited"], 0)
 
     def test_every_answer_that_cited_the_entry_counts(self):
-        self.describe(self.one, self.project, "Сроки отчётности")
-        self.open_project(self.one, self.project)
+        self.describe(self.one, self.space, "Сроки отчётности")
+        self.open_space(self.one, self.space)
         self.cite()
         self.cite(self.two)
         self.assertEqual(self.current()["cited"], 2)
@@ -248,13 +248,13 @@ class CitedCountTests(ChatCase):
 
 
 class CatalogTests(ChatCase):
-    def test_project_is_found_in_the_catalog_by_its_entry(self):
-        self.describe(self.one, self.project, "Правила расчётов")
+    def test_space_is_found_in_the_catalog_by_its_entry(self):
+        self.describe(self.one, self.space, "Правила расчётов")
         (card,) = self.catalog(self.one, "срок направления отчёта")
-        self.assertEqual(card["id"], self.project)
+        self.assertEqual(card["id"], self.space)
         self.assertTrue(card["match"]["documents"])
         self.assertEqual((card["match"]["chunks"][0]["doc_type"], card["match"]["chunks"][0]["path"]),
-                         ("project_answer", QUESTION))
+                         ("space_answer", QUESTION))
         self.assertEqual(card["documents"], 1)
 
 

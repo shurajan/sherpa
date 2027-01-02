@@ -21,7 +21,7 @@ export default function PersonPicker({
   onPick,
 }: {
   disabled: boolean;
-  /** Кто уже в проекте: их в списке нет. */
+  /** Кто уже в пространстве: их в списке нет. */
   exclude: number[];
   /** Возвращает true, если человек добавлен: поле очищается. */
   onPick: (who: Picked) => Promise<boolean>;

@@ -21,15 +21,15 @@ class EnglishDocumentsTests(DbCase):
 
     def setUp(self):
         super().setUp()
-        self.project = self.new_project(self.one, "Деривативы")
+        self.space = self.new_space(self.one, "Деривативы")
 
     def upload(self, *files: tuple[str, bytes]) -> list[dict]:
-        answer = self.one.post(f"/api/projects/{self.project}/documents",
+        answer = self.one.post(f"/api/spaces/{self.space}/documents",
                                files=[("files", file) for file in files])
         return self.events(answer)
 
     def documents(self) -> dict[str, dict]:
-        rows = self.one.get(f"/api/projects/{self.project}/documents").json()
+        rows = self.one.get(f"/api/spaces/{self.space}/documents").json()
         return {row["source_file"]: row for row in rows}
 
     def paths(self, source_file: str) -> list[str]:
@@ -40,7 +40,7 @@ class EnglishDocumentsTests(DbCase):
     def search(self, query: str) -> list[dict]:
         conn = connect()
         try:
-            return search.hybrid_search(conn, self.embedder, self.project, query)
+            return search.hybrid_search(conn, self.embedder, self.space, query)
         finally:
             conn.close()
 
@@ -76,7 +76,7 @@ class EnglishDocumentsTests(DbCase):
         self.assertEqual(self.documents()["emir.md"]["lang"], "ru")
 
     def test_unknown_language_in_registry_stops_the_upload(self):
-        answer = self.one.post(f"/api/projects/{self.project}/documents",
+        answer = self.one.post(f"/api/spaces/{self.space}/documents",
                                files=[("files", ("emir.md", ENGLISH)), ("files", ("registry.csv", b"file,lang\nemir.md,de\n"))])
         self.assertEqual(answer.status_code, 400)
         self.assertIn("emir.md", answer.text)
@@ -107,7 +107,7 @@ class EnglishDocumentsTests(DbCase):
         self.upload(("emir.md", ENGLISH))
         self.assertEqual([row["fts_rank"] for row in self.search("the of to a")], [None, None])
 
-    def test_both_languages_are_found_in_a_mixed_project(self):
+    def test_both_languages_are_found_in_a_mixed_space(self):
         self.upload(("emir.md", ENGLISH), ("rules.md", RUSSIAN))
         english = [row for row in self.search("reporting requirements") if row["fts_rank"]]
         russian = [row for row in self.search("требование отчётности") if row["fts_rank"]]
@@ -118,26 +118,26 @@ class EnglishDocumentsTests(DbCase):
         self.assertEqual(both, {"Regulation on OTC derivatives", "Положение об отчётности"})
 
     def test_glossary_matches_an_english_term_in_another_form(self):
-        self.run_sql("INSERT INTO glossary (project_id, term, synonyms, definition) VALUES (%s, %s, %s, %s)",
-                     (self.project, "trade repository", ["TR"], "торговый репозитарий"))
+        self.run_sql("INSERT INTO glossary (space_id, term, synonyms, definition) VALUES (%s, %s, %s, %s)",
+                     (self.space, "trade repository", ["TR"], "торговый репозитарий"))
         conn = connect()
         try:
-            found = context.match(conn, self.project, "Which trade repositories accept reports?", 5)
-            missed = context.match(conn, self.project, "Which trades are reported?", 5)
+            found = context.match(conn, self.space, "Which trade repositories accept reports?", 5)
+            missed = context.match(conn, self.space, "Which trades are reported?", 5)
         finally:
             conn.close()
         self.assertEqual([t["term"] for t in found], ["trade repository"])
         self.assertEqual(missed, [])
 
-    def test_model_is_told_the_languages_of_project_documents(self):
+    def test_model_is_told_the_languages_of_space_documents(self):
         def asked_with() -> str:
             self.llm.requests.clear()
             self.llm.replies.append(reply("No answer was found in the uploaded documents."))
-            events = self.events(self.one.post("/api/chat", json={"project_id": self.project, "question": "deadline?"}))
+            events = self.events(self.one.post("/api/chat", json={"space_id": self.space, "question": "deadline?"}))
             self.assertEqual(events[-1]["type"], "done", events[-1])
             return self.llm.requests[0][0]["content"]
 
         self.upload(("emir.md", ENGLISH))
-        self.assertIn("Документы проекта — на английском", asked_with())
+        self.assertIn("Документы пространства — на английском", asked_with())
         self.upload(("rules.md", RUSSIAN))
-        self.assertIn("Документы проекта — на русском и на английском", asked_with())
+        self.assertIn("Документы пространства — на русском и на английском", asked_with())

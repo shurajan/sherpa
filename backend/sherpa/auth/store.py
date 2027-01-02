@@ -54,7 +54,7 @@ class Store:
         def action(conn):
             user = users.upsert(conn, who["issuer"], who["subject"], who["name"], who["email"])
             users.add_session(conn, digest(token), user["id"], _now() + timedelta(seconds=seconds))
-            # Проекты, куда человека пригласили по адресу почты до его первого входа
+            # Пространства, куда человека пригласили по адресу почты до его первого входа
             if who.get("email_verified", True):
                 people.claim_invitations(conn, user["id"], user["email"])
             return user

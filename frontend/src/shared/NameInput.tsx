@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { errorText } from "../api/http";
 import Notice from "./Notice";
 
-/** Поле для названия проекта или диалога: Enter или потеря фокуса сохраняют, Escape отменяет. */
+/** Поле для названия пространства или диалога: Enter или потеря фокуса сохраняют, Escape отменяет. */
 export default function NameInput({
   initial,
   placeholder,
@@ -37,7 +37,7 @@ export default function NameInput({
   }
 
   return (
-    <div className="project-edit">
+    <div className="space-edit">
       <input
         autoFocus
         value={value}

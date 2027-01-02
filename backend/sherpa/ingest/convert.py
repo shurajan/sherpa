@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from ..errors import ProjectError
+from ..errors import SpaceError
 
 SUPPORTED = {".md", ".txt", ".docx", ".pdf", ".rtf"}
 
@@ -22,7 +22,7 @@ def to_markdown(path: Path) -> str:
         return _pdf_to_markdown(path)
     if suffix == ".rtf":
         return _rtf_to_markdown(path)
-    raise ProjectError("convert.unsupported", name=path.name)
+    raise SpaceError("convert.unsupported", name=path.name)
 
 
 def _docx_to_markdown(path: Path) -> str:

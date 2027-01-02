@@ -2,26 +2,26 @@ import { useEffect, useState } from "react";
 import { errorText } from "../../api/http";
 import { useT } from "../../i18n";
 import Notice from "../../shared/Notice";
-import type { ProjectInfo } from "../projects/api";
-import { checkModel, chooseModel, fetchProjectModels, type ModelCheck, type ProjectModels } from "./api";
+import type { SpaceInfo } from "../spaces/api";
+import { checkModel, chooseModel, fetchSpaceModels, type ModelCheck, type SpaceModels } from "./api";
 
 /**
- * Страница «Модель»: владелец выбирает, какая модель отвечает на вопросы проекта.
- * У каждой модели — описание от того, кто разворачивал Sherpa, оценки её ответов в этом проекте
+ * Страница «Модель»: владелец выбирает, какая модель отвечает на вопросы пространства.
+ * У каждой модели — описание от того, кто разворачивал Sherpa, оценки её ответов в этом пространстве
  * и проверка: умеет ли она вызывать инструменты, без которых поиск по документам не работает.
  */
 export default function ModelView({
-  project,
+  space,
   locked,
-  reloadProjects,
+  reloadSpaces,
 }: {
-  project: ProjectInfo;
+  space: SpaceInfo;
   /** Идёт ответ: модель не меняют посреди него. */
   locked: boolean;
-  reloadProjects: () => Promise<ProjectInfo[]>;
+  reloadSpaces: () => Promise<SpaceInfo[]>;
 }) {
   const t = useT();
-  const [found, setFound] = useState<ProjectModels | null>(null);
+  const [found, setFound] = useState<SpaceModels | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState<string | null>(null);
@@ -29,23 +29,23 @@ export default function ModelView({
 
   useEffect(() => {
     let stale = false;
-    fetchProjectModels(project.id)
+    fetchSpaceModels(space.id)
       .then((next) => !stale && setFound(next))
       .catch((e) => !stale && setError(errorText(e)));
     return () => {
       stale = true;
     };
-  }, [project.id, project.model]);
+  }, [space.id, space.model]);
 
   async function choose(model: string) {
     if (busy || locked || !found || model === found.current) return;
     setBusy(true);
     setError(null);
     try {
-      await chooseModel(project.id, model);
+      await chooseModel(space.id, model);
       setFound({ ...found, current: model, lost: null });
-      // Название модели в поле вопроса и в меню берётся из списка проектов
-      await reloadProjects();
+      // Название модели в поле вопроса и в меню берётся из списка пространств
+      await reloadSpaces();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -56,7 +56,7 @@ export default function ModelView({
   async function check(model: string) {
     setChecking(model);
     try {
-      const result = await checkModel(project.id, model);
+      const result = await checkModel(space.id, model);
       setChecks((known) => ({ ...known, [model]: result }));
     } catch (e) {
       setChecks((known) => ({ ...known, [model]: { ok: false, seconds: 0, problem: errorText(e) } }));
@@ -87,7 +87,7 @@ export default function ModelView({
                 <label className="model-head">
                   <input
                     type="radio"
-                    name={`model-${project.id}`}
+                    name={`model-${space.id}`}
                     checked={chosen}
                     disabled={busy || locked}
                     onChange={() => void choose(model.id)}

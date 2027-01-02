@@ -40,18 +40,18 @@ class LiveTests(DbCase):
         self.addCleanup(embed_model.stop)
         main.app.state.embedder = OpenAI(base_url=self.embed.url, api_key=self.plan.key)
 
-    def upload(self, project: int, corpus: str) -> None:
+    def upload(self, space: int, corpus: str) -> None:
         folder = config.ROOT / "examples" / corpus
         # В папке настоящих документов лежит и то, что Sherpa не читает (таблицы XLSX): такие файлы не загружаются
         files = [("files", (path.name, path.read_bytes())) for path in sorted(folder.iterdir())
                  if path.is_file() and (convert.is_document(path.name) or path.name == registry.REGISTRY_FILE)]
-        events = self.events(self.one.post(f"/api/projects/{project}/documents", files=files))
+        events = self.events(self.one.post(f"/api/spaces/{space}/documents", files=files))
         problems = [e for e in events if e["type"] in ("file_error", "fatal")]
         self.assertEqual(problems, [], "документы примера не загрузились")
 
-    def ask(self, project: int, question: checks.Question) -> checks.Outcome:
+    def ask(self, space: int, question: checks.Question) -> checks.Outcome:
         started = time.monotonic()
-        answer = self.one.post("/api/chat", json={"project_id": project, "question": question.question})
+        answer = self.one.post("/api/chat", json={"space_id": space, "question": question.question})
         seconds = time.monotonic() - started
         events = [json.loads(line[6:]) for line in answer.text.split("\n") if line.startswith("data: ")]
         calls = [{"name": e["name"], "args": e["args"]} for e in events if e["type"] == "tool_call"]
@@ -63,10 +63,10 @@ class LiveTests(DbCase):
 
     def test_models_answer_the_golden_questions(self):
         sets = [checks.load(QUESTIONS / f"{name}.toml") for name in self.sets]
-        projects = {}
+        spaces = {}
         for corpus, _ in sets:
-            projects[corpus] = self.new_project(self.one, corpus)
-            self.upload(projects[corpus], corpus)
+            spaces[corpus] = self.new_space(self.one, corpus)
+            self.upload(spaces[corpus], corpus)
 
         parts, failures = [], []
         for target in self.plan.chats:
@@ -76,16 +76,16 @@ class LiveTests(DbCase):
                 main.app.state.models = models.Catalog([entry], entry.id)
                 rows, check_seconds = [], None
                 for corpus, questions in sets:
-                    project = projects[corpus]
-                    chosen = self.one.put(f"/api/projects/{project}/model", json={"model": entry.id})
+                    space = spaces[corpus]
+                    chosen = self.one.put(f"/api/spaces/{space}/model", json={"model": entry.id})
                     self.assertEqual(chosen.status_code, 200, chosen.text)
                     if check_seconds is None:
-                        found = self.one.post(f"/api/projects/{project}/model/check", json={"model": entry.id}).json()
+                        found = self.one.post(f"/api/spaces/{space}/model/check", json={"model": entry.id}).json()
                         check_seconds = found["seconds"]
                         if not found["ok"]:
                             failures.append(f"{target.name}: проверка вызова инструмента не прошла — {found['problem']}")
                     for question in questions:
-                        outcome = self.ask(project, question)
+                        outcome = self.ask(space, question)
                         rows.append((question, outcome, checks.evaluate(question, outcome)))
                         print(f"  {target.name} · {question.id}: {outcome.seconds:.0f} с", flush=True)
             verdicts = [v for _, _, v in rows]

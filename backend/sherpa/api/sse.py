@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from openai import RateLimitError
 
 from .. import texts
-from ..errors import ProjectError
+from ..errors import SpaceError
 from ..events import Emit
 from ..texts import Text
 from .errors import ApiError
@@ -33,7 +33,7 @@ def stream(work: Callable[[Emit], None], language: str = texts.DEFAULT) -> Strea
             work(lambda kind, data: events.put((kind, data)))
         except RateLimitError:
             events.put(("fatal", {"message": Text("llm.rate_limited")}))
-        except (ProjectError, ApiError) as e:
+        except (SpaceError, ApiError) as e:
             events.put(("fatal", {"message": e.text}))
         except Exception as e:
             events.put(("fatal", {"message": str(e)}))

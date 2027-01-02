@@ -209,8 +209,8 @@ class DbCase(unittest.TestCase):
         conn.close()
 
     def setUp(self):
-        # Каждый тест начинает с пустой базы: пользователи и проекты, а каскадом — всё, что им принадлежит
-        self.run_sql("TRUNCATE users, projects, query_log RESTART IDENTITY CASCADE")
+        # Каждый тест начинает с пустой базы: пользователи и пространства, а каскадом — всё, что им принадлежит
+        self.run_sql("TRUNCATE users, spaces, query_log RESTART IDENTITY CASCADE")
         self.embedder = FakeEmbedder(self.TOPICS)
         self.llm = FakeLLM()
         before = (getattr(main.app.state, "models", None), getattr(main.app.state, "embedder", None))
@@ -240,12 +240,12 @@ class DbCase(unittest.TestCase):
         finally:
             conn.close()
 
-    def new_project(self, client, name: str) -> int:
-        answer = client.post("/api/projects", json={"name": name})
+    def new_space(self, client, name: str) -> int:
+        answer = client.post("/api/spaces", json={"name": name})
         self.assertEqual(answer.status_code, 200, answer.text)
         return answer.json()["id"]
 
-    def add_document(self, project_id: int, name: str, *texts: str, user_id: int | None = None) -> tuple[str, list[int]]:
+    def add_document(self, space_id: int, name: str, *texts: str, user_id: int | None = None) -> tuple[str, list[int]]:
         """Документ с фрагментами texts, минуя разбор файла. Возвращает номер документа и номера фрагментов."""
         conn = connection.connect()
         conn.autocommit = True
@@ -253,45 +253,45 @@ class DbCase(unittest.TestCase):
                 "source_file": name}
         chunks = [types.SimpleNamespace(section="Раздел 1", path=f"Раздел 1 > п. {i}", text=text)
                   for i, text in enumerate(texts, 1)]
-        documents.save(conn, project_id, meta, chunks, [self.embedder.vector(text) for text in texts], user_id)
+        documents.save(conn, space_id, meta, chunks, [self.embedder.vector(text) for text in texts], user_id)
         rows = conn.execute(
             "SELECT d.id AS doc, c.id AS chunk FROM documents d JOIN chunks c ON c.doc_id = d.id "
-            "WHERE d.project_id = %s AND d.source_file = %s ORDER BY c.seq", (project_id, name)).fetchall()
+            "WHERE d.space_id = %s AND d.source_file = %s ORDER BY c.seq", (space_id, name)).fetchall()
         conn.close()
         return rows[0]["doc"], [row["chunk"] for row in rows]
 
-    def describe(self, client, project_id: int, description: str, examples: list[str] | None = None):
-        answer = client.put(f"/api/projects/{project_id}/about",
+    def describe(self, client, space_id: int, description: str, examples: list[str] | None = None):
+        answer = client.put(f"/api/spaces/{space_id}/about",
                             json={"description": description, "examples": examples or []})
         self.assertEqual(answer.status_code, 200, answer.text)
         return answer.json()
 
-    def open_project(self, client, project_id: int, audience: str = "all"):
-        answer = client.put(f"/api/projects/{project_id}/audience", json={"audience": audience})
+    def open_space(self, client, space_id: int, audience: str = "all"):
+        answer = client.put(f"/api/spaces/{space_id}/audience", json={"audience": audience})
         self.assertEqual(answer.status_code, 200, answer.text)
 
-    def shared_project(self, client, name: str, description: str, audience: str = "all") -> int:
-        """Проект с одним документом и описанием, открытый другим."""
-        project_id = self.new_project(client, name)
-        self.add_document(project_id, "policy.md", "Отчёт направляется в срок до 30 дней.")
-        self.describe(client, project_id, description)
-        self.open_project(client, project_id, audience)
-        return project_id
+    def shared_space(self, client, name: str, description: str, audience: str = "all") -> int:
+        """Пространство с одним документом и описанием, открытое другим."""
+        space_id = self.new_space(client, name)
+        self.add_document(space_id, "policy.md", "Отчёт направляется в срок до 30 дней.")
+        self.describe(client, space_id, description)
+        self.open_space(client, space_id, audience)
+        return space_id
 
-    def add_person(self, client, project_id: int, role: str, user_id: int | None = None, email: str | None = None):
-        answer = client.post(f"/api/projects/{project_id}/people",
+    def add_person(self, client, space_id: int, role: str, user_id: int | None = None, email: str | None = None):
+        answer = client.post(f"/api/spaces/{space_id}/people",
                              json={"role": role, "user_id": user_id, "email": email})
         self.assertEqual(answer.status_code, 200, answer.text)
         return answer.json()
 
-    def log_question(self, project_id: int, user_id: int, question: str = "вопрос", sources: list | None = None,
+    def log_question(self, space_id: int, user_id: int, question: str = "вопрос", sources: list | None = None,
                      asked: bool = True, comment: str | None = None, days_ago: float = 0) -> int:
-        """Запись журнала, как после вопроса в проекте, который человек передал владельцам кнопкой
+        """Запись журнала, как после вопроса в пространстве, который человек передал владельцам кнопкой
         «Уточнить у владельца»; comment — что он им написал. asked=False — вопрос владельцам не передан."""
         conn = connection.connect()
         try:
-            log_id = query_log.add(conn, user_id, "model", "проект", question, [], [], "ответ",
-                                   sources=sources, project_id=project_id)
+            log_id = query_log.add(conn, user_id, "model", "пространство", question, [], [], "ответ",
+                                   sources=sources, space_id=space_id)
             at = datetime.now(timezone.utc) - timedelta(days=days_ago)
             conn.execute("UPDATE query_log SET asked_at = %s, comment = %s, created_at = %s WHERE id = %s",
                          (at if asked else None, comment, at, log_id))
@@ -303,7 +303,7 @@ class DbCase(unittest.TestCase):
     def catalog(self, client, query: str = "") -> list[dict]:
         answer = client.get("/api/catalog", params={"q": query})
         self.assertEqual(answer.status_code, 200, answer.text)
-        return answer.json()["projects"]
+        return answer.json()["spaces"]
 
     def events(self, answer) -> list[dict]:
         """События потока SSE."""

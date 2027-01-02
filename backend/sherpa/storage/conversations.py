@@ -1,24 +1,24 @@
-"""Диалоги проекта. Диалог — заголовок и ходы; ходы лежат в журнале (query_log) и ссылаются на диалог.
+"""Диалоги пространства. Диалог — заголовок и ходы; ходы лежат в журнале (query_log) и ссылаются на диалог.
 
-Диалог личный: его видит и меняет только автор, и только пока ему доступен проект.
-Владелец проекта может ответить на вопрос из диалога (storage.answers): его разъяснение показывается
+Диалог личный: его видит и меняет только автор, и только пока ему доступно пространство.
+Владелец пространства может ответить на вопрос из диалога (storage.answers): его разъяснение показывается
 под ответом модели, а диалог отмечен, пока автор его не открыл.
-Удаление проекта каскадом удаляет его диалоги. Записи журнала при этом остаются: у них обнуляется ссылка.
+Удаление пространства каскадом удаляет его диалоги. Записи журнала при этом остаются: у них обнуляется ссылка.
 """
-from ..errors import ProjectError
-from .projects import VISIBLE
+from ..errors import SpaceError
+from .spaces import VISIBLE
 
 TITLE_MAX = 60
 
 # unread — в диалоге есть разъяснение владельца, которое автор ещё не видел
-_SUMMARY = """SELECT c.id, c.project_id, c.title, c.created_at, c.updated_at,
+_SUMMARY = """SELECT c.id, c.space_id, c.title, c.created_at, c.updated_at,
                      (SELECT count(*) FROM query_log q WHERE q.conversation_id = c.id) AS turns,
                      EXISTS (SELECT 1 FROM query_log q
                              WHERE q.conversation_id = c.id AND q.answer_id IS NOT NULL
                                AND q.answer_seen_at IS NULL) AS unread
-              FROM conversations c JOIN projects p ON p.id = c.project_id"""
+              FROM conversations c JOIN spaces p ON p.id = c.space_id"""
 
-# Диалог c принадлежит пользователю %(user)s, и проект диалога ему доступен
+# Диалог c принадлежит пользователю %(user)s, и пространство диалога ему доступно
 _OWN = f"c.user_id = %(user)s AND {VISIBLE}"
 
 
@@ -36,15 +36,15 @@ def title_from(question: str) -> str:
 def clean_title(title: str) -> str:
     title = " ".join(title.split())
     if not title:
-        raise ProjectError("conversation.no_title")
+        raise SpaceError("conversation.no_title")
     return title
 
 
-def list_for_project(conn, project_id: int, user_id: int) -> list[dict]:
-    """Диалоги пользователя в проекте, сначала те, в которых отвечали последними."""
+def list_for_space(conn, space_id: int, user_id: int) -> list[dict]:
+    """Диалоги пользователя в пространстве, сначала те, в которых отвечали последними."""
     return conn.execute(
-        f"{_SUMMARY} WHERE c.project_id = %(project)s AND {_OWN} ORDER BY c.updated_at DESC, c.id DESC",
-        {"project": project_id, "user": user_id},
+        f"{_SUMMARY} WHERE c.space_id = %(space)s AND {_OWN} ORDER BY c.updated_at DESC, c.id DESC",
+        {"space": space_id, "user": user_id},
     ).fetchall()
 
 
@@ -54,10 +54,10 @@ def get(conn, conversation_id: int, user_id: int) -> dict | None:
                         {"id": conversation_id, "user": user_id}).fetchone()
 
 
-def create(conn, project_id: int, user_id: int, title: str) -> int:
+def create(conn, space_id: int, user_id: int, title: str) -> int:
     return conn.execute(
-        "INSERT INTO conversations (project_id, user_id, title) VALUES (%s, %s, %s) RETURNING id",
-        (project_id, user_id, clean_title(title)),
+        "INSERT INTO conversations (space_id, user_id, title) VALUES (%s, %s, %s) RETURNING id",
+        (space_id, user_id, clean_title(title)),
     ).fetchone()["id"]
 
 

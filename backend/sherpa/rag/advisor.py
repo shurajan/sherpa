@@ -1,8 +1,8 @@
-"""Советчик: модель говорит, в каком проекте задать вопрос, предлагает описание проекта и набросок
+"""Советчик: модель говорит, в каком пространстве задать вопрос, предлагает описание пространства и набросок
 ответа владельца на вопрос без ответа.
 
 Правила те же, что у агента: модель выбирает только из того, что нашёл код, и код это проверяет.
-Совет — не ответ по существу: он говорит, где спросить; ответ со ссылками даёт диалог проекта.
+Совет — не ответ по существу: он говорит, где спросить; ответ со ссылками даёт диалог пространства.
 """
 import json
 from dataclasses import dataclass
@@ -10,15 +10,15 @@ from dataclasses import dataclass
 from .. import config
 from ..storage import catalog as store
 from ..storage.catalog import Scope
-from ..storage.projects import ANSWERS_DOC
+from ..storage.spaces import ANSWERS_DOC
 from . import catalog
 from .agent import _strip_thinking, format_term, parse_args, ToolProblem
 from .search import TYPE_LABELS
 
-# Сколько проектов модель читает за раз и сколько раз обращается к ней один совет
+# Сколько пространств модель читает за раз и сколько раз обращается к ней один совет
 CANDIDATES = 10
 MAX_CALLS = 3
-# Сколько документов и терминов проекта модель получает, когда предлагает описание
+# Сколько документов и терминов пространства модель получает, когда предлагает описание
 DRAFT_DOCUMENTS = 60
 DRAFT_TERMS = 40
 MAX_EXAMPLES = 5
@@ -26,27 +26,27 @@ MAX_EXAMPLES = 5
 COMPOSE_SOURCES = 6
 COMPOSE_SOURCE_CHARS = 1500
 
-ADVICE_PROMPT = """Ты помогаешь сотруднику найти в каталоге проект, в котором стоит задать его вопрос. \
-Проект — набор документов по одной теме с описанием от владельцев. Ниже — вопрос и проекты, \
+ADVICE_PROMPT = """Ты помогаешь сотруднику найти в каталоге пространство, в котором стоит задать его вопрос. \
+Пространство — набор документов по одной теме с описанием от владельцев. Ниже — вопрос и пространства, \
 которые нашёл поиск по каталогу.
 
 Правила:
-1. Выбирай только из проектов списка и называй проект его номером. Не придумывай проекты.
+1. Выбирай только из пространств списка и называй пространство его номером. Не придумывай пространства.
 2. Не отвечай на вопрос по существу. Ты говоришь, где спросить, а не что написано в документах: \
-найденные пункты документов показывают только, что тема в проекте есть.
-3. Если в списке нет подходящего проекта, можешь один раз вызвать search_catalog с запросом другими словами: \
+найденные пункты документов показывают только, что тема в пространстве есть.
+3. Если в списке нет подходящего пространства, можешь один раз вызвать search_catalog с запросом другими словами: \
 раскрой сокращение, замени термин синонимом или переводом.
-4. Если подходящего проекта нет и после этого, так и скажи.
-5. Ответ дай вызовом recommend. reason — одна-две фразы на языке вопроса: почему подходит этот проект \
-или что подходящего проекта нет. question — суть вопроса на языке вопроса, без слов вроде «где спросить»: \
-так, как его стоит задать в самом проекте."""
+4. Если подходящего пространства нет и после этого, так и скажи.
+5. Ответ дай вызовом recommend. reason — одна-две фразы на языке вопроса: почему подходит это пространство \
+или что подходящего пространства нет. question — суть вопроса на языке вопроса, без слов вроде «где спросить»: \
+так, как его стоит задать в самом пространстве."""
 
 ADVICE_TOOLS = [
     {
         "type": "function",
         "function": {
             "name": "search_catalog",
-            "description": "Повторить поиск по каталогу проектов с другим запросом. Можно вызвать один раз.",
+            "description": "Повторить поиск по каталогу пространств с другим запросом. Можно вызвать один раз.",
             "parameters": {
                 "type": "object",
                 "properties": {"query": {"type": "string", "description": "Запрос другими словами"}},
@@ -58,36 +58,36 @@ ADVICE_TOOLS = [
         "type": "function",
         "function": {
             "name": "recommend",
-            "description": "Дать совет: какой проект подходит вопросу.",
+            "description": "Дать совет: какое пространство подходит вопросу.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "project_id": {"type": ["integer", "null"],
-                                   "description": "Номер проекта из списка или null, если подходящего нет"},
-                    "reason": {"type": "string", "description": "Одна-две фразы: почему этот проект или что подходящего нет"},
-                    "question": {"type": "string", "description": "Суть вопроса, как его задать в проекте"},
+                    "space_id": {"type": ["integer", "null"],
+                                   "description": "Номер пространства из списка или null, если подходящего нет"},
+                    "reason": {"type": "string", "description": "Одна-две фразы: почему это пространство или что подходящего нет"},
+                    "question": {"type": "string", "description": "Суть вопроса, как его задать в пространстве"},
                 },
-                "required": ["project_id", "reason", "question"],
+                "required": ["space_id", "reason", "question"],
             },
         },
     },
 ]
 
-DRAFT_PROMPT = """Ты помогаешь владельцу проекта с документами написать описание для каталога. \
-По описанию коллеги находят проект и решают, задавать ли в нём вопрос.
+DRAFT_PROMPT = """Ты помогаешь владельцу пространства с документами написать описание для каталога. \
+По описанию коллеги находят пространство и решают, задавать ли в нём вопрос.
 
-Напиши 3–5 предложений: о чём проект, кому он пригодится, на какие вопросы отвечает. Назови термины, \
+Напиши 3–5 предложений: о чём пространство, кому оно пригодится, на какие вопросы отвечает. Назови термины, \
 сокращения, названия органов и документов, которыми люди спрашивают. Без общих слов и без оценок. \
 Опирайся только на список документов и словарь ниже: не выдумывай того, чего в них нет. \
 Пиши на языке документов.
 
-Затем предложи до пяти примеров вопросов, на которые проект, судя по документам, отвечает.
+Затем предложи до пяти примеров вопросов, на которые пространство, судя по документам, отвечает.
 
 Ответ дай вызовом propose."""
 
-COMPOSE_PROMPT = """Ты помогаешь владельцу проекта с документами ответить на вопрос сотрудника, \
+COMPOSE_PROMPT = """Ты помогаешь владельцу пространства с документами ответить на вопрос сотрудника, \
 на который ассистент ответил плохо. Ответ владельца станет записью «вопрос — ответ»: её увидят все \
-пользователи проекта, и ассистент будет на неё ссылаться.
+пользователи пространства, и ассистент будет на неё ссылаться.
 
 Ниже — вопрос сотрудника, его комментарий, ответ ассистента и фрагменты документов, на которые тот сослался.
 
@@ -123,11 +123,11 @@ DRAFT_TOOLS = [
         "type": "function",
         "function": {
             "name": "propose",
-            "description": "Предложить описание проекта и примеры вопросов.",
+            "description": "Предложить описание пространства и примеры вопросов.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "description": {"type": "string", "description": "Описание проекта, 3–5 предложений"},
+                    "description": {"type": "string", "description": "Описание пространства, 3–5 предложений"},
                     "examples": {"type": "array", "items": {"type": "string"}, "description": "До пяти примеров вопросов"},
                 },
                 "required": ["description", "examples"],
@@ -139,7 +139,7 @@ DRAFT_TOOLS = [
 
 @dataclass
 class Advice:
-    project_id: int | None   # None — подходящего проекта нет
+    space_id: int | None   # None — подходящего пространства нет
     reason: str
     question: str
 
@@ -165,7 +165,7 @@ def _from_text(content: str | None) -> dict | None:
 
 
 def format_candidate(card: dict, found: catalog.Found) -> str:
-    """Проект в том виде, в каком его читает модель: номер, название, описание, примеры, найденные пункты."""
+    """Пространство в том виде, в каком его читает модель: номер, название, описание, примеры, найденные пункты."""
     lines = [f"[{card['id']}] {card['name']}"]
     if card["description"]:
         lines.append(f"Описание: {card['description']}")
@@ -174,19 +174,19 @@ def format_candidate(card: dict, found: catalog.Found) -> str:
         lines.append("Примеры вопросов: " + "; ".join(examples))
     for chunk in found.chunks:
         if chunk.get("doc_type") == ANSWERS_DOC:   # запись «вопрос — ответ»: путь — вопрос, текст — ответ
-            lines.append(f"Найдено в вопросах и ответах проекта: {chunk['path']} — {chunk['text']}")
+            lines.append(f"Найдено в вопросах и ответах пространства: {chunk['path']} — {chunk['text']}")
         else:
             lines.append(f"Найдено в документах: {chunk['title']} — {chunk['path']}: {chunk['text']}")
     return "\n".join(lines)
 
 
 def _candidates(conn, embed_client, user_id: int, scope: Scope, query: str, known: dict[int, str]) -> str:
-    """Ищет проекты по запросу, запоминает их в known и отдаёт списком для модели."""
+    """Ищет пространства по запросу, запоминает их в known и отдаёт списком для модели."""
     found = catalog.search(conn, embed_client, scope, query, CANDIDATES)
-    cards = {card["id"]: card for card in store.cards(conn, user_id, scope, [f.project_id for f in found])}
+    cards = {card["id"]: card for card in store.cards(conn, user_id, scope, [f.space_id for f in found])}
     listed = []
     for item in found:
-        card = cards.get(item.project_id)
+        card = cards.get(item.space_id)
         if card is not None:
             known[card["id"]] = card["name"]
             listed.append(format_candidate(card, item))
@@ -194,25 +194,25 @@ def _candidates(conn, embed_client, user_id: int, scope: Scope, query: str, know
 
 
 def _accept(args: dict, question: str, known: dict[int, str]) -> Advice | None:
-    """Совет модели, если он годится: назван проект из найденных или сказано, что подходящего нет."""
+    """Совет модели, если он годится: названо пространство из найденных или сказано, что подходящего нет."""
     reason = str(args.get("reason") or "").strip()
-    project_id = args.get("project_id")
-    if isinstance(project_id, str) and project_id.strip().lstrip("-").isdigit():
-        project_id = int(project_id)
-    if not reason or isinstance(project_id, bool) or not (project_id is None or isinstance(project_id, int)):
+    space_id = args.get("space_id")
+    if isinstance(space_id, str) and space_id.strip().lstrip("-").isdigit():
+        space_id = int(space_id)
+    if not reason or isinstance(space_id, bool) or not (space_id is None or isinstance(space_id, int)):
         return None
-    if project_id is not None and project_id not in known:
-        return None   # проект, которого поиск не находил: модель его выдумала или перепутала номер
-    return Advice(project_id, reason, str(args.get("question") or "").strip() or question)
+    if space_id is not None and space_id not in known:
+        return None   # пространство, которого поиск не находил: модель его выдумала или перепутала номер
+    return Advice(space_id, reason, str(args.get("question") or "").strip() or question)
 
 
 def advise(conn, llm, embed_client, user_id: int, scope: Scope, question: str) -> Advice | None:
-    """Совет, в каком проекте задать вопрос. None — совета нет: модель ответила не по правилам."""
+    """Совет, в каком пространстве задать вопрос. None — совета нет: модель ответила не по правилам."""
     known: dict[int, str] = {}
     listed = _candidates(conn, embed_client, user_id, scope, question, known)
     messages = [
         {"role": "system", "content": ADVICE_PROMPT},
-        {"role": "user", "content": f"Вопрос: {question}\n\nПроекты, найденные поиском:\n\n{listed}"},
+        {"role": "user", "content": f"Вопрос: {question}\n\nПространства, найденные поиском:\n\n{listed}"},
     ]
     searched = False
     for step in range(1, MAX_CALLS + 1):
@@ -259,8 +259,8 @@ def clean_draft(args: dict) -> dict | None:
 
 
 def draft(llm, name: str, documents: list[dict], terms: list[dict], note: str | None) -> dict | None:
-    """Черновик описания проекта по названиям и реквизитам документов и по словарю. None — модель не справилась."""
-    lines = [f"Проект: {name}", "", "Документы:"]
+    """Черновик описания пространства по названиям и реквизитам документов и по словарю. None — модель не справилась."""
+    lines = [f"Пространство: {name}", "", "Документы:"]
     for d in documents[:DRAFT_DOCUMENTS]:
         details = [TYPE_LABELS.get(d["doc_type"], d["doc_type"])]
         if d.get("issuer"):
@@ -273,7 +273,7 @@ def draft(llm, name: str, documents: list[dict], terms: list[dict], note: str | 
     if terms:
         lines += ["", "Словарь команды:"] + [f"- {format_term(t)}" for t in terms[:DRAFT_TERMS]]
     if note:
-        lines += ["", f"Справка о проекте:\n{note}"]
+        lines += ["", f"Справка о пространстве:\n{note}"]
     messages = [{"role": "system", "content": DRAFT_PROMPT}, {"role": "user", "content": "\n".join(lines)}]
     msg = _ask(llm, messages, DRAFT_TOOLS).choices[0].message
     for tc in msg.tool_calls or []:
@@ -301,7 +301,7 @@ def compose(llm, asked: str, answer: str | None, sources: list[dict], comment: s
     и не сохраняет: один вызов модели."""
     lines = [f"Вопрос сотрудника: {asked}"]
     if comment:
-        lines += ["", f"Что сотрудник написал владельцу проекта: {comment}"]
+        lines += ["", f"Что сотрудник написал владельцу пространства: {comment}"]
     lines += ["", f"Ответ ассистента: {answer or 'ответа нет'}", "", "Фрагменты документов:"]
     for s in sources[:COMPOSE_SOURCES]:
         text = str(s.get("text") or "")[:COMPOSE_SOURCE_CHARS]

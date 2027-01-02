@@ -1,7 +1,7 @@
-"""Настройки Sherpa. Три файла в корне проекта, у каждого своё назначение:
+"""Настройки Sherpa. Три файла в корне репозитория, у каждого своё назначение:
 
     .env          только секреты: ключи моделей, секрет сервиса входа, адрес базы с паролем
-    sherpa.toml   настройки приложения: порт, вход, поиск, каталог проектов, локальная модель
+    sherpa.toml   настройки приложения: порт, вход, поиск, каталог пространств, локальная модель
     models.toml   подключаемые модели: каталог моделей для ответов и модель эмбеддингов
 
 Любого из файлов может не быть: тогда действуют значения по умолчанию. Переменная окружения
@@ -17,13 +17,13 @@ import sys
 import tomllib
 from pathlib import Path
 
-from .errors import ProjectError
+from .errors import SpaceError
 
 # Корень репозитория: backend/sherpa/config.py -> на два уровня выше пакета
 ROOT = Path(__file__).resolve().parents[2]
 
 # Что не так в файлах настроек. С непустым списком сервер не запускается.
-PROBLEMS: list[ProjectError] = []
+PROBLEMS: list[SpaceError] = []
 
 _TRUE = {"1", "true", "yes", "on"}
 
@@ -47,7 +47,7 @@ def _read_toml(path: Path) -> dict:
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
-        PROBLEMS.append(ProjectError("settings.bad_file", file=path.name, error=str(e)))
+        PROBLEMS.append(SpaceError("settings.bad_file", file=path.name, error=str(e)))
         return {}
 
 
@@ -55,7 +55,7 @@ ENV_FILE = Path(os.environ.get("ENV_FILE") or ROOT / ".env")
 _load_dotenv(ENV_FILE)
 
 SETTINGS_FILE = Path(os.environ.get("SETTINGS_FILE") or ROOT / "sherpa.toml")
-# Каталог моделей, из которых владельцы выбирают модель проекта, и модель эмбеддингов.
+# Каталог моделей, из которых владельцы выбирают модель пространства, и модель эмбеддингов.
 # Файла нет — модель одна, из LLM_*.
 MODELS_FILE = Path(os.environ.get("MODELS_FILE") or ROOT / "models.toml")
 
@@ -74,7 +74,7 @@ def _setting(env: str, section: str, key: str, default, kind: type = str):
         try:
             return kind(raw)
         except ValueError:
-            PROBLEMS.append(ProjectError("settings.bad_env", name=env))
+            PROBLEMS.append(SpaceError("settings.bad_env", name=env))
             return default
     table = _settings.get(section, {})
     if not isinstance(table, dict) or key not in table:
@@ -84,7 +84,7 @@ def _setting(env: str, section: str, key: str, default, kind: type = str):
     if kind is float and isinstance(value, int) and not isinstance(value, bool):
         value = float(value)
     if not isinstance(value, kind) or (kind is int and isinstance(value, bool)):
-        PROBLEMS.append(ProjectError("settings.bad_value", file=SETTINGS_FILE.name, name=f"{section}.{key}"))
+        PROBLEMS.append(SpaceError("settings.bad_value", file=SETTINGS_FILE.name, name=f"{section}.{key}"))
         return default
     return value.strip() if kind is str else value
 
@@ -94,7 +94,7 @@ def _check_unknown() -> None:
         keys = table if isinstance(table, dict) else {"": None}
         for key in keys:
             if (section, key) not in _known:
-                PROBLEMS.append(ProjectError("settings.unknown", file=SETTINGS_FILE.name,
+                PROBLEMS.append(SpaceError("settings.unknown", file=SETTINGS_FILE.name,
                                              name=f"{section}.{key}" if key else section))
 
 
@@ -124,14 +124,14 @@ def _embeddings() -> tuple[str, str, str]:
     """
     table = _read_toml(MODELS_FILE).get("embeddings", {})
     if not isinstance(table, dict):
-        PROBLEMS.append(ProjectError("settings.bad_value", file=MODELS_FILE.name, name="embeddings"))
+        PROBLEMS.append(SpaceError("settings.bad_value", file=MODELS_FILE.name, name="embeddings"))
         table = {}
     fields = {}
     for key in table:
         if key not in ("model", "base_url", "api_key_env"):
-            PROBLEMS.append(ProjectError("settings.unknown", file=MODELS_FILE.name, name=f"embeddings.{key}"))
+            PROBLEMS.append(SpaceError("settings.unknown", file=MODELS_FILE.name, name=f"embeddings.{key}"))
         elif not isinstance(table[key], str):
-            PROBLEMS.append(ProjectError("settings.bad_value", file=MODELS_FILE.name, name=f"embeddings.{key}"))
+            PROBLEMS.append(SpaceError("settings.bad_value", file=MODELS_FILE.name, name=f"embeddings.{key}"))
         else:
             fields[key] = table[key].strip()
     base_url = os.environ.get("EMBED_BASE_URL") or fields.get("base_url") or LLM_BASE_URL
@@ -142,7 +142,7 @@ def _embeddings() -> tuple[str, str, str]:
     elif key_env:
         api_key = os.environ.get(key_env, "").strip()
         if not api_key:
-            PROBLEMS.append(ProjectError("settings.no_key", file=MODELS_FILE.name, name="embeddings", env=key_env))
+            PROBLEMS.append(SpaceError("settings.no_key", file=MODELS_FILE.name, name="embeddings", env=key_env))
     else:
         # Свой сервер без названного ключа — локальный: ключ ему не нужен
         api_key = LLM_API_KEY if base_url == LLM_BASE_URL else "none"
@@ -152,7 +152,7 @@ def _embeddings() -> tuple[str, str, str]:
 EMBED_BASE_URL, EMBED_API_KEY, EMBED_MODEL = _embeddings()
 
 # --- Загрузка, агент и поиск ---
-# Предел суммарного размера файлов одного проекта при загрузке
+# Предел суммарного размера файлов одного пространства при загрузке
 MAX_UPLOAD_MB = _setting("MAX_UPLOAD_MB", "upload", "max_mb", 200, int)
 # Сколько вызовов инструментов агент может сделать на один вопрос
 MAX_STEPS = _setting("MAX_STEPS", "agent", "max_steps", 8, int)
@@ -161,17 +161,17 @@ SEARCH_LIMIT = _setting("SEARCH_LIMIT", "search", "limit", 8, int)
 # Сколько кандидатов берёт каждый из двух поисков до объединения
 SEARCH_POOL = _setting("SEARCH_POOL", "search", "pool", 50, int)
 
-# --- Каталог проектов ---
-# Вес описания проекта в поиске по каталогу, от 0 до 1; остальное — вес документов.
-# Описание говорит, о чём проект по замыслу владельцев, поэтому весит больше.
+# --- Каталог пространств ---
+# Вес описания пространства в поиске по каталогу, от 0 до 1; остальное — вес документов.
+# Описание говорит, о чём пространство по замыслу владельцев, поэтому весит больше.
 CATALOG_ABOUT_WEIGHT = _setting("CATALOG_ABOUT_WEIGHT", "catalog", "about_weight", 0.7, float)
 # Близость по смыслу ниже этой считается случайной. Зависит от модели эмбеддингов.
 CATALOG_MIN_SIMILARITY = _setting("CATALOG_MIN_SIMILARITY", "catalog", "min_similarity", 0.4, float)
-# Сколько лучших фрагментов по всем проектам учитывает поиск по документам
+# Сколько лучших фрагментов по всем пространствам учитывает поиск по документам
 CATALOG_CHUNKS = _setting("CATALOG_CHUNKS", "catalog", "chunks", 20, int)
-# За сколько последних дней считается популярность проекта
+# За сколько последних дней считается популярность пространства
 POPULARITY_DAYS = _setting("POPULARITY_DAYS", "catalog", "popularity_days", 30, int)
-# Совет модели в каталоге: какой проект подходит вопросу. Каждый совет — вызов модели.
+# Совет модели в каталоге: какое пространство подходит вопросу. Каждый совет — вызов модели.
 CATALOG_ADVICE = _setting("CATALOG_ADVICE", "catalog", "advice", True, bool)
 # Сколько секунд ждать совета; дольше — каталог остаётся со списком без совета
 ADVICE_TIMEOUT = _setting("ADVICE_TIMEOUT", "catalog", "advice_timeout", 30.0, float)

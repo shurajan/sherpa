@@ -4,7 +4,7 @@ import { formatDay, useT } from "../../i18n";
 import Notice from "../../shared/Notice";
 import Segmented from "../../shared/Segmented";
 import { Reason } from "../catalog/Catalog";
-import type { Audience, ProjectInfo } from "../projects/api";
+import type { Audience, SpaceInfo } from "../spaces/api";
 import { checkSearch, draftAbout, saveAbout, setAudience, type About, type SearchCheck } from "./api";
 import People from "./People";
 import type { AccessState } from "./useAccess";
@@ -24,13 +24,13 @@ export function changedLabel(t: ReturnType<typeof useT>, by: string | null, at: 
   return by ? t("changed.by", { name: by, date: formatDay(at) }) : t("changed.at", { date: formatDay(at) });
 }
 
-/** Описание и примеры вопросов: по ним проект находят в каталоге. */
+/** Описание и примеры вопросов: по ним пространство находят в каталоге. */
 function Description({
-  project,
+  space,
   about,
   onSaved,
 }: {
-  project: ProjectInfo;
+  space: SpaceInfo;
   about: About;
   onSaved: (about: About) => void;
 }) {
@@ -72,7 +72,7 @@ function Description({
 
   const save = () =>
     run("save", async () => {
-      const saved = await saveAbout(project.id, description.trim(), wanted);
+      const saved = await saveAbout(space.id, description.trim(), wanted);
       onSaved(saved);
       setDescription(saved.description);
       setExamples(saved.examples.join("\n"));
@@ -81,7 +81,7 @@ function Description({
 
   const draft = () =>
     run("draft", async () => {
-      const found = await draftAbout(project.id);
+      const found = await draftAbout(space.id);
       setDescription(found.description);
       setExamples(found.examples.join("\n"));
       setSaid(t("access.draft.done"));
@@ -91,11 +91,11 @@ function Description({
     <section className="context-section">
       <h2 className="context-title">{t("access.about.title")}</h2>
       <p className="context-hint">{t("access.about.hint")}</p>
-      <label className="field-label" htmlFor={`about-${project.id}`}>
+      <label className="field-label" htmlFor={`about-${space.id}`}>
         {t("access.description.label")}
       </label>
       <textarea
-        id={`about-${project.id}`}
+        id={`about-${space.id}`}
         className="field"
         rows={5}
         maxLength={2000}
@@ -103,19 +103,19 @@ function Description({
         disabled={busy !== null}
         onChange={(e) => setDescription(e.target.value)}
       />
-      <label className="field-label" htmlFor={`examples-${project.id}`}>
+      <label className="field-label" htmlFor={`examples-${space.id}`}>
         {t("access.examples.label")}
       </label>
       <textarea
-        id={`examples-${project.id}`}
+        id={`examples-${space.id}`}
         className="field"
         rows={3}
         value={examples}
         disabled={busy !== null}
-        aria-describedby={`examples-hint-${project.id}`}
+        aria-describedby={`examples-hint-${space.id}`}
         onChange={(e) => setExamples(e.target.value)}
       />
-      <p className="context-hint" id={`examples-hint-${project.id}`}>
+      <p className="context-hint" id={`examples-hint-${space.id}`}>
         {t("access.examples.hint")}
       </p>
       {wanted.length > MAX_EXAMPLES && (
@@ -137,21 +137,21 @@ function Description({
         >
           {t("action.save")}
         </button>
-        <button className="btn btn-small" disabled={busy !== null || project.documents === 0} onClick={draft}>
+        <button className="btn btn-small" disabled={busy !== null || space.documents === 0} onClick={draft}>
           {t("access.draft")}
         </button>
         <span className="docs-hint" role="status">
           {busy === "draft"
             ? t("access.draft.busy")
-            : (said ?? (project.documents === 0 ? t("access.draft.no_documents") : changed))}
+            : (said ?? (space.documents === 0 ? t("access.draft.no_documents") : changed))}
         </span>
       </div>
     </section>
   );
 }
 
-/** Проверка описания: найдёт ли каталог проект по вопросу, заданному своими словами. */
-function Check({ project }: { project: ProjectInfo }) {
+/** Проверка описания: найдёт ли каталог пространство по вопросу, заданному своими словами. */
+function Check({ space }: { space: SpaceInfo }) {
   const t = useT();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -164,7 +164,7 @@ function Check({ project }: { project: ProjectInfo }) {
     setBusy(true);
     setError(null);
     try {
-      setResult(await checkSearch(project.id, query));
+      setResult(await checkSearch(space.id, query));
     } catch (e) {
       setResult(null);
       setError(errorText(e));
@@ -217,18 +217,18 @@ function Check({ project }: { project: ProjectInfo }) {
 }
 
 /**
- * Страница «Доступ»: кому открыт проект, его описание для каталога и люди проекта.
+ * Страница «Доступ»: кому открыто пространство, его описание для каталога и люди пространства.
  * Доступна только владельцам.
  */
 export default function AccessView({
-  project,
+  space,
   access,
-  reloadProjects,
+  reloadSpaces,
 }: {
-  project: ProjectInfo;
+  space: SpaceInfo;
   access: AccessState;
-  /** Доступ и роль меняют список проектов: вкладка, карточка и меню читают их оттуда. */
-  reloadProjects: () => Promise<ProjectInfo[]>;
+  /** Доступ и роль меняют список пространств: вкладка, карточка и меню читают их оттуда. */
+  reloadSpaces: () => Promise<SpaceInfo[]>;
 }) {
   const t = useT();
   const { about, members, reload } = access;
@@ -247,8 +247,8 @@ export default function AccessView({
     setBusy(true);
     setError(null);
     try {
-      access.setAbout(await setAudience(project.id, audience));
-      await reloadProjects();
+      access.setAbout(await setAudience(space.id, audience));
+      await reloadSpaces();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -263,7 +263,7 @@ export default function AccessView({
         <div className="access-audience">
           <Segmented
             label={t("access.audience.title")}
-            name={`audience-${project.id}`}
+            name={`audience-${space.id}`}
             options={[
               { value: "private", label: t("access.audience.private") },
               { value: "listed", label: t("access.audience.listed") },
@@ -284,8 +284,8 @@ export default function AccessView({
         </p>
         {error && <Notice className="docs-notice">{error}</Notice>}
       </section>
-      <Description project={project} about={about} onSaved={access.setAbout} />
-      <Check project={project} />
+      <Description space={space} about={about} onSaved={access.setAbout} />
+      <Check space={space} />
       <section className="context-section">
         <h2 className="context-title">{t("access.people.title")}</h2>
         <p className="context-hint">
@@ -297,12 +297,12 @@ export default function AccessView({
               : ""}
         </p>
         <People
-          project={project}
+          space={space}
           members={members}
           onChanged={(next, me) => {
             access.setMembers(next);
-            // Роль самого человека изменилась: меню и страницы проекта берут её из списка проектов
-            if (me) void reloadProjects().catch(() => undefined);
+            // Роль самого человека изменилась: меню и страницы пространства берут её из списка пространств
+            if (me) void reloadSpaces().catch(() => undefined);
           }}
         />
       </section>

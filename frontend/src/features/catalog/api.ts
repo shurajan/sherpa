@@ -1,7 +1,7 @@
 import { json, jsonOrThrow, request } from "../../api/http";
-import type { Audience, Role } from "../projects/api";
+import type { Audience, Role } from "../spaces/api";
 
-/** Почему проект подошёл запросу: по описанию, по документам или по тому и другому. */
+/** Почему пространство подошло запросу: по описанию, по документам или по тому и другому. */
 export interface Match {
   about: boolean;
   documents: boolean;
@@ -10,11 +10,11 @@ export interface Match {
   /** Оно же по частям: hit — слово запроса. */
   parts: { text: string; hit: boolean }[];
   /** Лучшие найденные пункты документов. */
-  /** Лучшие найденные пункты документов и записи «вопрос — ответ» (doc_type project_answer). */
+  /** Лучшие найденные пункты документов и записи «вопрос — ответ» (doc_type space_answer). */
   chunks: { title: string; doc_type: string; path: string; text: string }[];
 }
 
-/** Карточка проекта в каталоге. */
+/** Карточка пространства в каталоге. */
 export interface Card {
   id: number;
   name: string;
@@ -22,12 +22,12 @@ export interface Card {
   examples: string[];
   audience: Audience;
   role: Role;
-  /** Имена владельцев; первым — тот, кто в проекте дольше всех. */
+  /** Имена владельцев; первым — тот, кто в пространстве дольше всех. */
   owners: string[];
   documents: number;
   docs_changed_at: string | null;
   created_at: string;
-  /** Когда пользователь последний раз спрашивал в проекте сам. */
+  /** Когда пользователь последний раз спрашивал в пространстве сам. */
   asked_at: string | null;
   /** Сколько людей и вопросов было за последние дни; владельцы не в счёт. */
   people: number;
@@ -41,15 +41,15 @@ export interface Catalog {
   query: string;
   /** За сколько дней посчитаны люди и вопросы. */
   days: number;
-  projects: Card[];
+  spaces: Card[];
 }
 
-/** Совет модели: в каком проекте задать вопрос. project_id пуст — подходящего проекта нет. */
+/** Совет модели: в каком пространстве задать вопрос. space_id пуст — подходящего пространства нет. */
 export interface Advice {
-  project_id: number | null;
+  space_id: number | null;
   name: string | null;
   text: string;
-  /** Суть вопроса: её подставляют в поле вопроса проекта. */
+  /** Суть вопроса: её подставляют в поле вопроса пространства. */
   question: string;
 }
 

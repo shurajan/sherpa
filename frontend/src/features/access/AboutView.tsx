@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import { useT } from "../../i18n";
 import Notice from "../../shared/Notice";
-import type { ProjectInfo } from "../projects/api";
+import type { SpaceInfo } from "../spaces/api";
 import type { AccessState } from "./useAccess";
 
-/** Сколько людей и вопросов было в проекте: «24 человека, 310 вопросов за месяц». */
+/** Сколько людей и вопросов было в пространстве: «24 человека, 310 вопросов за месяц». */
 export function usageLabel(t: ReturnType<typeof useT>, people: number, questions: number, days: number): string {
   const period = days === 30 ? t("catalog.month") : t("catalog.days", { count: days });
   if (people === 0) return t("catalog.unused", { period });
@@ -16,15 +16,15 @@ export function usageLabel(t: ReturnType<typeof useT>, people: number, questions
 }
 
 /**
- * Страница «О проекте» у пользователя проекта: описание, примеры вопросов, владельцы
+ * Страница «О пространстве» у пользователя пространства: описание, примеры вопросов, владельцы
  * и что из его вопросов увидят владельцы.
  */
 export default function AboutView({
-  project,
+  space,
   access,
   onExample,
 }: {
-  project: ProjectInfo;
+  space: SpaceInfo;
   access: AccessState;
   /** Подставляет пример в поле вопроса. */
   onExample: (question: string) => void;
@@ -46,7 +46,7 @@ export default function AboutView({
           <h2 className="context-title">{t("access.examples.label")}</h2>
           <div className="examples">
             {about.examples.map((example) => (
-              <button key={example} className="example" disabled={project.documents === 0} onClick={() => onExample(example)}>
+              <button key={example} className="example" disabled={space.documents === 0} onClick={() => onExample(example)}>
                 {example}
               </button>
             ))}

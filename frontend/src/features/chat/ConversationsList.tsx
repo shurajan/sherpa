@@ -36,7 +36,7 @@ function details(c: ConversationInfo): string {
   return c.unread ? `${details}. ${t("conversations.unread")}` : details;
 }
 
-/** Диалоги открытого проекта по датам: к любому можно вернуться, переименовать его или удалить. */
+/** Диалоги открытого пространства по датам: к любому можно вернуться, переименовать его или удалить. */
 export default function ConversationsList({
   conversations,
   activeId,

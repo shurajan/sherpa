@@ -155,7 +155,7 @@ summary:focus-visible {
   background: var(--color-surface);
 }
 
-/* --- Полоса вкладок: открытые проекты --- */
+/* --- Полоса вкладок: открытые пространства --- */
 
 .tabbar {
   flex: none;
@@ -198,7 +198,7 @@ summary:focus-visible {
   margin-bottom: -1px;
 }
 
-/* Прокручиваются только вкладки проектов: вкладка каталога перед ними и «+» после них на месте */
+/* Прокручиваются только вкладки пространств: вкладка каталога перед ними и «+» после них на месте */
 .ptabs-scroll {
   flex: 0 1 auto;
   min-width: 0;
@@ -283,7 +283,7 @@ summary:focus-visible {
   white-space: nowrap;
 }
 
-/* Отметка на вкладке: точка — новый ответ; мигающее кольцо — проект отвечает или загружает документы */
+/* Отметка на вкладке: точка — новый ответ; мигающее кольцо — пространство отвечает или загружает документы */
 .ptab-mark {
   flex: none;
   width: var(--space-4);
@@ -305,7 +305,7 @@ summary:focus-visible {
   height: var(--space-10);
 }
 
-/* Поле названия нового проекта на месте будущей вкладки */
+/* Поле названия нового пространства на месте будущей вкладки */
 .ptab-new {
   position: relative;
   flex: 0 0 220px;
@@ -314,13 +314,13 @@ summary:focus-visible {
   padding: 0 var(--space-2);
 }
 
-.ptab-new .project-edit {
+.ptab-new .space-edit {
   flex: 1;
   min-width: 0;
   padding: 0;
 }
 
-.ptab-new .project-edit input {
+.ptab-new .space-edit input {
   padding: var(--space-1) var(--space-4);
   font-size: var(--font-size-small);
 }
@@ -609,7 +609,7 @@ summary:focus-visible {
   margin-top: var(--space-6);
 }
 
-/* --- Боковая панель: диалоги проекта, настройки --- */
+/* --- Боковая панель: диалоги пространства, настройки --- */
 
 .sidebar {
   flex: none;
@@ -722,7 +722,7 @@ summary:focus-visible {
   white-space: nowrap;
 }
 
-/* Отметка на диалоге: владелец проекта ответил на вопрос из него, автор ещё не открывал */
+/* Отметка на диалоге: владелец пространства ответил на вопрос из него, автор ещё не открывал */
 .nav-row-dot {
   display: inline-block;
   width: 8px;
@@ -757,12 +757,12 @@ summary:focus-visible {
   border-top: 1px solid var(--color-border);
 }
 
-/* Поле названия проекта или диалога */
-.project-edit {
+/* Поле названия пространства или диалога */
+.space-edit {
   padding: var(--space-1) 0 var(--space-2);
 }
 
-.project-edit input {
+.space-edit input {
   width: 100%;
   font-size: var(--font-size-control);
   border: 1px solid var(--color-accent);
@@ -784,9 +784,9 @@ summary:focus-visible {
   margin-top: var(--space-4);
 }
 
-/* --- Строка проекта под вкладками: полное название и то, что открыто во вкладке --- */
+/* --- Строка пространства под вкладками: полное название и то, что открыто во вкладке --- */
 
-.project-bar {
+.space-bar {
   flex: none;
   display: flex;
   align-items: center;
@@ -797,12 +797,12 @@ summary:focus-visible {
   font-size: var(--font-size-control);
 }
 
-.project-bar .icon {
+.space-bar .icon {
   flex: none;
   color: var(--color-text-muted);
 }
 
-.project-bar-name {
+.space-bar-name {
   flex: 0 1 auto;
   min-width: 0;
   margin: 0;
@@ -813,7 +813,7 @@ summary:focus-visible {
   white-space: nowrap;
 }
 
-.project-bar-where {
+.space-bar-where {
   flex: 1 1 30%;
   min-width: 0;
   color: var(--color-text-muted);
@@ -822,7 +822,7 @@ summary:focus-visible {
   white-space: nowrap;
 }
 
-/* --- Сообщения, не связанные с действием: сервер недоступен, проект несовместим с настройками --- */
+/* --- Сообщения, не связанные с действием: сервер недоступен, пространство несовместимо с настройками --- */
 
 .banners {
   flex: none;
@@ -1291,7 +1291,7 @@ button.cite:hover,
   margin-left: var(--space-3);
 }
 
-/* Под ответом: вопрос передан владельцам проекта и что человек им написал */
+/* Под ответом: вопрос передан владельцам пространства и что человек им написал */
 .answer-asked {
   margin-top: var(--space-4);
   display: flex;
@@ -1307,7 +1307,7 @@ button.cite:hover,
   overflow-wrap: anywhere;
 }
 
-/* Разъяснение владельца проекта под ответом модели: не текст модели, поэтому отделено рамкой */
+/* Разъяснение владельца пространства под ответом модели: не текст модели, поэтому отделено рамкой */
 .clarification {
   margin-top: var(--space-5);
   border: 1px solid var(--color-border);
@@ -1476,8 +1476,8 @@ button.cite:hover,
   background: var(--color-accent-strong);
 }
 
-/* Строка под полем вопроса: проект и меню его настроек */
-.project-foot-row {
+/* Строка под полем вопроса: пространство и меню его настроек */
+.space-foot-row {
   display: flex;
   align-items: center;
   gap: var(--space-5);
@@ -1487,26 +1487,26 @@ button.cite:hover,
   color: var(--color-text-muted);
 }
 
-.project-menu {
+.space-menu {
   min-width: 0;
   max-width: 50%;
 }
 
-.project-menu .icon {
+.space-menu .icon {
   flex: none;
 }
 
-.project-menu-name {
+.space-menu-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.project-foot-meta {
+.space-foot-meta {
   flex: none;
 }
 
-.project-foot-note {
+.space-foot-note {
   margin-left: auto;
   min-width: 0;
   overflow: hidden;
@@ -1514,13 +1514,13 @@ button.cite:hover,
   white-space: nowrap;
 }
 
-.project-foot-row .project-edit {
+.space-foot-row .space-edit {
   flex: 1;
   min-width: 0;
   padding: 0;
 }
 
-.project-confirm {
+.space-confirm {
   margin-top: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -1622,7 +1622,7 @@ button.cite:hover,
   color: var(--color-text-muted);
 }
 
-/* --- Страница проекта: документы, контекст --- */
+/* --- Страница пространства: документы, контекст --- */
 
 .page-scroll {
   flex: 1;
@@ -1648,7 +1648,7 @@ button.cite:hover,
   margin: 0 var(--space-4);
 }
 
-/* --- Документы проекта --- */
+/* --- Документы пространства --- */
 
 .add-docs {
   display: flex;
@@ -1909,7 +1909,7 @@ button.cite:hover,
   transition: width var(--duration-fast);
 }
 
-/* --- Каталог проектов: страница вместо диалога, одна колонка шириной с диалог --- */
+/* --- Каталог пространств: страница вместо диалога, одна колонка шириной с диалог --- */
 
 .catalog-scroll {
   flex: 1;
@@ -1937,7 +1937,7 @@ button.cite:hover,
   flex: none;
 }
 
-/* Поле с рамкой: поиск в каталоге, описание проекта, имя человека */
+/* Поле с рамкой: поиск в каталоге, описание пространства, имя человека */
 .field,
 .catalog-search {
   display: block;
@@ -2032,7 +2032,7 @@ textarea.field {
   color: var(--color-text-muted);
 }
 
-/* Карточка проекта — строка с рамкой, и вся она одна кнопка */
+/* Карточка пространства — строка с рамкой, и вся она одна кнопка */
 .catalog-card {
   display: flex;
   flex-direction: column;
@@ -2101,7 +2101,7 @@ textarea.field {
   font-size: var(--font-size-control);
 }
 
-/* --- Доступ, люди проекта, «О проекте», вопросы без ответа --- */
+/* --- Доступ, люди пространства, «О пространстве», вопросы без ответа --- */
 
 .context-section.context-section-first {
   border-top: none;
@@ -2195,7 +2195,7 @@ textarea.field {
   padding: var(--space-3) var(--space-5);
 }
 
-/* Список строк с действием справа: люди проекта, вопросы без ответа */
+/* Список строк с действием справа: люди пространства, вопросы без ответа */
 .people {
   margin: 0;
   padding: 0;
@@ -2239,8 +2239,8 @@ textarea.field {
   align-items: flex-start;
 }
 
-/* Проект вопроса — в размер строки с датой, в которой стоит */
-.unanswered-project {
+/* Пространство вопроса — в размер строки с датой, в которой стоит */
+.unanswered-space {
   font-size: inherit;
   font-weight: var(--font-weight-strong);
 }
@@ -2422,7 +2422,7 @@ a.btn {
   color: var(--color-text-muted);
 }
 
-/* --- Вопросы и ответы: знания проекта, которые пишут владельцы --- */
+/* --- Вопросы и ответы: знания пространства, которые пишут владельцы --- */
 
 .answer-item {
   border: 1px solid var(--color-border);
@@ -2718,7 +2718,7 @@ a.btn {
   }
 
   /* Подсказка о клавишах на телефоне не нужна; название продукта уступает место вкладкам */
-  .project-foot-note,
+  .space-foot-note,
   .tabbar .brand-name {
     display: none;
   }
@@ -2727,7 +2727,7 @@ a.btn {
     width: auto;
   }
 
-  /* Вкладка вопросов без ответа на телефоне — значок и число: подпись уступает место проектам.
+  /* Вкладка вопросов без ответа на телефоне — значок и число: подпись уступает место пространствам.
      Подпись остаётся в названии вкладки для читающих с экрана */
   .ptab-name-wide {
     position: absolute;
@@ -2737,7 +2737,7 @@ a.btn {
     clip-path: inset(50%);
   }
 
-  .project-bar {
+  .space-bar {
     padding: var(--space-2) var(--space-6);
   }
 }

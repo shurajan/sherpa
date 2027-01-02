@@ -6,7 +6,7 @@ import Notice from "../../shared/Notice";
 import Segmented from "../../shared/Segmented";
 import { fetchAdvice, fetchCatalog, type Advice, type Card, type Catalog as CatalogData, type Match } from "./api";
 
-/** Какой список открыт без запроса: общие проекты или свои. Запоминается в браузере. */
+/** Какой список открыт без запроса: общие пространства или свои. Запоминается в браузере. */
 const SCOPE_KEY = "sherpa.catalog";
 type Scope = "shared" | "mine";
 
@@ -20,12 +20,12 @@ function savedScope(): Scope {
   return localStorage.getItem(SCOPE_KEY) === "mine" ? "mine" : "shared";
 }
 
-/** Свои проекты — по давности последнего вопроса; где ещё не спрашивали — по дате создания. */
+/** Свои пространства — по давности последнего вопроса; где ещё не спрашивали — по дате создания. */
 function recentFirst(a: Card, b: Card): number {
   return (b.asked_at ?? b.created_at).localeCompare(a.asked_at ?? a.created_at);
 }
 
-function ProjectCard({ card, days, onOpen }: { card: Card; days: number; onOpen: () => void }) {
+function SpaceCard({ card, days, onOpen }: { card: Card; days: number; onOpen: () => void }) {
   const t = useT();
   const [first, ...others] = card.owners;
   const owners = !first
@@ -54,7 +54,7 @@ function ProjectCard({ card, days, onOpen }: { card: Card; days: number; onOpen:
     owners,
     card.documents === 0 ? t("documents.none") : t("documents.count", { count: card.documents }),
     card.docs_changed_at && t("catalog.updated", { date: formatDay(card.docs_changed_at) }),
-    // В личном проекте спрашивают только владельцы, а их вопросы в счёт не идут
+    // В личном пространстве спрашивают только владельцы, а их вопросы в счёт не идут
     card.audience !== "private" && usage,
     mark,
   ].filter(Boolean);
@@ -70,7 +70,7 @@ function ProjectCard({ card, days, onOpen }: { card: Card; days: number; onOpen:
 }
 
 /**
- * Почему проект подошёл запросу: строка описания или пункт документа, где нашлось.
+ * Почему пространство подошло запросу: строка описания или пункт документа, где нашлось.
  * Слова запроса выделены начертанием, а не цветом.
  */
 export function Reason({ match }: { match: Match }) {
@@ -99,8 +99,8 @@ export function Reason({ match }: { match: Match }) {
 }
 
 /**
- * Каталог проектов: всё, что человек видит, — свои проекты и общие. Вопрос своими словами находит
- * подходящий проект: список появляется сразу, совет модели — по Enter. Без запроса общие проекты
+ * Каталог пространств: всё, что человек видит, — свои пространства и общие. Вопрос своими словами находит
+ * подходящее пространство: список появляется сразу, совет модели — по Enter. Без запроса общие пространства
  * идут по популярности.
  */
 export default function Catalog({
@@ -114,11 +114,11 @@ export default function Catalog({
   visible: boolean;
   /** Сервер даёт совет модели. */
   advice: boolean;
-  /** Название нового проекта уже вводят. */
+  /** Название нового пространства уже вводят. */
   creating: boolean;
   onCreate: () => void;
-  /** Открывает проект вкладкой; question — вопрос, который подставить в его поле вопроса. */
-  onOpen: (projectId: number, question?: string) => void;
+  /** Открывает пространство вкладкой; question — вопрос, который подставить в его поле вопроса. */
+  onOpen: (spaceId: number, question?: string) => void;
 }) {
   const t = useT();
   const [text, setText] = useState("");
@@ -194,11 +194,11 @@ export default function Catalog({
   const cards = !data
     ? []
     : searching
-      ? data.projects
+      ? data.spaces
       : scope === "mine"
-        ? data.projects.filter((c) => c.role === "owner").sort(recentFirst)
-        : data.projects.filter((c) => c.audience !== "private");
-  const nothingYet = data !== null && !searching && data.projects.length === 0;
+        ? data.spaces.filter((c) => c.role === "owner").sort(recentFirst)
+        : data.spaces.filter((c) => c.audience !== "private");
+  const nothingYet = data !== null && !searching && data.spaces.length === 0;
 
   return (
     <div className="catalog-scroll" hidden={!visible}>
@@ -231,8 +231,8 @@ export default function Catalog({
             ) : (
               <>
                 <p>{advice.text}</p>
-                {advice.project_id !== null && advice.name && (
-                  <button className="btn btn-primary" onClick={() => onOpen(advice.project_id!, advice.question)}>
+                {advice.space_id !== null && advice.name && (
+                  <button className="btn btn-primary" onClick={() => onOpen(advice.space_id!, advice.question)}>
                     {t("catalog.advice.ask", { name: advice.name })}
                   </button>
                 )}
@@ -270,7 +270,7 @@ export default function Catalog({
               )}
               <div className="catalog-list">
                 {cards.map((card) => (
-                  <ProjectCard key={card.id} card={card} days={data.days} onOpen={() => onOpen(card.id)} />
+                  <SpaceCard key={card.id} card={card} days={data.days} onOpen={() => onOpen(card.id)} />
                 ))}
               </div>
               {cards.length === 0 && (

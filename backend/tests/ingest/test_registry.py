@@ -3,7 +3,7 @@ import unicodedata
 import unittest
 from datetime import date
 
-from sherpa.errors import ProjectError
+from sherpa.errors import SpaceError
 from sherpa.ingest import registry
 
 REGISTRY = (
@@ -15,7 +15,7 @@ REGISTRY = (
 
 class NameTests(unittest.TestCase):
     def test_strips_folders(self):
-        self.assertEqual(registry.normalize_name("Проект/вложенная/закон.pdf"), "закон.pdf")
+        self.assertEqual(registry.normalize_name("Пространство/вложенная/закон.pdf"), "закон.pdf")
         self.assertEqual(registry.normalize_name("C:\\docs\\law.docx"), "law.docx")
 
     def test_unicode_form_is_unified(self):
@@ -42,19 +42,19 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(list(rows), ["Перечень организаций.rtf"])
 
     def test_requires_file_column(self):
-        with self.assertRaises(ProjectError):
+        with self.assertRaises(SpaceError):
             registry.read_registry("name,title\na.md,Документ\n")
 
     def test_skips_rows_without_file(self):
         self.assertEqual(registry.read_registry("file,title\n,Без файла\n"), {})
 
     def test_rejects_unknown_type(self):
-        with self.assertRaises(ProjectError) as ctx:
+        with self.assertRaises(SpaceError) as ctx:
             registry.read_registry("file,doc_type\na.md,закон\n")
         self.assertIn("a.md", str(ctx.exception))
 
     def test_rejects_bad_date(self):
-        with self.assertRaises(ProjectError) as ctx:
+        with self.assertRaises(SpaceError) as ctx:
             registry.read_registry("file,edition_date\na.md,04.08.2026\n")
         self.assertIn("ГГГГ-ММ-ДД", str(ctx.exception))
 
@@ -64,7 +64,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual([rows[name]["lang"] for name in ("a.md", "b.md", "c.md")], ["en", "ru", None])
 
     def test_rejects_unknown_language(self):
-        with self.assertRaises(ProjectError) as ctx:
+        with self.assertRaises(SpaceError) as ctx:
             registry.read_registry("file,lang\na.md,de\n")
         self.assertIn("a.md", str(ctx.exception))
         self.assertIn("de", str(ctx.exception))

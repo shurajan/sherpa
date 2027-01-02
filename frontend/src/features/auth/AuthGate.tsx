@@ -6,7 +6,7 @@ import LoginScreen, { type LoginReason } from "./LoginScreen";
 /** Чьё состояние интерфейса лежит в браузере: вкладки и открытые диалоги — у каждого пользователя свои. */
 const USER_KEY = "sherpa.user";
 /** Ключи, которые принадлежат пользователю, а не браузеру. Тема, язык и вид боковой панели остаются. */
-const PERSONAL = ["sherpa.tabs", "sherpa.project", "sherpa.catalog"];
+const PERSONAL = ["sherpa.tabs", "sherpa.space", "sherpa.catalog"];
 const PERSONAL_PREFIX = "sherpa.conversation.";
 
 /** В этом браузере вошёл другой человек: вкладки и диалоги прежнего ему не показываются. */

@@ -1,5 +1,5 @@
-"""Разбор файлов, которыми владельцы наполняют проект помимо документов: словарь терминов (CSV),
-справка о проекте (текст) и записи «вопрос — ответ» (CSV).
+"""Разбор файлов, которыми владельцы наполняют пространство помимо документов: словарь терминов (CSV),
+справка о пространстве (текст) и записи «вопрос — ответ» (CSV).
 
 Таблицы ведут в Excel и выгружают в CSV, поэтому разбор терпим к тому, что он отдаёт:
 разделитель — запятая или точка с запятой, кодировка — UTF-8 или Windows-1251.
@@ -9,7 +9,7 @@ import io
 import re
 from pathlib import Path
 
-from ..errors import ProjectError
+from ..errors import SpaceError
 from ..texts import Joined, Text
 from . import convert
 
@@ -61,12 +61,12 @@ def read_answers(raw: bytes, question_max: int, answer_max: int) -> tuple[list[d
     """
     rows = _table(raw)
     if not rows:
-        raise ProjectError("answers.file.empty")
+        raise SpaceError("answers.file.empty")
     names = [_ANSWER_COLUMNS.get(cell.strip().lower()) for cell in rows[0]]
     if "question" not in names or "answer" not in names:
-        raise ProjectError("answers.file.no_columns")
+        raise SpaceError("answers.file.no_columns")
     if len(rows) - 1 > ANSWERS_FILE_MAX:
-        raise ProjectError("answers.file.too_many", count=len(rows) - 1, limit=ANSWERS_FILE_MAX)
+        raise SpaceError("answers.file.too_many", count=len(rows) - 1, limit=ANSWERS_FILE_MAX)
 
     result: list[dict] = []
     seen: set[str] = set()
@@ -110,12 +110,12 @@ def read_glossary(raw: bytes) -> list[dict]:
     """
     rows = _table(raw)
     if not rows:
-        raise ProjectError("glossary.empty_file")
+        raise SpaceError("glossary.empty_file")
     names = [_COLUMNS.get(cell.strip().lower()) for cell in rows[0]]
     if "term" not in names:
-        raise ProjectError("glossary.no_term_column")
+        raise SpaceError("glossary.no_term_column")
     if "synonyms" not in names and "definition" not in names:
-        raise ProjectError("glossary.no_value_column")
+        raise SpaceError("glossary.no_value_column")
 
     result: list[dict] = []
     seen: dict[str, int] = {}
@@ -144,30 +144,30 @@ def read_glossary(raw: bytes) -> list[dict]:
     if problems:
         shown = Joined(problems[:5])
         if len(problems) > 5:
-            raise ProjectError("glossary.rejected_more", problems=shown, more=len(problems) - 5)
-        raise ProjectError("glossary.rejected", problems=shown)
+            raise SpaceError("glossary.rejected_more", problems=shown, more=len(problems) - 5)
+        raise SpaceError("glossary.rejected", problems=shown)
     if not result:
-        raise ProjectError("glossary.no_terms")
+        raise SpaceError("glossary.no_terms")
     if len(result) > TERMS_MAX:
-        raise ProjectError("glossary.too_many", count=len(result), limit=TERMS_MAX)
+        raise SpaceError("glossary.too_many", count=len(result), limit=TERMS_MAX)
     return result
 
 
 def read_note(path: Path) -> str:
-    """Справка о проекте из файла любого формата, который принимается как документ."""
+    """Справка о пространстве из файла любого формата, который принимается как документ."""
     if not convert.is_document(path.name):
-        raise ProjectError("note.formats", formats=", ".join(sorted(convert.SUPPORTED)))
+        raise SpaceError("note.formats", formats=", ".join(sorted(convert.SUPPORTED)))
     try:
         text = convert.to_markdown(path)
     except UnicodeDecodeError:
         text = decode(path.read_bytes())
-    except ProjectError as e:
-        raise ProjectError("note.unreadable", reason=e.text) from None
+    except SpaceError as e:
+        raise SpaceError("note.unreadable", reason=e.text) from None
     except Exception as e:
-        raise ProjectError("note.unreadable", reason=e) from None
+        raise SpaceError("note.unreadable", reason=e) from None
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
     if not text:
-        raise ProjectError("note.empty")
+        raise SpaceError("note.empty")
     if len(text) > NOTE_MAX_CHARS:
-        raise ProjectError("note.too_long", limit=NOTE_MAX_CHARS, size=len(text))
+        raise SpaceError("note.too_long", limit=NOTE_MAX_CHARS, size=len(text))
     return text

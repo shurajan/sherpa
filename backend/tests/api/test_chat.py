@@ -41,7 +41,7 @@ def no_db():
 
 
 class TestAskOwner(unittest.TestCase):
-    """«Уточнить у владельца»: человек передаёт свой вопрос владельцам проекта."""
+    """«Уточнить у владельца»: человек передаёт свой вопрос владельцам пространства."""
 
     def ask(self, body: dict, found: bool = True):
         with patch.object(chat, "db", no_db), patch.object(chat.query_log, "ask", return_value=found) as ask:

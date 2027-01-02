@@ -1,11 +1,11 @@
-"""Общее для маршрутов: соединение с базой на один запрос и проверка доступа к проекту.
+"""Общее для маршрутов: соединение с базой на один запрос и проверка доступа к пространству.
 
-Уровней доступа два: project_or_404 — проект виден пользователю, owned_or_403 — он его владелец.
-Каждый маршрут, который называет проект, начинает с одной из этих проверок.
+Уровней доступа два: space_or_404 — пространство видно пользователю, owned_or_403 — он его владелец.
+Каждый маршрут, который называет пространство, начинает с одной из этих проверок.
 """
 from contextlib import contextmanager
 
-from ..storage import connection, projects
+from ..storage import connection, spaces
 from .errors import ApiError
 
 
@@ -27,19 +27,19 @@ def db():
         conn.close()
 
 
-def project_or_404(conn, project_id: int, user: dict) -> dict:
-    """Проект, который пользователь видит. Недоступный проект отвечает так же, как несуществующий:
+def space_or_404(conn, space_id: int, user: dict) -> dict:
+    """Пространство, которое пользователь видит. Недоступное пространство отвечает так же, как несуществующее:
     о нём нельзя даже узнать."""
-    current = projects.get(conn, project_id, user["id"])
+    current = spaces.get(conn, space_id, user["id"])
     if current is None:
-        raise ApiError(404, "project.not_found")
+        raise ApiError(404, "space.not_found")
     return current
 
 
-def owned_or_403(conn, project_id: int, user: dict) -> dict:
-    """Проект, которым пользователь владеет. Тому, кто проект видит, но не владеет им, — отказ;
+def owned_or_403(conn, space_id: int, user: dict) -> dict:
+    """Пространство, которым пользователь владеет. Тому, кто пространство видит, но не владеет им, — отказ;
     остальным, как всегда, «не найдено»."""
-    current = project_or_404(conn, project_id, user)
+    current = space_or_404(conn, space_id, user)
     if current["role"] != "owner":
-        raise ApiError(403, "project.owners_only")
+        raise ApiError(403, "space.owners_only")
     return current

@@ -1,8 +1,8 @@
-"""Каталог проектов: поиск проекта по вопросу без модели и порядок по популярности.
+"""Каталог пространств: поиск пространства по вопросу без модели и порядок по популярности.
 
-Поиск идёт в двух местах сразу — по описаниям проектов и по фрагментам их документов — и по двум
-признакам: по словам и по смыслу. Описание весит больше: оно говорит, о чём проект по замыслу
-владельцев. Документы страхуют от неполного описания, но одно упоминание проект почти не поднимает:
+Поиск идёт в двух местах сразу — по описаниям пространств и по фрагментам их документов — и по двум
+признакам: по словам и по смыслу. Описание весит больше: оно говорит, о чём пространство по замыслу
+владельцев. Документы страхуют от неполного описания, но одно упоминание пространство почти не поднимает:
 считается, сколько его фрагментов попало в лучшие по всему каталогу.
 """
 import math
@@ -13,30 +13,30 @@ from ..storage import catalog as store
 from ..storage.catalog import Scope
 from ..storage.connection import to_pgvector
 
-# Проект с оценкой ниже этой в выдачу не попадает: одно случайное слово в одном пункте — не находка
+# Пространство с оценкой ниже этой в выдачу не попадает: одно случайное слово в одном пункте — не находка
 MIN_SCORE = 0.01
-# Столько проектов возвращает поиск
+# Столько пространств возвращает поиск
 LIMIT = 20
-# Сколько найденных пунктов документов показывается у проекта
+# Сколько найденных пунктов документов показывается у пространства
 REASON_CHUNKS = 2
 SNIPPET = 200
 
 
 def popularity(counts: list[int]) -> float:
-    """Популярность проекта по числу вопросов каждого спрашивавшего.
+    """Популярность пространства по числу вопросов каждого спрашивавшего.
 
     Человек приносит балл за первый вопрос и всё меньше за каждый следующий: значимы и число людей,
-    и число вопросов, но один человек с сотней вопросов не обгоняет проект, которым пользуется отдел.
+    и число вопросов, но один человек с сотней вопросов не обгоняет пространство, которым пользуется отдел.
     """
     return sum(1 + math.log(n) for n in counts if n > 0)
 
 
-def usage(conn, project_ids: list[int]) -> dict[int, dict]:
-    """Кто пользовался проектами за последние дни: число людей, число вопросов и балл для порядка."""
-    counts = store.question_counts(conn, project_ids, config.POPULARITY_DAYS) if project_ids else {}
+def usage(conn, space_ids: list[int]) -> dict[int, dict]:
+    """Кто пользовался пространствами за последние дни: число людей, число вопросов и балл для порядка."""
+    counts = store.question_counts(conn, space_ids, config.POPULARITY_DAYS) if space_ids else {}
     return {
-        project_id: {"people": len(per_person), "questions": sum(per_person), "score": popularity(per_person)}
-        for project_id, per_person in counts.items()
+        space_id: {"people": len(per_person), "questions": sum(per_person), "score": popularity(per_person)}
+        for space_id, per_person in counts.items()
     }
 
 
@@ -56,7 +56,7 @@ def strength(words: float, similarity: float | None) -> float:
 
 @dataclass
 class Found:
-    project_id: int
+    space_id: int
     score: float
     about: float                 # насколько подошло описание
     documents: float             # насколько подошли документы
@@ -76,7 +76,7 @@ def embed_query(embed_client, query: str) -> str | None:
 
 
 def search(conn, embed_client, scope: Scope, query: str, limit: int = LIMIT) -> list[Found]:
-    """Проекты набора scope, подходящие запросу, лучшие первыми."""
+    """Пространства набора scope, подходящие запросу, лучшие первыми."""
     query = " ".join(query.split())
     if not query:
         return []
@@ -85,33 +85,33 @@ def search(conn, embed_client, scope: Scope, query: str, limit: int = LIMIT) -> 
     about = {row["id"]: strength(row["words"], row["similarity"])
              for row in store.about_matches(conn, scope, query, vector, model)}
 
-    # Лучшие фрагменты по всему каталогу; проекту засчитываются те, что попали в их число
+    # Лучшие фрагменты по всему каталогу; пространству засчитываются те, что попали в их число
     chunks = store.chunk_matches(conn, scope, query, vector, model, config.SEARCH_POOL)
     for chunk in chunks:
         chunk["strength"] = strength(chunk["words"], chunk["similarity"])
     best = sorted((c for c in chunks if c["strength"] > 0), key=lambda c: (-c["strength"], c["id"]))
     best = best[:config.CATALOG_CHUNKS]
-    by_project: dict[int, list[dict]] = {}
+    by_space: dict[int, list[dict]] = {}
     for chunk in best:
-        by_project.setdefault(chunk["project_id"], []).append(chunk)
+        by_space.setdefault(chunk["space_id"], []).append(chunk)
 
     weight = config.CATALOG_ABOUT_WEIGHT
     found = []
-    for project_id in about.keys() | by_project.keys():
-        own = by_project.get(project_id, [])
+    for space_id in about.keys() | by_space.keys():
+        own = by_space.get(space_id, [])
         documents = sum(c["strength"] for c in own) / config.CATALOG_CHUNKS
-        score = weight * about.get(project_id, 0.0) + (1 - weight) * documents
+        score = weight * about.get(space_id, 0.0) + (1 - weight) * documents
         if score >= MIN_SCORE:
-            found.append(Found(project_id, score, about.get(project_id, 0.0), documents, chunks=[
+            found.append(Found(space_id, score, about.get(space_id, 0.0), documents, chunks=[
                 {"title": c["title"], "doc_type": c["doc_type"], "path": c["path"],
                  "text": " ".join(c["text"].split())[:SNIPPET]}
                 for c in own[:REASON_CHUNKS]
             ]))
-    found.sort(key=lambda f: (-f.score, f.project_id))
+    found.sort(key=lambda f: (-f.score, f.space_id))
     found = found[:limit]
 
-    snippets = store.about_snippets(conn, [f.project_id for f in found if f.about > 0], query)
+    snippets = store.about_snippets(conn, [f.space_id for f in found if f.about > 0], query)
     for item in found:
-        item.parts = snippets.get(item.project_id, [])
+        item.parts = snippets.get(item.space_id, [])
         item.snippet = "".join(part["text"] for part in item.parts) or None
     return found

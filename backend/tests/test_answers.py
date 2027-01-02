@@ -1,6 +1,6 @@
-"""Записи «вопрос — ответ» как знания проекта (фича 23): хранение записи и её фрагмента.
+"""Записи «вопрос — ответ» как знания пространства (фича 23): хранение записи и её фрагмента.
 
-Запись — фрагмент служебного документа проекта: вопрос в пути, ответ в тексте. Служебный документ
+Запись — фрагмент служебного документа пространства: вопрос в пути, ответ в тексте. Служебный документ
 не считается загруженным. Нужна база: см. tests.support.DbCase.
 """
 from unittest.mock import patch
@@ -18,8 +18,8 @@ class AnswerCase(DbCase):
 
     def setUp(self):
         super().setUp()
-        self.project = self.new_project(self.one, "Отчётность")
-        self.url = f"/api/projects/{self.project}/answers"
+        self.space = self.new_space(self.one, "Отчётность")
+        self.url = f"/api/spaces/{self.space}/answers"
 
     def add(self, question: str = QUESTION, answer: str = ANSWER, client=None) -> dict:
         saved = (client or self.one).post(self.url, json={"question": question, "answer": answer})
@@ -29,11 +29,11 @@ class AnswerCase(DbCase):
     def fragments(self) -> list[dict]:
         return self.run_sql(
             """SELECT c.id, c.doc_id, c.seq, c.section, c.path, c.text, c.doc_type, c.embedding::text AS embedding
-               FROM chunks c JOIN documents d ON d.id = c.doc_id WHERE d.project_id = %s ORDER BY c.id""",
-            (self.project,))
+               FROM chunks c JOIN documents d ON d.id = c.doc_id WHERE d.space_id = %s ORDER BY c.id""",
+            (self.space,))
 
     def summary(self, client=None) -> dict:
-        return next(p for p in (client or self.one).get("/api/projects").json() if p["id"] == self.project)
+        return next(p for p in (client or self.one).get("/api/spaces").json() if p["id"] == self.space)
 
 
 class StorageTests(AnswerCase):
@@ -41,9 +41,9 @@ class StorageTests(AnswerCase):
         saved = self.add()
         (fragment,) = self.fragments()
         self.assertEqual((fragment["id"], fragment["path"], fragment["section"], fragment["text"], fragment["doc_type"]),
-                         (saved["fragment_id"], QUESTION, QUESTION, ANSWER, "project_answer"))
-        doc = self.run_sql("SELECT id, doc_type, source_file FROM documents WHERE project_id = %s", (self.project,))
-        self.assertEqual(doc, [{"id": f"p{self.project}:answers", "doc_type": "project_answer", "source_file": None}])
+                         (saved["fragment_id"], QUESTION, QUESTION, ANSWER, "space_answer"))
+        doc = self.run_sql("SELECT id, doc_type, source_file FROM documents WHERE space_id = %s", (self.space,))
+        self.assertEqual(doc, [{"id": f"s{self.space}:answers", "doc_type": "space_answer", "source_file": None}])
 
     def test_vector_is_of_the_question_and_the_answer_together(self):
         self.add()
@@ -70,7 +70,7 @@ class StorageTests(AnswerCase):
     def test_change_replaces_the_fragment(self):
         """Номер фрагмента значит один и тот же текст: у изменённой записи фрагмент новый."""
         saved = self.add()
-        self.add_person(self.one, self.project, "owner", user_id=self.id3)
+        self.add_person(self.one, self.space, "owner", user_id=self.id3)
         changed = self.three.put(f"{self.url}/{saved['id']}", json={"question": QUESTION, "answer": "В течение 45 дней."})
         self.assertEqual(changed.status_code, 200, changed.text)
         changed = changed.json()
@@ -98,9 +98,9 @@ class StorageTests(AnswerCase):
         first, second = self.add(), self.add("Какая комиссия?", "Комиссия — 1 %.")
         self.assertEqual([a["id"] for a in self.one.get(self.url).json()], [second["id"], first["id"]])
 
-    def test_deleting_the_project_removes_entries(self):
+    def test_deleting_the_space_removes_entries(self):
         self.add()
-        self.assertEqual(self.one.delete(f"/api/projects/{self.project}").status_code, 200)
+        self.assertEqual(self.one.delete(f"/api/spaces/{self.space}").status_code, 200)
         self.assertEqual(self.run_sql("SELECT count(*) AS n FROM answers")[0]["n"], 0)
         self.assertEqual(self.run_sql("SELECT count(*) AS n FROM chunks")[0]["n"], 0)
 
@@ -123,7 +123,7 @@ class RefusalTests(AnswerCase):
         self.add("в" * 500, "о" * 2500)
 
     def test_other_embedding_model(self):
-        """Вектор другой модели с запросом не сравнить: запись в такой проект не добавляется."""
+        """Вектор другой модели с запросом не сравнить: запись в такое пространство не добавляется."""
         with patch.object(config, "EMBED_MODEL", "another-model"):
             self.assertIn("another-model", self.refused(QUESTION, ANSWER))
 
@@ -141,12 +141,12 @@ class RefusalTests(AnswerCase):
         self.assertEqual(reply.status_code, 502)
         self.assertEqual(self.one.get(self.url).json(), [saved])
 
-    def test_entry_of_another_project_is_not_found(self):
+    def test_entry_of_another_space_is_not_found(self):
         saved = self.add()
-        other = self.new_project(self.one, "Другой проект")
+        other = self.new_space(self.one, "Другое пространство")
         body = {"question": QUESTION, "answer": "Иначе."}
-        self.assertEqual(self.one.put(f"/api/projects/{other}/answers/{saved['id']}", json=body).status_code, 404)
-        self.assertEqual(self.one.delete(f"/api/projects/{other}/answers/{saved['id']}").status_code, 404)
+        self.assertEqual(self.one.put(f"/api/spaces/{other}/answers/{saved['id']}", json=body).status_code, 404)
+        self.assertEqual(self.one.delete(f"/api/spaces/{other}/answers/{saved['id']}").status_code, 404)
         self.assertEqual(self.one.get(self.url).json(), [saved])
 
     def test_refusal_is_in_the_request_language(self):
@@ -159,45 +159,45 @@ class NotADocumentTests(AnswerCase):
 
     def setUp(self):
         super().setUp()
-        self.doc, self.chunks = self.add_document(self.project, "policy.md", "Отчёт направляется раз в квартал.")
+        self.doc, self.chunks = self.add_document(self.space, "policy.md", "Отчёт направляется раз в квартал.")
         self.entry = self.add()
 
     def test_not_in_the_list_or_the_counts(self):
-        listed = self.one.get(f"/api/projects/{self.project}/documents").json()
+        listed = self.one.get(f"/api/spaces/{self.space}/documents").json()
         self.assertEqual([d["id"] for d in listed], [self.doc])
         found = self.summary()
         self.assertEqual((found["documents"], found["chunks"], found["answers"]), (1, 1, 1))
 
     def test_not_in_the_catalog_count(self):
-        self.describe(self.one, self.project, "Сроки отчётности")
+        self.describe(self.one, self.space, "Сроки отчётности")
         self.assertEqual(self.catalog(self.one)[0]["documents"], 1)
 
     def test_cannot_be_deleted_or_browsed_as_a_document(self):
-        service = f"p{self.project}:answers"
+        service = f"s{self.space}:answers"
         self.assertEqual(self.one.delete(f"/api/documents/{service}").status_code, 404)
         self.assertEqual(self.one.get(f"/api/documents/{service}/chunks").status_code, 404)
         self.assertEqual(len(self.one.get(self.url).json()), 1)
 
     def test_survives_reloading_and_deleting_documents(self):
-        self.add_document(self.project, "policy.md", "Отчёт направляется раз в год.")
-        listed = self.one.get(f"/api/projects/{self.project}/documents").json()
+        self.add_document(self.space, "policy.md", "Отчёт направляется раз в год.")
+        listed = self.one.get(f"/api/spaces/{self.space}/documents").json()
         self.assertEqual(self.one.delete(f"/api/documents/{listed[0]['id']}").status_code, 200)
         self.assertEqual(self.one.get(self.url).json(), [self.entry])
         found = self.summary()
         self.assertEqual((found["documents"], found["chunks"], found["answers"]), (0, 0, 1))
 
     def test_a_file_named_like_the_service_document(self):
-        doc, _ = self.add_document(self.project, "answers", "Файл с таким же именем.")
-        self.assertEqual(doc, f"p{self.project}-answers")
-        self.assertEqual(len(self.one.get(f"/api/projects/{self.project}/documents").json()), 2)
+        doc, _ = self.add_document(self.space, "answers", "Файл с таким же именем.")
+        self.assertEqual(doc, f"s{self.space}-answers")
+        self.assertEqual(len(self.one.get(f"/api/spaces/{self.space}/documents").json()), 2)
         self.assertEqual(self.one.get(self.url).json(), [self.entry])
 
-    def test_project_without_uploaded_documents_cannot_be_opened(self):
-        """Открыть можно проект с документами; одних записей для этого мало."""
-        empty = self.new_project(self.one, "Только записи")
-        self.one.post(f"/api/projects/{empty}/answers", json={"question": QUESTION, "answer": ANSWER})
+    def test_space_without_uploaded_documents_cannot_be_opened(self):
+        """Открыть можно пространство с документами; одних записей для этого мало."""
+        empty = self.new_space(self.one, "Только записи")
+        self.one.post(f"/api/spaces/{empty}/answers", json={"question": QUESTION, "answer": ANSWER})
         self.describe(self.one, empty, "Описание")
-        self.assertEqual(self.one.put(f"/api/projects/{empty}/audience", json={"audience": "all"}).status_code, 400)
+        self.assertEqual(self.one.put(f"/api/spaces/{empty}/audience", json={"audience": "all"}).status_code, 400)
 
 
 class LanguageTests(AnswerCase):
@@ -205,7 +205,7 @@ class LanguageTests(AnswerCase):
         from sherpa.storage import connection, documents
         conn = connection.connect()
         try:
-            return documents.languages(conn, self.project)
+            return documents.languages(conn, self.space)
         finally:
             conn.close()
 
@@ -213,8 +213,8 @@ class LanguageTests(AnswerCase):
         self.assertEqual(self.add()["lang"], "ru")
         self.assertEqual(self.add("When is the report due?", "Within 30 days after the quarter ends.")["lang"], "en")
 
-    def test_entry_language_counts_as_a_project_language(self):
-        self.add_document(self.project, "policy.md", "Отчёт направляется раз в квартал.")
+    def test_entry_language_counts_as_a_space_language(self):
+        self.add_document(self.space, "policy.md", "Отчёт направляется раз в квартал.")
         self.assertEqual(self.languages(), ["ru"])
         english = self.add("When is the report due?", "Within 30 days after the quarter ends.")
         self.assertEqual(self.languages(), ["en", "ru"])
@@ -229,12 +229,12 @@ class LanguageTests(AnswerCase):
 class AccessTests(AnswerCase):
     def setUp(self):
         super().setUp()
-        self.add_document(self.project, "policy.md", "Отчёт направляется раз в квартал.")
+        self.add_document(self.space, "policy.md", "Отчёт направляется раз в квартал.")
         self.entry = self.add()
-        self.describe(self.one, self.project, "Сроки отчётности")
+        self.describe(self.one, self.space, "Сроки отчётности")
 
-    def test_project_user_reads_without_names_and_changes_nothing(self):
-        self.open_project(self.one, self.project)
+    def test_space_user_reads_without_names_and_changes_nothing(self):
+        self.open_space(self.one, self.space)
         (seen,) = self.two.get(self.url).json()
         self.assertEqual((seen["question"], seen["answer"]), (QUESTION, ANSWER))
         self.assertEqual((seen["created_by"], seen["updated_by"]), (None, None))
@@ -248,8 +248,8 @@ class AccessTests(AnswerCase):
         self.assertEqual(self.two.get(self.url).status_code, 404)
         self.assertEqual(self.two.get(f"/api/chunks/{self.entry['fragment_id']}").status_code, 404)
 
-    def test_answers_count_is_in_the_project_summary(self):
-        self.open_project(self.one, self.project)
+    def test_answers_count_is_in_the_space_summary(self):
+        self.open_space(self.one, self.space)
         self.assertEqual(self.summary(self.two)["answers"], 1)
 
 

@@ -6,20 +6,20 @@ from pydantic import BaseModel, Field
 
 
 class ChatRequest(BaseModel):
-    project_id: int
+    space_id: int
     # Диалог, который продолжает вопрос. Не задан — вопрос начинает новый диалог.
     conversation_id: int | None = None
     question: str = Field(min_length=1, max_length=4000)
 
 
 class AskRequest(BaseModel):
-    """Человек передаёт свой вопрос владельцам проекта."""
+    """Человек передаёт свой вопрос владельцам пространства."""
     log_id: int
     # Что он им пишет: чего не хватило в ответе или что в нём не так. Можно не писать ничего
     text: str | None = Field(default=None, max_length=2000)
 
 
-class ProjectRequest(BaseModel):
+class SpaceRequest(BaseModel):
     name: str = Field(max_length=200)
 
 
@@ -52,8 +52,8 @@ class ModelRequest(BaseModel):
     model: str = Field(min_length=1, max_length=100)
 
 
-def project_json(row: dict, catalog) -> dict:
-    """Проект для интерфейса. catalog — каталог моделей: проект хранит идентификатор, а отвечает та модель,
+def space_json(row: dict, catalog) -> dict:
+    """Пространство для интерфейса. catalog — каталог моделей: пространство хранит идентификатор, а отвечает та модель,
     что есть в каталоге сейчас. model_lost — выбранную модель из каталога убрали, отвечает модель по умолчанию."""
     chosen = row["llm_model"]
     model = catalog.resolve(chosen)
@@ -67,12 +67,12 @@ def conversation_json(row: dict) -> dict:
 
 
 def turn_json(row: dict, alive: set[int], catalog) -> dict:
-    """Сохранённый ход диалога. alive — номера фрагментов, которые ещё есть в проекте: источник
+    """Сохранённый ход диалога. alive — номера фрагментов, которые ещё есть в пространстве: источник
     вне этого набора помечается stale — документ с тех пор изменён или удалён.
     catalog — каталог моделей: по нему идентификатор из журнала становится названием."""
     used = row.get("context") or {}
-    # Разъяснение владельца к этому вопросу — запись знаний проекта. Кто из владельцев её написал,
-    # не сказано: запись мог править другой, а все владельцы названы на странице «О проекте».
+    # Разъяснение владельца к этому вопросу — запись знаний пространства. Кто из владельцев её написал,
+    # не сказано: запись мог править другой, а все владельцы названы на странице «О пространстве».
     clarification = None
     if row.get("clarification_id") is not None:
         clarification = {"answer_id": row["clarification_id"], "question": row["clarification_question"],
@@ -89,7 +89,7 @@ def turn_json(row: dict, alive: set[int], catalog) -> dict:
         "unknown_citations": row["unknown_citations"] or [],
         # Что из контекста команды учла модель: была ли справка и какие термины словаря
         "context": {"note": bool(used.get("note")), "terms": [t["term"] for t in used.get("terms") or []]},
-        # Автор передал вопрос владельцам проекта: когда, что им написал и закрыт ли вопрос.
+        # Автор передал вопрос владельцам пространства: когда, что им написал и закрыт ли вопрос.
         # Закрыт без разъяснения — владельцы в Sherpa отвечать не стали
         "asked": {"at": iso(row["asked_at"]), "text": row["comment"], "closed": row["resolved_at"] is not None}
                  if row.get("asked_at") else None,
@@ -103,7 +103,7 @@ def document_json(row: dict) -> dict:
 
 
 class AboutRequest(BaseModel):
-    """Описание проекта для каталога и примеры вопросов."""
+    """Описание пространства для каталога и примеры вопросов."""
     description: str = Field(max_length=2000)
     examples: list[Annotated[str, Field(max_length=300)]] = Field(default_factory=list, max_length=5)
 
@@ -118,7 +118,7 @@ class ResolveRequest(BaseModel):
 
 
 class PersonRequest(BaseModel):
-    """Кого добавить в проект: человека, найденного поиском, или адрес почты того, кто ещё не входил."""
+    """Кого добавить в пространство: человека, найденного поиском, или адрес почты того, кто ещё не входил."""
     user_id: int | None = None
     email: str | None = Field(default=None, max_length=254)
     role: Literal["owner", "user"]

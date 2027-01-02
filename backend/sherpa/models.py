@@ -1,7 +1,7 @@
-"""Каталог моделей: какие LLM доступны проектам и как к каждой обращаться.
+"""Каталог моделей: какие LLM доступны пространствам и как к каждой обращаться.
 
 Каталог — файл models.toml в корне (путь меняет MODELS_FILE). Его ведёт тот, кто разворачивает Sherpa;
-владельцы проекта выбирают из него модель проекта. Без файла каталог состоит из одной модели —
+владельцы пространства выбирают из него модель пространства. Без файла каталог состоит из одной модели —
 qwen3:14b на локальном Ollama или той, что задана переменными LLM_*.
 
 Модель эмбеддингов в каталог не входит: векторы разных моделей несравнимы, и выбирать её нельзя.
@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from typing import Callable, Mapping
 
 from . import config, llm
-from .errors import ProjectError
+from .errors import SpaceError
 
 ID_MAX = 100
 _FIELDS = {"id", "model", "title", "description", "base_url", "api_key_env", "params", "local"}
@@ -22,7 +22,7 @@ _FIELDS = {"id", "model", "title", "description", "base_url", "api_key_env", "pa
 
 @dataclass(frozen=True)
 class Model:
-    id: str                 # идентификатор в каталоге: хранится у проекта и в журнале
+    id: str                 # идентификатор в каталоге: хранится у пространства и в журнале
     name: str               # имя модели на сервере
     title: str              # как модель называется в интерфейсе
     description: str = ""   # чем она известна: язык, тематика, скорость
@@ -70,11 +70,11 @@ class Catalog:
         return self.models.get(model_id) if model_id else None
 
     def resolve(self, model_id: str | None) -> Model:
-        """Модель проекта. Проект без выбора и проект, чью модель из каталога убрали, получают модель по умолчанию."""
+        """Модель пространства. Пространство без выбора и пространство, чью модель из каталога убрали, получают модель по умолчанию."""
         return self.get(model_id) or self.default
 
     def lost(self, model_id: str | None) -> bool:
-        """Проект выбирал модель, которой в каталоге больше нет."""
+        """Пространство выбирало модель, которой в каталоге больше нет."""
         return bool(model_id) and model_id not in self.models
 
     def title(self, model_id: str | None) -> str | None:
@@ -101,17 +101,17 @@ def single() -> Catalog:
 def _text(entry: dict, name: str, number: int, required: bool = False) -> str:
     value = entry.get(name, "")
     if not isinstance(value, str):
-        raise ProjectError("models.bad_field", number=number, field=name)
+        raise SpaceError("models.bad_field", number=number, field=name)
     value = value.strip()
     if required and not value:
-        raise ProjectError("models.no_field", number=number, field=name)
+        raise SpaceError("models.no_field", number=number, field=name)
     return value
 
 
 def _table(entry: dict, name: str, number: int) -> dict:
     value = entry.get(name, {})
     if not isinstance(value, dict):
-        raise ProjectError("models.bad_field", number=number, field=name)
+        raise SpaceError("models.bad_field", number=number, field=name)
     return value
 
 
@@ -121,28 +121,28 @@ def read(text: str, env: Mapping[str, str] | None = None) -> Catalog:
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
-        raise ProjectError("models.bad_file", error=str(e))
+        raise SpaceError("models.bad_file", error=str(e))
     entries = data.get("models")
     if not isinstance(entries, list) or not entries:
-        raise ProjectError("models.empty")
+        raise SpaceError("models.empty")
     models: list[Model] = []
     for number, entry in enumerate(entries, start=1):
         if not isinstance(entry, dict):
-            raise ProjectError("models.bad_field", number=number, field="models")
+            raise SpaceError("models.bad_field", number=number, field="models")
         unknown = sorted(set(entry) - _FIELDS)
         if unknown:
-            raise ProjectError("models.unknown_field", number=number, field=unknown[0])
+            raise SpaceError("models.unknown_field", number=number, field=unknown[0])
         model_id = _text(entry, "id", number, required=True)
         if len(model_id) > ID_MAX:
-            raise ProjectError("models.bad_field", number=number, field="id")
+            raise SpaceError("models.bad_field", number=number, field="id")
         if any(model.id == model_id for model in models):
-            raise ProjectError("models.duplicate", id=model_id)
+            raise SpaceError("models.duplicate", id=model_id)
         base_url = _text(entry, "base_url", number) or config.LLM_BASE_URL
         key_env = _text(entry, "api_key_env", number)
         if key_env:
             api_key = env.get(key_env, "")
             if not api_key:
-                raise ProjectError("models.no_key", id=model_id, env=key_env)
+                raise SpaceError("models.no_key", id=model_id, env=key_env)
         else:
             # Ключ не назван: модель живёт там же, где основная, либо серверу ключ не нужен (локальный)
             api_key = config.LLM_API_KEY if base_url == config.LLM_BASE_URL else "none"
@@ -154,7 +154,7 @@ def read(text: str, env: Mapping[str, str] | None = None) -> Catalog:
         ))
     default = data.get("default", models[0].id)
     if not isinstance(default, str) or not any(model.id == default for model in models):
-        raise ProjectError("models.unknown_default", id=str(default))
+        raise SpaceError("models.unknown_default", id=str(default))
     return Catalog(models, default)
 
 

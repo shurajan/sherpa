@@ -26,7 +26,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 CLIENT_ID = "sherpa"
 CLIENT_SECRET = "sherpa-mock-secret"
 
-# Пятерых хватает, чтобы руками проверить общий проект: два владельца, названный человек, посторонний
+# Пятерых хватает, чтобы руками проверить общее пространство: два владельца, названный человек, посторонний
 USERS = {
     name: {"sub": name, "name": name, "preferred_username": name, "email": f"{name}@sherpa.test"}
     for name in ("user1", "user2", "user3", "user4", "user5")

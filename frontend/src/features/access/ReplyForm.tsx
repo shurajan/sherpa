@@ -25,7 +25,7 @@ const COMPOSED: Record<"answer" | "question", Key> = {
 };
 
 /**
- * Ответ владельца на вопрос без ответа. Ответ становится записью знаний проекта, поэтому перед
+ * Ответ владельца на вопрос без ответа. Ответ становится записью знаний пространства, поэтому перед
  * сохранением показываются похожие записи: дополнить существующую лучше, чем завести вторую о том же.
  * Модель помогает по кнопке: набрасывает вопрос и ответ до сохранения и показывает, что ответит на
  * вопрос человека после него.
@@ -37,7 +37,7 @@ export default function ReplyForm({
   onCancel,
 }: {
   question: UnansweredQuestion;
-  /** Ответ сохранён, вопрос закрыт: числа на вкладке и в проекте изменились. */
+  /** Ответ сохранён, вопрос закрыт: числа на вкладке и в пространстве изменились. */
   onSaved: () => void;
   /** Владелец закончил с вопросом: строку можно убрать. */
   onDone: () => void;
@@ -62,7 +62,7 @@ export default function ReplyForm({
   const id = `reply-${question.id}`;
 
   async function send(next: Draft, answerId?: number) {
-    setSaved(await replyToQuestion(question.project_id, question.id, next.question, next.answer, answerId));
+    setSaved(await replyToQuestion(question.space_id, question.id, next.question, next.answer, answerId));
     setError(null);
     onSaved();
   }
@@ -72,7 +72,7 @@ export default function ReplyForm({
     setBusy(true);
     setError(null);
     try {
-      const next = await composeReply(question.project_id, question.id);
+      const next = await composeReply(question.space_id, question.id);
       setDraft(next);
       setComposeNote(next.answer ? "answer" : "question");
       setComposed((n) => n + 1);
@@ -88,7 +88,7 @@ export default function ReplyForm({
     setBusy(true);
     setError(null);
     try {
-      setCheck(await checkAnswer(question.project_id, question.question));
+      setCheck(await checkAnswer(question.space_id, question.question));
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -137,7 +137,7 @@ export default function ReplyForm({
 
   /** Первое сохранение: сначала ищутся похожие записи. Не нашлось — ответ сохраняется сразу. */
   async function findSimilar(next: Draft) {
-    const found = await similarAnswers(question.project_id, next.question, next.answer);
+    const found = await similarAnswers(question.space_id, next.question, next.answer);
     if (found.length === 0) return send(next);
     setDraft(next);
     setSimilar(found);

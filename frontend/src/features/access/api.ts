@@ -1,9 +1,9 @@
 import { json, jsonOrThrow, request } from "../../api/http";
 import type { Source } from "../../shared/source";
 import type { Match } from "../catalog/api";
-import type { Audience, Role } from "../projects/api";
+import type { Audience, Role } from "../spaces/api";
 
-/** О проекте: то, что видит каждый, кому проект открыт. */
+/** О пространстве: то, что видит каждый, кому пространство открыто. */
 export interface About {
   description: string;
   examples: string[];
@@ -19,7 +19,7 @@ export interface About {
   days: number;
 }
 
-/** Человек проекта. pending — приглашён по адресу почты и ещё не входил. */
+/** Человек пространства. pending — приглашён по адресу почты и ещё не входил. */
 export interface Member {
   id: number;
   user_id: number | null;
@@ -32,7 +32,7 @@ export interface Member {
   me: boolean;
 }
 
-/** Страница «Доступ»: описание и люди проекта. */
+/** Страница «Доступ»: описание и люди пространства. */
 export interface Access extends About {
   members: Member[];
 }
@@ -44,19 +44,19 @@ export interface Person {
   email: string | null;
 }
 
-/** Место проекта в выдаче каталога по вопросу. position пуст — проект не найден. */
+/** Место пространства в выдаче каталога по вопросу. position пуст — пространство не найдено. */
 export interface SearchCheck {
   position: number | null;
   total: number;
   match: Match | null;
 }
 
-/** Вопрос, который пользователь проекта передал владельцам кнопкой «Уточнить у владельца». */
+/** Вопрос, который пользователь пространства передал владельцам кнопкой «Уточнить у владельца». */
 export interface UnansweredQuestion {
   id: number;
-  /** Проект, в котором задан вопрос. */
-  project_id: number;
-  project_name: string;
+  /** Пространство, в котором задан вопрос. */
+  space_id: number;
+  space_name: string;
   created_at: string;
   question: string;
   /** Что человек написал владельцам; null — ничего. */
@@ -71,37 +71,37 @@ export interface UnansweredQuestion {
 /** Чем владелец закрывает вопрос: разобрал или оставил без ответа — исправлять нечего. */
 export type Resolution = "handled" | "dismissed";
 
-const base = (projectId: number) => `/api/projects/${projectId}`;
+const base = (spaceId: number) => `/api/spaces/${spaceId}`;
 
-export async function fetchAbout(projectId: number): Promise<About> {
-  return (await jsonOrThrow(await request(`${base(projectId)}/about`))) as About;
+export async function fetchAbout(spaceId: number): Promise<About> {
+  return (await jsonOrThrow(await request(`${base(spaceId)}/about`))) as About;
 }
 
-export async function fetchAccess(projectId: number): Promise<Access> {
-  return (await jsonOrThrow(await request(`${base(projectId)}/access`))) as Access;
+export async function fetchAccess(spaceId: number): Promise<Access> {
+  return (await jsonOrThrow(await request(`${base(spaceId)}/access`))) as Access;
 }
 
-export async function saveAbout(projectId: number, description: string, examples: string[]): Promise<About> {
+export async function saveAbout(spaceId: number, description: string, examples: string[]): Promise<About> {
   return (await jsonOrThrow(
-    await request(`${base(projectId)}/about`, json("PUT", { description, examples })),
+    await request(`${base(spaceId)}/about`, json("PUT", { description, examples })),
   )) as About;
 }
 
-export async function setAudience(projectId: number, audience: Audience): Promise<About> {
-  return (await jsonOrThrow(await request(`${base(projectId)}/audience`, json("PUT", { audience })))) as About;
+export async function setAudience(spaceId: number, audience: Audience): Promise<About> {
+  return (await jsonOrThrow(await request(`${base(spaceId)}/audience`, json("PUT", { audience })))) as About;
 }
 
 /** Черновик описания от модели. Ничего не сохраняет. */
-export async function draftAbout(projectId: number): Promise<{ description: string; examples: string[] }> {
-  return (await jsonOrThrow(await request(`${base(projectId)}/about/draft`, { method: "POST" }))) as {
+export async function draftAbout(spaceId: number): Promise<{ description: string; examples: string[] }> {
+  return (await jsonOrThrow(await request(`${base(spaceId)}/about/draft`, { method: "POST" }))) as {
     description: string;
     examples: string[];
   };
 }
 
-export async function checkSearch(projectId: number, query: string): Promise<SearchCheck> {
+export async function checkSearch(spaceId: number, query: string): Promise<SearchCheck> {
   return (await jsonOrThrow(
-    await request(`${base(projectId)}/search-check?q=${encodeURIComponent(query)}`),
+    await request(`${base(spaceId)}/search-check?q=${encodeURIComponent(query)}`),
   )) as SearchCheck;
 }
 
@@ -111,28 +111,28 @@ export async function findPeople(query: string): Promise<Person[]> {
 
 /** Добавляет человека: найденного поиском — по номеру, остальных — приглашением по адресу почты. */
 export async function addPerson(
-  projectId: number,
+  spaceId: number,
   who: { user_id: number } | { email: string },
   role: Role,
 ): Promise<Member[]> {
-  return (await jsonOrThrow(await request(`${base(projectId)}/people`, json("POST", { ...who, role })))) as Member[];
+  return (await jsonOrThrow(await request(`${base(spaceId)}/people`, json("POST", { ...who, role })))) as Member[];
 }
 
-export async function changeRole(projectId: number, memberId: number, role: Role): Promise<Member[]> {
+export async function changeRole(spaceId: number, memberId: number, role: Role): Promise<Member[]> {
   return (await jsonOrThrow(
-    await request(`${base(projectId)}/people/${memberId}`, json("PATCH", { role })),
+    await request(`${base(spaceId)}/people/${memberId}`, json("PATCH", { role })),
   )) as Member[];
 }
 
-export async function removePerson(projectId: number, memberId: number): Promise<Member[]> {
-  return (await jsonOrThrow(await request(`${base(projectId)}/people/${memberId}`, { method: "DELETE" }))) as Member[];
+export async function removePerson(spaceId: number, memberId: number): Promise<Member[]> {
+  return (await jsonOrThrow(await request(`${base(spaceId)}/people/${memberId}`, { method: "DELETE" }))) as Member[];
 }
 
-/** Вопросы без ответа по всем проектам, где человек владелец, сначала ранние. */
+/** Вопросы без ответа по всем пространствам, где человек владелец, сначала ранние. */
 export async function fetchUnanswered(): Promise<UnansweredQuestion[]> {
   return (await jsonOrThrow(await request("/api/unanswered"))) as UnansweredQuestion[];
 }
 
-export async function resolveUnanswered(projectId: number, logId: number, resolution: Resolution): Promise<void> {
-  await jsonOrThrow(await request(`${base(projectId)}/unanswered/${logId}/resolve`, json("POST", { resolution })));
+export async function resolveUnanswered(spaceId: number, logId: number, resolution: Resolution): Promise<void> {
+  await jsonOrThrow(await request(`${base(spaceId)}/unanswered/${logId}/resolve`, json("POST", { resolution })));
 }

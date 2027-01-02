@@ -2,36 +2,36 @@ import { useEffect, type KeyboardEvent } from "react";
 import { useT } from "../../i18n";
 import Icon from "../../shared/Icon";
 import NameInput from "../../shared/NameInput";
-import type { ProjectInfo } from "./api";
+import type { SpaceInfo } from "./api";
 
-/** Что происходит во вкладке проекта, пока она не на экране. */
+/** Что происходит во вкладке пространства, пока она не на экране. */
 export interface TabStatus {
   /** Агент отвечает на вопрос. */
   running: boolean;
-  /** В проект загружаются документы. */
+  /** В пространство загружаются документы. */
   uploading: boolean;
   /** Ответ пришёл, пока была открыта другая вкладка, и его ещё не видели. */
   unread: boolean;
 }
 
-/** id вкладки: по нему рабочая область проекта называет себя для чтения с экрана. */
-export const tabId = (projectId: number) => `project-tab-${projectId}`;
+/** id вкладки: по нему рабочая область пространства называет себя для чтения с экрана. */
+export const tabId = (spaceId: number) => `space-tab-${spaceId}`;
 
 /** id вкладки каталога. */
 export const CATALOG_TAB = "catalog-tab";
 export const UNANSWERED_TAB = "unanswered-tab";
 
-/** Закреплённые вкладки: они не закрываются и стоят перед проектами. */
+/** Закреплённые вкладки: они не закрываются и стоят перед пространствами. */
 export type Pinned = "catalog" | "unanswered";
 export const PINNED_TAB: Record<Pinned, string> = { catalog: CATALOG_TAB, unanswered: UNANSWERED_TAB };
 
 /**
  * Полоса вкладок. Первая вкладка — каталог: она есть всегда и не закрывается. У владельца общего
- * проекта рядом вторая закреплённая вкладка — вопросы без ответа, с числом ждущих. За ними открытые
- * проекты, как открытые файлы в редакторе; «+» после вкладок создаёт проект. Закрыть вкладку
- * не значит удалить проект: он остаётся в каталоге.
+ * пространства рядом вторая закреплённая вкладка — вопросы без ответа, с числом ждущих. За ними открытые
+ * пространства, как открытые файлы в редакторе; «+» после вкладок создаёт пространство. Закрыть вкладку
+ * не значит удалить пространство: оно остаётся в каталоге.
  */
-export default function ProjectTabs({
+export default function SpaceTabs({
   opened,
   activeId,
   pinned,
@@ -44,16 +44,16 @@ export default function ProjectTabs({
   onCreating,
   onCreate,
 }: {
-  /** Проекты открытых вкладок, по порядку. */
-  opened: ProjectInfo[];
-  /** Вкладка проекта на экране; null — на экране закреплённая вкладка. */
+  /** Пространства открытых вкладок, по порядку. */
+  opened: SpaceInfo[];
+  /** Вкладка пространства на экране; null — на экране закреплённая вкладка. */
   activeId: number | null;
-  /** Закреплённая вкладка на экране; null — на экране проект. */
+  /** Закреплённая вкладка на экране; null — на экране пространство. */
   pinned: Pinned | null;
-  /** Сколько вопросов без ответа ждут человека; null — он не владелец общего проекта, вкладки нет. */
+  /** Сколько вопросов без ответа ждут человека; null — он не владелец общего пространства, вкладки нет. */
   unanswered: number | null;
   status: Record<number, TabStatus>;
-  /** После вкладок — поле названия нового проекта. */
+  /** После вкладок — поле названия нового пространства. */
   creating: boolean;
   onSelect: (id: number) => void;
   onClose: (id: number) => void;
@@ -73,7 +73,7 @@ export default function ProjectTabs({
   /** Стрелки, Home и End переходят по вкладкам и сразу открывают их. */
   function onKeys(e: KeyboardEvent<HTMLDivElement>) {
     if (!(e.target instanceof HTMLElement) || e.target.getAttribute("role") !== "tab") return;
-    // Сначала закреплённые вкладки, проекты идут за ними
+    // Сначала закреплённые вкладки, пространства идут за ними
     const tabs: { id: string; open: () => void }[] = [
       ...fixed.map((tab) => ({ id: PINNED_TAB[tab], open: () => onPinned(tab) })),
       ...opened.map((p) => ({ id: tabId(p.id), open: () => onSelect(p.id) })),
@@ -92,7 +92,7 @@ export default function ProjectTabs({
   return (
     <>
       <div className="ptabs" role="tablist" aria-label={t("tabs.list")} onKeyDown={onKeys}>
-        {/* Вне полосы с прокруткой: закреплённые вкладки остаются на месте, сколько бы проектов ни было открыто */}
+        {/* Вне полосы с прокруткой: закреплённые вкладки остаются на месте, сколько бы пространств ни было открыто */}
         <div className={`ptab ptab-pinned ${pinned === "catalog" ? "active" : ""}`}>
           <button
             type="button"
@@ -166,7 +166,7 @@ export default function ProjectTabs({
                       </>
                     )}
                   </button>
-                  {/* Пока проект отвечает или загружает документы, вкладку не закрыть: работа пропала бы */}
+                  {/* Пока пространство отвечает или загружает документы, вкладку не закрыть: работа пропала бы */}
                   {!busy && (
                     <button
                       type="button"
@@ -189,7 +189,7 @@ export default function ProjectTabs({
         <div className="ptab ptab-new active">
           <NameInput
             initial=""
-            placeholder={t("project.name")}
+            placeholder={t("space.name")}
             onSubmit={async (name) => {
               await onCreate(name);
               onCreating(false);

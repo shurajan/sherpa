@@ -1,7 +1,7 @@
 import { json, jsonOrThrow, request } from "../../api/http";
 import type { Source } from "../../shared/source";
 
-/** Запись «вопрос — ответ»: знание проекта, которое написал его владелец. */
+/** Запись «вопрос — ответ»: знание пространства, которое написал его владелец. */
 export interface Answer {
   id: number;
   question: string;
@@ -24,19 +24,19 @@ export interface Answer {
 export const QUESTION_MAX = 500;
 export const ANSWER_MAX = 2500;
 
-export async function fetchAnswers(projectId: number): Promise<Answer[]> {
-  return (await jsonOrThrow(await request(`/api/projects/${projectId}/answers`))) as Answer[];
+export async function fetchAnswers(spaceId: number): Promise<Answer[]> {
+  return (await jsonOrThrow(await request(`/api/spaces/${spaceId}/answers`))) as Answer[];
 }
 
-export async function addAnswer(projectId: number, question: string, answer: string): Promise<Answer> {
+export async function addAnswer(spaceId: number, question: string, answer: string): Promise<Answer> {
   return (await jsonOrThrow(
-    await request(`/api/projects/${projectId}/answers`, json("POST", { question, answer })),
+    await request(`/api/spaces/${spaceId}/answers`, json("POST", { question, answer })),
   )) as Answer;
 }
 
-export async function changeAnswer(projectId: number, id: number, question: string, answer: string): Promise<Answer> {
+export async function changeAnswer(spaceId: number, id: number, question: string, answer: string): Promise<Answer> {
   return (await jsonOrThrow(
-    await request(`/api/projects/${projectId}/answers/${id}`, json("PUT", { question, answer })),
+    await request(`/api/spaces/${spaceId}/answers/${id}`, json("PUT", { question, answer })),
   )) as Answer;
 }
 
@@ -48,10 +48,10 @@ export interface SimilarAnswer {
   updated_at: string;
 }
 
-/** Записи проекта о том же, сначала самые близкие. Один вызов эмбеддингов. */
-export async function similarAnswers(projectId: number, question: string, answer: string): Promise<SimilarAnswer[]> {
+/** Записи пространства о том же, сначала самые близкие. Один вызов эмбеддингов. */
+export async function similarAnswers(spaceId: number, question: string, answer: string): Promise<SimilarAnswer[]> {
   return (await jsonOrThrow(
-    await request(`/api/projects/${projectId}/answers/similar`, json("POST", { question, answer })),
+    await request(`/api/spaces/${spaceId}/answers/similar`, json("POST", { question, answer })),
   )) as SimilarAnswer[];
 }
 
@@ -60,7 +60,7 @@ export async function similarAnswers(projectId: number, question: string, answer
  * answerId — запись, которую владелец дополняет; без него ответ сохраняется новой записью.
  */
 export async function replyToQuestion(
-  projectId: number,
+  spaceId: number,
   logId: number,
   question: string,
   answer: string,
@@ -68,40 +68,40 @@ export async function replyToQuestion(
 ): Promise<Answer> {
   return (await jsonOrThrow(
     await request(
-      `/api/projects/${projectId}/unanswered/${logId}/answer`,
+      `/api/spaces/${spaceId}/unanswered/${logId}/answer`,
       json("POST", { question, answer, answer_id: answerId ?? null }),
     ),
   )) as Answer;
 }
 
-/** Адрес файла CSV со всеми записями проекта: сервер отдаёт его как вложение. */
-export function answersFileUrl(projectId: number): string {
-  return `/api/projects/${projectId}/answers/export`;
+/** Адрес файла CSV со всеми записями пространства: сервер отдаёт его как вложение. */
+export function answersFileUrl(spaceId: number): string {
+  return `/api/spaces/${spaceId}/answers/export`;
 }
 
 /** Итог загрузки записей из файла. */
 export interface ImportReport {
   added: number;
-  /** Повторы: вопрос уже есть в проекте или встретился в файле дважды. */
+  /** Повторы: вопрос уже есть в пространстве или встретился в файле дважды. */
   skipped: number;
   /** Строки, которые не приняты, с причиной; не больше двух десятков. */
   problems: string[];
   more_problems: number;
 }
 
-/** Добавляет записи из файла CSV к тем, что есть в проекте. */
-export async function importAnswers(projectId: number, file: File): Promise<ImportReport> {
+/** Добавляет записи из файла CSV к тем, что есть в пространстве. */
+export async function importAnswers(spaceId: number, file: File): Promise<ImportReport> {
   const form = new FormData();
   form.append("file", file, file.name);
   return (await jsonOrThrow(
-    await request(`/api/projects/${projectId}/answers/import`, { method: "POST", body: form }),
+    await request(`/api/spaces/${spaceId}/answers/import`, { method: "POST", body: form }),
   )) as ImportReport;
 }
 
 /** Набросок ответа владельца от модели; пустой answer — по найденному ответить нельзя. Ничего не сохраняет. */
-export async function composeReply(projectId: number, logId: number): Promise<{ question: string; answer: string }> {
+export async function composeReply(spaceId: number, logId: number): Promise<{ question: string; answer: string }> {
   return (await jsonOrThrow(
-    await request(`/api/projects/${projectId}/unanswered/${logId}/compose`, { method: "POST" }),
+    await request(`/api/spaces/${spaceId}/unanswered/${logId}/compose`, { method: "POST" }),
   )) as { question: string; answer: string };
 }
 
@@ -113,12 +113,12 @@ export interface CheckResult {
   model: string;
 }
 
-export async function checkAnswer(projectId: number, question: string): Promise<CheckResult> {
+export async function checkAnswer(spaceId: number, question: string): Promise<CheckResult> {
   return (await jsonOrThrow(
-    await request(`/api/projects/${projectId}/answers/check`, json("POST", { question })),
+    await request(`/api/spaces/${spaceId}/answers/check`, json("POST", { question })),
   )) as CheckResult;
 }
 
-export async function deleteAnswer(projectId: number, id: number): Promise<void> {
-  await jsonOrThrow(await request(`/api/projects/${projectId}/answers/${id}`, { method: "DELETE" }));
+export async function deleteAnswer(spaceId: number, id: number): Promise<void> {
+  await jsonOrThrow(await request(`/api/spaces/${spaceId}/answers/${id}`, { method: "DELETE" }));
 }

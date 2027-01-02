@@ -1,4 +1,4 @@
-"""Загрузка документов в проект: файл -> Markdown -> фрагменты -> эмбеддинги -> PostgreSQL.
+"""Загрузка документов в пространство: файл -> Markdown -> фрагменты -> эмбеддинги -> PostgreSQL.
 
 Документы обрабатываются по одному, и каждый пишется своей транзакцией: поиск не видит
 наполовину загруженный документ, а ошибка в одном файле не мешает остальным.
@@ -6,7 +6,7 @@
 from pathlib import Path
 
 from .. import config, llm
-from ..errors import ProjectError
+from ..errors import SpaceError
 from ..events import Emit
 from ..storage import documents
 from ..texts import Text
@@ -14,17 +14,17 @@ from . import chunker, convert, language
 from .registry import describe
 
 
-def add_documents(conn, embed_client, project: dict, files: list[tuple[str, Path]],
+def add_documents(conn, embed_client, space: dict, files: list[tuple[str, Path]],
                   registry: dict[str, dict], emit: Emit, user_id: int | None = None) -> None:
-    """Добавляет документы в проект. files — пары (имя файла, путь на диске), user_id — кто загружает.
+    """Добавляет документы в пространство. files — пары (имя файла, путь на диске), user_id — кто загружает.
 
     Файл с именем уже загруженного документа заменяет его. Ошибка в файле сообщается
     событием file_error и не прерывает остальные. conn должен быть в режиме autocommit:
     тогда каждый документ — отдельная транзакция.
     """
-    if project["embed_model"] != config.EMBED_MODEL:
-        raise ProjectError("project.embed_mismatch_upload", was=project["embed_model"], now=config.EMBED_MODEL)
-    project_id = project["id"]
+    if space["embed_model"] != config.EMBED_MODEL:
+        raise SpaceError("space.embed_mismatch_upload", was=space["embed_model"], now=config.EMBED_MODEL)
+    space_id = space["id"]
     seen: set[str] = set()
     added = replaced = failed = 0
 
@@ -44,7 +44,7 @@ def add_documents(conn, embed_client, project: dict, files: list[tuple[str, Path
             # Язык из реестра важнее определённого по тексту: от него зависят правила нарезки
             lang = (registry.get(name) or {}).get("lang") or language.detect(markdown)
             found_title, chunks = chunker.split(markdown, lang)
-        except ProjectError as e:
+        except SpaceError as e:
             fail(name, Text("upload.unreadable", reason=e.text))
             continue
         except Exception as e:
@@ -71,7 +71,7 @@ def add_documents(conn, embed_client, project: dict, files: list[tuple[str, Path
             on_wait=lambda s: emit("notice", {"message": Text("llm.rate_pause", seconds=s)}),
         )
 
-        was_replaced = documents.save(conn, project_id, doc, chunks, vectors, user_id)
+        was_replaced = documents.save(conn, space_id, doc, chunks, vectors, user_id)
         if was_replaced:
             replaced += 1
         else:
@@ -80,10 +80,10 @@ def add_documents(conn, embed_client, project: dict, files: list[tuple[str, Path
                            "in_registry": name in registry, "lang": doc["lang"]})
 
     # Строки реестра про документы, загруженные раньше: обновляем их реквизиты
-    updated = apply_registry(conn, project_id, {n: m for n, m in registry.items() if n not in seen})
+    updated = apply_registry(conn, space_id, {n: m for n, m in registry.items() if n not in seen})
     emit("done", {"added": added, "replaced": replaced, "failed": failed, "updated": updated})
 
 
-def apply_registry(conn, project_id: int, registry: dict[str, dict]) -> int:
+def apply_registry(conn, space_id: int, registry: dict[str, dict]) -> int:
     """Обновляет реквизиты уже загруженных документов по строкам реестра. Возвращает число документов."""
-    return sum(documents.update_metadata(conn, project_id, name, meta) for name, meta in registry.items())
+    return sum(documents.update_metadata(conn, space_id, name, meta) for name, meta in registry.items())

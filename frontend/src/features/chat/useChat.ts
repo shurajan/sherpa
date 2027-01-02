@@ -1,42 +1,42 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api/http";
 import { t } from "../../i18n";
-import type { ProjectInfo } from "../projects/api";
+import type { SpaceInfo } from "../spaces/api";
 import { deleteConversation, fetchConversation, fetchConversations, renameConversation, streamChat } from "./api";
 import { applyEvent, newTurn, storedTurn, type ConversationInfo, type Turn } from "./turn";
 
 const NO_TURNS: Turn[] = [];
 const NO_CONVERSATIONS: ConversationInfo[] = [];
 
-/** Где в браузере запоминается открытый диалог проекта: номер диалога или NEW — новый, ещё без ответов. */
-const openKey = (projectId: number) => `sherpa.conversation.${projectId}`;
+/** Где в браузере запоминается открытый диалог пространства: номер диалога или NEW — новый, ещё без ответов. */
+const openKey = (spaceId: number) => `sherpa.conversation.${spaceId}`;
 const NEW = "new";
 
-/** Ключи ходов: сохранённый диалог и новый диалог проекта, которого на сервере ещё нет. */
+/** Ключи ходов: сохранённый диалог и новый диалог пространства, которого на сервере ещё нет. */
 const savedKey = (conversationId: number) => `c${conversationId}`;
-const draftKey = (projectId: number) => `new${projectId}`;
+const draftKey = (spaceId: number) => `new${spaceId}`;
 
-/** Какой диалог открыть при входе в проект: тот, что был открыт в прошлый раз, иначе самый свежий. */
-function remembered(projectId: number, list: ConversationInfo[]): number | null {
-  const saved = localStorage.getItem(openKey(projectId));
+/** Какой диалог открыть при входе в пространство: тот, что был открыт в прошлый раз, иначе самый свежий. */
+function remembered(spaceId: number, list: ConversationInfo[]): number | null {
+  const saved = localStorage.getItem(openKey(spaceId));
   if (saved === NEW) return null;
   return (list.find((c) => c.id === Number(saved)) ?? list[0])?.id ?? null;
 }
 
-/** Проект удалён: какой его диалог был открыт, помнить незачем. */
-export function forgetOpenConversation(projectId: number) {
-  localStorage.removeItem(openKey(projectId));
+/** Пространство удалено: какой его диалог был открыт, помнить незачем. */
+export function forgetOpenConversation(spaceId: number) {
+  localStorage.removeItem(openKey(spaceId));
 }
 
 /**
- * Диалоги проекта с агентом. Диалоги хранятся на сервере: после перезагрузки страницы открывается тот же
+ * Диалоги пространства с агентом. Диалоги хранятся на сервере: после перезагрузки страницы открывается тот же
  * диалог. Память модели — последние ходы открытого диалога; их выбирает сервер.
- * У каждой вкладки проекта своё состояние: ответ продолжает приходить, пока открыта другая вкладка.
- * shown — вкладка проекта сейчас на экране.
+ * У каждой вкладки пространства своё состояние: ответ продолжает приходить, пока открыта другая вкладка.
+ * shown — вкладка пространства сейчас на экране.
  */
-export function useChat(project: ProjectInfo | null, shown = true) {
+export function useChat(space: SpaceInfo | null, shown = true) {
   const [lists, setLists] = useState<Record<number, ConversationInfo[]>>({});
-  // Открытый диалог каждого проекта: номер или null — новый. Проекта нет в записи — список ещё не загружен.
+  // Открытый диалог каждого пространства: номер или null — новый. Пространства нет в записи — список ещё не загружен.
   const [open, setOpen] = useState<Record<number, number | null>>({});
   const [turnsBy, setTurnsBy] = useState<Record<string, Turn[]>>({});
   const [running, setRunning] = useState(false);
@@ -44,53 +44,53 @@ export function useChat(project: ProjectInfo | null, shown = true) {
   // Какой ответ и какой его источник открыты в панели источника; null — панель закрыта
   const [panel, setPanel] = useState<{ turn: number; source: number } | null>(null);
 
-  const projectId = project?.id ?? null;
-  const decided = projectId !== null && projectId in open;
-  const activeId = projectId !== null ? (open[projectId] ?? null) : null;
-  const key = projectId === null ? null : activeId !== null ? savedKey(activeId) : draftKey(projectId);
+  const spaceId = space?.id ?? null;
+  const decided = spaceId !== null && spaceId in open;
+  const activeId = spaceId !== null ? (open[spaceId] ?? null) : null;
+  const key = spaceId === null ? null : activeId !== null ? savedKey(activeId) : draftKey(spaceId);
   const loaded = key !== null ? turnsBy[key] : undefined;
   const turns = loaded ?? NO_TURNS;
-  const loading = projectId !== null && !loadError && (!decided || (activeId !== null && loaded === undefined));
+  const loading = spaceId !== null && !loadError && (!decided || (activeId !== null && loaded === undefined));
 
   function setTurns(k: string, change: (ts: Turn[]) => Turn[]) {
     setTurnsBy((all) => ({ ...all, [k]: change(all[k] ?? []) }));
   }
 
-  function remember(pid: number, id: number | null) {
-    setOpen((all) => ({ ...all, [pid]: id }));
-    localStorage.setItem(openKey(pid), id === null ? NEW : String(id));
+  function remember(sid: number, id: number | null) {
+    setOpen((all) => ({ ...all, [sid]: id }));
+    localStorage.setItem(openKey(sid), id === null ? NEW : String(id));
   }
 
-  // Список диалогов читается, когда проект открывают во вкладке
+  // Список диалогов читается, когда пространство открывают во вкладке
   useEffect(() => {
-    if (projectId === null) return;
+    if (spaceId === null) return;
     let cancelled = false;
     setLoadError(null);
-    fetchConversations(projectId)
+    fetchConversations(spaceId)
       .then((list) => {
         if (cancelled) return;
-        setLists((all) => ({ ...all, [projectId]: list }));
-        setOpen((all) => (projectId in all ? all : { ...all, [projectId]: remembered(projectId, list) }));
+        setLists((all) => ({ ...all, [spaceId]: list }));
+        setOpen((all) => (spaceId in all ? all : { ...all, [spaceId]: remembered(spaceId, list) }));
       })
       .catch((e) => {
         if (cancelled) return;
         setLoadError(errorText(e));
-        setOpen((all) => (projectId in all ? all : { ...all, [projectId]: null }));
+        setOpen((all) => (spaceId in all ? all : { ...all, [spaceId]: null }));
       });
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [spaceId]);
 
-  // Список перечитывается, когда к вкладке проекта или к окну возвращаются: так автор видит отметку
+  // Список перечитывается, когда к вкладке пространства или к окну возвращаются: так автор видит отметку
   // о разъяснении владельца, не перезагружая страницу. Первое чтение — в эффекте выше.
   useEffect(() => {
-    if (projectId === null || !shown) return;
+    if (spaceId === null || !shown) return;
     let cancelled = false;
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
-      fetchConversations(projectId)
-        .then((list) => !cancelled && setLists((all) => ({ ...all, [projectId]: list })))
+      fetchConversations(spaceId)
+        .then((list) => !cancelled && setLists((all) => ({ ...all, [spaceId]: list })))
         .catch(() => undefined);
     };
     if (decided) refresh();
@@ -101,17 +101,17 @@ export function useChat(project: ProjectInfo | null, shown = true) {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [projectId, shown]);
+  }, [spaceId, shown]);
 
-  // На открытом диалоге стоит отметка: владелец проекта ответил на вопрос из него
+  // На открытом диалоге стоит отметка: владелец пространства ответил на вопрос из него
   const activeUnread =
-    projectId !== null && activeId !== null && (lists[projectId] ?? []).some((c) => c.id === activeId && c.unread);
+    spaceId !== null && activeId !== null && (lists[spaceId] ?? []).some((c) => c.id === activeId && c.unread);
 
   // Ходы открытого диалога загружаются один раз; дальше он пополняется ответами на вопросы.
   // Диалог с отметкой перечитывается: в нём появилось разъяснение владельца. Сервер снимает отметку
   // при чтении, здесь она снимается в списке.
   useEffect(() => {
-    if (projectId === null || activeId === null) return;
+    if (spaceId === null || activeId === null) return;
     const loaded = turnsBy[savedKey(activeId)] !== undefined;
     if (loaded && (!activeUnread || running)) return;
     let cancelled = false;
@@ -123,24 +123,24 @@ export function useChat(project: ProjectInfo | null, shown = true) {
         );
         setLists((all) => ({
           ...all,
-          [projectId]: (all[projectId] ?? []).map((other) => (other.id === c.id ? { ...other, unread: false } : other)),
+          [spaceId]: (all[spaceId] ?? []).map((other) => (other.id === c.id ? { ...other, unread: false } : other)),
         }));
       })
       .catch((e) => {
         if (cancelled) return;
         // Диалог мог быть удалён в другой вкладке: открываем новый и перечитываем список
         setLoadError(errorText(e));
-        remember(projectId, null);
-        fetchConversations(projectId)
-          .then((list) => setLists((all) => ({ ...all, [projectId]: list })))
+        remember(spaceId, null);
+        fetchConversations(spaceId)
+          .then((list) => setLists((all) => ({ ...all, [spaceId]: list })))
           .catch(() => undefined);
       });
     return () => {
       cancelled = true;
     };
-  }, [projectId, activeId, activeUnread, running]);
+  }, [spaceId, activeId, activeUnread, running]);
 
-  async function ask(pid: number, conversationId: number | null, startKey: string, idx: number, question: string) {
+  async function ask(sid: number, conversationId: number | null, startKey: string, idx: number, question: string) {
     let k = startKey;
     setTurns(k, (ts) => [...ts, newTurn(question)]);
     setRunning(true);
@@ -148,7 +148,7 @@ export function useChat(project: ProjectInfo | null, shown = true) {
     setLoadError(null);
     let finished = false;
     try {
-      await streamChat(pid, conversationId, question, (ev) => {
+      await streamChat(sid, conversationId, question, (ev) => {
         if (ev.type === "done" || ev.type === "fatal") finished = true;
         setTurns(k, (ts) => ts.map((t, i) => (i === idx ? applyEvent(t, ev) : t)));
         if (ev.type !== "done") return;
@@ -158,9 +158,9 @@ export function useChat(project: ProjectInfo | null, shown = true) {
           const from = k;
           k = savedKey(saved.id);
           setTurnsBy(({ [from]: moved = [], ...rest }) => ({ ...rest, [savedKey(saved.id)]: moved }));
-          remember(pid, saved.id);
+          remember(sid, saved.id);
         }
-        setLists((all) => ({ ...all, [pid]: [saved, ...(all[pid] ?? []).filter((c) => c.id !== saved.id)] }));
+        setLists((all) => ({ ...all, [sid]: [saved, ...(all[sid] ?? []).filter((c) => c.id !== saved.id)] }));
       });
       if (!finished) throw new Error(t("chat.interrupted"));
     } catch (e) {
@@ -173,15 +173,15 @@ export function useChat(project: ProjectInfo | null, shown = true) {
 
   /** Отправляет вопрос. Возвращает true, если он принят: пока агент отвечает, второй вопрос не уходит. */
   function send(question: string): boolean {
-    if (running || loading || projectId === null || key === null) return false;
-    void ask(projectId, activeId, key, turns.length, question);
+    if (running || loading || spaceId === null || key === null) return false;
+    void ask(spaceId, activeId, key, turns.length, question);
     return true;
   }
 
-  /** Открывает диалог проекта; null — новый. */
+  /** Открывает диалог пространства; null — новый. */
   function select(id: number | null) {
-    if (running || projectId === null) return;
-    remember(projectId, id);
+    if (running || spaceId === null) return;
+    remember(spaceId, id);
     setPanel(null);
     setLoadError(null);
   }
@@ -192,27 +192,27 @@ export function useChat(project: ProjectInfo | null, shown = true) {
     /** Список диалогов или ходы открытого диалога ещё загружаются. */
     loading,
     loadError,
-    conversations: projectId !== null ? (lists[projectId] ?? NO_CONVERSATIONS) : NO_CONVERSATIONS,
+    conversations: spaceId !== null ? (lists[spaceId] ?? NO_CONVERSATIONS) : NO_CONVERSATIONS,
     /** Открытый диалог; null — новый, он появится в списке после первого ответа. */
     activeId,
     select,
-    /** Новый диалог в открытом проекте. Прежние остаются в списке. */
+    /** Новый диалог в открытом пространстве. Прежние остаются в списке. */
     startNew: () => {
-      if (running || projectId === null) return;
-      setTurns(draftKey(projectId), () => []);
+      if (running || spaceId === null) return;
+      setTurns(draftKey(spaceId), () => []);
       select(null);
     },
     renameConversation: async (id: number, title: string) => {
       const renamed = await renameConversation(id, title);
       setLists((all) => ({
         ...all,
-        [renamed.project_id]: (all[renamed.project_id] ?? []).map((c) => (c.id === id ? renamed : c)),
+        [renamed.space_id]: (all[renamed.space_id] ?? []).map((c) => (c.id === id ? renamed : c)),
       }));
     },
     removeConversation: async (id: number) => {
-      if (projectId === null) return;
+      if (spaceId === null) return;
       await deleteConversation(id);
-      setLists((all) => ({ ...all, [projectId]: (all[projectId] ?? []).filter((c) => c.id !== id) }));
+      setLists((all) => ({ ...all, [spaceId]: (all[spaceId] ?? []).filter((c) => c.id !== id) }));
       setTurnsBy(({ [savedKey(id)]: _, ...rest }) => rest);
       if (activeId === id) select(null);
     },
@@ -222,7 +222,7 @@ export function useChat(project: ProjectInfo | null, shown = true) {
     send,
     showSource: (turn: number, id: number) => setPanel({ turn, source: id }),
     closeSource: () => setPanel(null),
-    /** Вопрос передан владельцам проекта: под ответом это видно сразу, без перечитывания диалога. */
+    /** Вопрос передан владельцам пространства: под ответом это видно сразу, без перечитывания диалога. */
     asked: (idx: number, text: string | null) => {
       const asked = { at: new Date().toISOString(), text, closed: false };
       if (key !== null) setTurns(key, (ts) => ts.map((t, i) => (i === idx ? { ...t, asked } : t)));

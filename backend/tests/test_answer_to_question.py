@@ -1,5 +1,5 @@
 """Владелец отвечает на вопрос без ответа (фича 23, этап 4): ответ становится записью знаний
-проекта, вопрос закрывается, спросивший владельцам назван. Нужна база: см. tests.support.DbCase.
+пространства, вопрос закрывается, спросивший владельцам назван. Нужна база: см. tests.support.DbCase.
 """
 from unittest.mock import patch
 
@@ -18,9 +18,9 @@ class ReplyCase(DbCase):
 
     def setUp(self):
         super().setUp()
-        self.project = self.shared_project(self.one, "Правила", "Правила отчётности")
-        self.add_person(self.one, self.project, "owner", user_id=self.id3)
-        self.log = self.log_question(self.project, self.id2, ASKED)
+        self.space = self.shared_space(self.one, "Правила", "Правила отчётности")
+        self.add_person(self.one, self.space, "owner", user_id=self.id3)
+        self.log = self.log_question(self.space, self.id2, ASKED)
 
     def unanswered(self, client=None) -> list[dict]:
         answer = (client or self.one).get("/api/unanswered")
@@ -28,24 +28,24 @@ class ReplyCase(DbCase):
         return answer.json()
 
     def waiting(self, client=None) -> int:
-        projects = (client or self.one).get("/api/projects").json()
-        return next(p["unanswered"] for p in projects if p["id"] == self.project)
+        spaces = (client or self.one).get("/api/spaces").json()
+        return next(p["unanswered"] for p in spaces if p["id"] == self.space)
 
     def answer(self, client=None, log_id: int | None = None, question: str = QUESTION, answer: str = ANSWER,
-               project: int | None = None, **extra):
+               space: int | None = None, **extra):
         return (client or self.one).post(
-            f"/api/projects/{project or self.project}/unanswered/{log_id or self.log}/answer",
+            f"/api/spaces/{space or self.space}/unanswered/{log_id or self.log}/answer",
             json={"question": question, "answer": answer, **extra})
 
     def entries(self, client=None) -> list[dict]:
-        return (client or self.one).get(f"/api/projects/{self.project}/answers").json()
+        return (client or self.one).get(f"/api/spaces/{self.space}/answers").json()
 
     def similar(self, question: str, answer: str, client=None):
-        return (client or self.one).post(f"/api/projects/{self.project}/answers/similar",
+        return (client or self.one).post(f"/api/spaces/{self.space}/answers/similar",
                                          json={"question": question, "answer": answer})
 
     def fourth(self):
-        """Четвёртый человек: проект открыт всем, поэтому он его пользователь."""
+        """Четвёртый человек: пространство открыто всем, поэтому он его пользователь."""
         client = browser()
         sign_in(self.idp, client, "user4")
         return client
@@ -62,7 +62,7 @@ class AskerTests(ReplyCase):
         self.assertEqual(self.unanswered(self.three)[0]["asker"], question["asker"])
 
     def test_nobody_else_gets_the_question_or_the_name(self):
-        """Пользователь проекта и сам спросивший владельцами не являются: список у них пуст."""
+        """Пользователь пространства и сам спросивший владельцами не являются: список у них пуст."""
         self.assertEqual(self.unanswered(self.two), [])
         self.assertEqual(self.unanswered(self.fourth()), [])
 
@@ -84,20 +84,20 @@ class ReplyTests(ReplyCase):
                          ([], [], 0, 0))
 
     def test_entry_does_not_name_the_asker(self):
-        """Запись видят все пользователи проекта: в ней только то, что написал владелец."""
+        """Запись видят все пользователи пространства: в ней только то, что написал владелец."""
         self.answer()
         for client in (self.one, self.two):
             text = str(self.entries(client))
             self.assertNotIn("user2", text)
             self.assertNotIn("отдела продаж", text)
-        fragment = self.run_sql("SELECT path, text FROM chunks WHERE doc_type = 'project_answer'")
+        fragment = self.run_sql("SELECT path, text FROM chunks WHERE doc_type = 'space_answer'")
         self.assertEqual(fragment, [{"path": QUESTION, "text": ANSWER}])
 
     def test_the_same_question_from_another_person_is_answered_with_the_entry(self):
         entry = self.answer().json()
         self.llm.replies += [reply(tool_calls=[call("search", {"query": "когда сдавать отчёт"})]),
                              reply(f"В течение 30 дней после квартала [#{entry['fragment_id']}].")]
-        events = self.events(self.fourth().post("/api/chat", json={"project_id": self.project, "question": ASKED}))
+        events = self.events(self.fourth().post("/api/chat", json={"space_id": self.space, "question": ASKED}))
         (source,) = events[-1]["sources"]
         self.assertEqual((source["answer_id"], source["path"], source["text"]), (entry["id"], QUESTION, ANSWER))
         self.assertEqual(self.unanswered(), [])   # ответ с источником владельцев не ждёт
@@ -108,7 +108,7 @@ class ReplyTests(ReplyCase):
         self.assertEqual((self.entries(), self.waiting()), ([], 1))
 
     def test_closed_question_cannot_be_answered(self):
-        self.one.post(f"/api/projects/{self.project}/unanswered/{self.log}/resolve", json={"resolution": "dismissed"})
+        self.one.post(f"/api/spaces/{self.space}/unanswered/{self.log}/resolve", json={"resolution": "dismissed"})
         self.assertEqual(self.answer().status_code, NOT_FOUND)
         self.assertEqual(self.entries(), [])
         self.assertEqual(self.log_row()["resolution"], "dismissed")
@@ -121,17 +121,17 @@ class ReplyTests(ReplyCase):
     def test_question_that_does_not_wait_cannot_be_answered(self):
         """Вопрос, который человек владельцам не передал, и вопрос владельца в список не попадают:
         отвечать на них этим путём нельзя."""
-        fine = self.log_question(self.project, self.id2, "не передан", asked=False)
-        own = self.log_question(self.project, self.id1, "вопрос владельца")
+        fine = self.log_question(self.space, self.id2, "не передан", asked=False)
+        own = self.log_question(self.space, self.id1, "вопрос владельца")
         for log_id in (fine, own):
             self.assertEqual(self.answer(log_id=log_id).status_code, NOT_FOUND)
         self.assertEqual(self.entries(), [])
 
-    def test_question_of_another_project_cannot_be_answered_here(self):
-        other = self.shared_project(self.two, "Чужой", "Другое")
+    def test_question_of_another_space_cannot_be_answered_here(self):
+        other = self.shared_space(self.two, "Чужой", "Другое")
         theirs = self.log_question(other, self.id3, "без источника")
         self.assertEqual(self.answer(log_id=theirs).status_code, NOT_FOUND)
-        self.assertEqual(self.answer(log_id=theirs, project=other).status_code, REFUSED)
+        self.assertEqual(self.answer(log_id=theirs, space=other).status_code, REFUSED)
         self.assertEqual(len(self.unanswered(self.two)), 1)
 
     def test_empty_or_long_answer_leaves_the_question_waiting(self):
@@ -146,14 +146,14 @@ class ReplyTests(ReplyCase):
         self.assertEqual((self.entries(), self.waiting(), self.log_row()["resolution"]), ([], 1, None))
 
     def test_closing_by_hand_does_not_take_answered(self):
-        closed = self.one.post(f"/api/projects/{self.project}/unanswered/{self.log}/resolve",
+        closed = self.one.post(f"/api/spaces/{self.space}/unanswered/{self.log}/resolve",
                                json={"resolution": "answered"})
         self.assertEqual(closed.status_code, 422)
         self.assertEqual(self.waiting(), 1)
 
     def test_deleted_entry_leaves_the_question_closed(self):
         entry = self.answer().json()
-        self.one.delete(f"/api/projects/{self.project}/answers/{entry['id']}")
+        self.one.delete(f"/api/spaces/{self.space}/answers/{entry['id']}")
         self.assertEqual(self.log_row(), {"resolution": "answered", "resolved_by": self.id1, "answer_id": None})
         self.assertEqual(self.unanswered(), [])
 
@@ -163,9 +163,9 @@ class ExtendTests(ReplyCase):
 
     def setUp(self):
         super().setUp()
-        saved = self.one.post(f"/api/projects/{self.project}/answers", json={"question": QUESTION, "answer": ANSWER})
+        saved = self.one.post(f"/api/spaces/{self.space}/answers", json={"question": QUESTION, "answer": ANSWER})
         self.entry = saved.json()
-        self.fee = self.one.post(f"/api/projects/{self.project}/answers",
+        self.fee = self.one.post(f"/api/spaces/{self.space}/answers",
                                  json={"question": "Какая комиссия?", "answer": "Комиссия — 1 %."}).json()
 
     def test_similar_entries_are_those_about_the_same(self):
@@ -207,8 +207,8 @@ class ExtendTests(ReplyCase):
         self.assertEqual(self.log_row()["answer_id"], self.entry["id"])
 
     def test_unknown_entry_leaves_the_question_waiting(self):
-        other = self.new_project(self.one, "Другой")
-        theirs = self.one.post(f"/api/projects/{other}/answers", json={"question": "Чужой?", "answer": "Да."}).json()
+        other = self.new_space(self.one, "Другой")
+        theirs = self.one.post(f"/api/spaces/{other}/answers", json={"question": "Чужой?", "answer": "Да."}).json()
         for answer_id in (99999, theirs["id"]):
             self.assertEqual(self.answer(answer_id=answer_id).status_code, NOT_FOUND)
         self.assertEqual(self.waiting(), 1)
@@ -229,14 +229,14 @@ class ClarificationTests(ReplyCase):
 
     def ask(self, client, question: str, conversation: int | None = None) -> dict:
         self.llm.replies.append(reply("В документах ответа нет."))
-        body = {"project_id": self.project, "question": question, "conversation_id": conversation}
+        body = {"space_id": self.space, "question": question, "conversation_id": conversation}
         done = self.events(client.post("/api/chat", json=body))[-1]
         self.assertEqual(done["type"], "done", done)
         return done
 
     def conversations(self, client=None) -> dict[int, bool]:
-        """Диалоги человека в проекте: стоит ли на каждом отметка о новом разъяснении."""
-        found = (client or self.two).get(f"/api/projects/{self.project}/conversations").json()
+        """Диалоги человека в пространстве: стоит ли на каждом отметка о новом разъяснении."""
+        found = (client or self.two).get(f"/api/spaces/{self.space}/conversations").json()
         return {c["id"]: c["unread"] for c in found}
 
     def opened(self, client=None, conversation: int | None = None) -> dict:
@@ -255,7 +255,7 @@ class ClarificationTests(ReplyCase):
         self.assertEqual((asked["text"], asked["closed"]), ("а по факту как?", False))
 
     def test_asker_sees_that_the_owners_closed_the_question_without_an_answer(self):
-        closed = self.one.post(f"/api/projects/{self.project}/unanswered/{self.turn}/resolve",
+        closed = self.one.post(f"/api/spaces/{self.space}/unanswered/{self.turn}/resolve",
                                json={"resolution": "dismissed"})
         self.assertEqual(closed.status_code, 200)
         turn = self.opened()["turns"][0]
@@ -272,7 +272,7 @@ class ClarificationTests(ReplyCase):
     def test_block_does_not_name_the_owner(self):
         self.answer(self.three, log_id=self.turn)
         self.assertNotIn("Анна Третья", str(self.opened()))
-        self.assertNotIn("Анна Третья", str(self.two.get(f"/api/projects/{self.project}/conversations").json()))
+        self.assertNotIn("Анна Третья", str(self.two.get(f"/api/spaces/{self.space}/conversations").json()))
 
     def test_conversation_is_marked_until_its_author_opens_it(self):
         other = self.ask(self.two, "Другой вопрос")["conversation"]["id"]
@@ -300,7 +300,7 @@ class ClarificationTests(ReplyCase):
     def test_edited_entry_shows_its_new_text_without_a_new_mark(self):
         entry = self.answer(log_id=self.turn).json()
         self.opened()
-        changed = self.one.put(f"/api/projects/{self.project}/answers/{entry['id']}",
+        changed = self.one.put(f"/api/spaces/{self.space}/answers/{entry['id']}",
                                json={"question": QUESTION, "answer": "Отчёт направляется в течение 45 дней."}).json()
         (block,) = self.clarifications()
         self.assertEqual((block["text"], block["updated_at"]), ("Отчёт направляется в течение 45 дней.",
@@ -309,18 +309,18 @@ class ClarificationTests(ReplyCase):
 
     def test_deleted_entry_takes_the_block_and_the_mark_away(self):
         entry = self.answer(log_id=self.turn).json()
-        self.one.delete(f"/api/projects/{self.project}/answers/{entry['id']}")
+        self.one.delete(f"/api/spaces/{self.space}/answers/{entry['id']}")
         self.assertEqual(self.conversations(), {self.conversation: False})
         self.assertEqual(self.clarifications(), [None])
 
     def test_closing_without_an_answer_leaves_no_mark(self):
-        self.one.post(f"/api/projects/{self.project}/unanswered/{self.turn}/resolve", json={"resolution": "handled"})
+        self.one.post(f"/api/spaces/{self.space}/unanswered/{self.turn}/resolve", json={"resolution": "handled"})
         self.assertEqual(self.conversations(), {self.conversation: False})
         self.assertEqual(self.clarifications(), [None])
 
     def test_entry_extended_for_one_question_answers_it_too(self):
         """Владелец дополнил существующую запись: спросивший видит её целиком."""
-        existing = self.one.post(f"/api/projects/{self.project}/answers",
+        existing = self.one.post(f"/api/spaces/{self.space}/answers",
                                  json={"question": QUESTION, "answer": ANSWER}).json()
         self.answer(log_id=self.turn, answer=ANSWER + "\n\nОтдел продаж — в тот же срок.", answer_id=existing["id"])
         (block,) = self.clarifications()
@@ -348,14 +348,14 @@ class HelpTests(ReplyCase):
 
     def setUp(self):
         super().setUp()
-        self.noted = self.log_question(self.project, self.id2, ASKED, sources=[self.SOURCE],
+        self.noted = self.log_question(self.space, self.id2, ASKED, sources=[self.SOURCE],
                                        comment="а для отдела продаж?")
 
     def compose(self, client=None, log_id: int | None = None):
-        return (client or self.one).post(f"/api/projects/{self.project}/unanswered/{log_id or self.noted}/compose")
+        return (client or self.one).post(f"/api/spaces/{self.space}/unanswered/{log_id or self.noted}/compose")
 
     def check(self, question: str = ASKED, client=None):
-        return (client or self.one).post(f"/api/projects/{self.project}/answers/check", json={"question": question})
+        return (client or self.one).post(f"/api/spaces/{self.space}/answers/check", json={"question": question})
 
     def log_size(self) -> int:
         return self.run_sql("SELECT count(*) AS n FROM query_log")[0]["n"]
@@ -398,7 +398,7 @@ class HelpTests(ReplyCase):
 
     def test_draft_is_for_owners_and_waiting_questions(self):
         self.assertEqual(self.compose(self.two).status_code, REFUSED)
-        self.one.post(f"/api/projects/{self.project}/unanswered/{self.noted}/resolve", json={"resolution": "handled"})
+        self.one.post(f"/api/spaces/{self.space}/unanswered/{self.noted}/resolve", json={"resolution": "handled"})
         self.assertEqual(self.compose().status_code, NOT_FOUND)
         self.assertEqual(self.llm.requests, [])               # модель не вызывалась
 
@@ -419,7 +419,7 @@ class HelpTests(ReplyCase):
         self.llm.replies.append(reply("Ответ."))
         self.assertEqual(self.check().status_code, 200)
         self.assertEqual(self.log_size(), size)
-        self.assertEqual(self.one.get(f"/api/projects/{self.project}/conversations").json(), [])
+        self.assertEqual(self.one.get(f"/api/spaces/{self.space}/conversations").json(), [])
         self.assertEqual(self.waiting(), 1)                    # ответ без источников в список не попал
 
     def test_check_asks_as_a_new_question(self):

@@ -3,7 +3,7 @@ import unittest
 from datetime import date, datetime, timezone
 
 from sherpa import models
-from sherpa.api.schemas import project_json, source_json, turn_json
+from sherpa.api.schemas import space_json, source_json, turn_json
 
 CATALOG = models.Catalog([models.Model(id="main", name="srv-main", title="Основная"),
                           models.Model(id="second", name="srv-second", title="Вторая")], "main")
@@ -26,18 +26,18 @@ class TestSourceJson(unittest.TestCase):
         self.assertIsNone(out["number"])
 
 
-class TestProjectJson(unittest.TestCase):
+class TestSpaceJson(unittest.TestCase):
     def test_created_at_iso(self):
-        row = {"id": 1, "name": "Проект", "created_at": datetime(2026, 12, 29, 10, 0, tzinfo=timezone.utc),
+        row = {"id": 1, "name": "Пространство", "created_at": datetime(2026, 12, 29, 10, 0, tzinfo=timezone.utc),
                "embed_model": "bge-m3", "llm_model": None, "documents": 2, "chunks": 10}
-        self.assertEqual(project_json(row, CATALOG)["created_at"], "2026-12-29T10:00:00+00:00")
+        self.assertEqual(space_json(row, CATALOG)["created_at"], "2026-12-29T10:00:00+00:00")
 
     def model(self, chosen):
-        out = project_json({"created_at": datetime(2026, 12, 29, tzinfo=timezone.utc), "llm_model": chosen}, CATALOG)
+        out = space_json({"created_at": datetime(2026, 12, 29, tzinfo=timezone.utc), "llm_model": chosen}, CATALOG)
         self.assertNotIn("llm_model", out)
         return out["model"], out["model_title"], out["model_lost"]
 
-    def test_project_without_choice_gets_default_model(self):
+    def test_space_without_choice_gets_default_model(self):
         self.assertEqual(self.model(None), ("main", "Основная", False))
 
     def test_chosen_model(self):
@@ -54,7 +54,7 @@ class TestTurnJson(unittest.TestCase):
            "asked_at": datetime(2026, 12, 29, 10, 5, tzinfo=timezone.utc), "comment": "не та редакция",
            "resolved_at": None}
 
-    def test_source_missing_from_project_is_stale(self):
+    def test_source_missing_from_space_is_stale(self):
         out = turn_json(self.ROW, alive={5}, catalog=CATALOG)
         self.assertEqual([(s["id"], s["stale"]) for s in out["sources"]], [(5, False), (6, True)])
         self.assertEqual(out["log_id"], 3)

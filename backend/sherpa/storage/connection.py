@@ -18,17 +18,14 @@ def connect() -> psycopg.Connection:
 
 
 def init_schema(conn: psycopg.Connection) -> None:
-    """Создаёт таблицы. Базу прежней версии не переделывает: её проекты устроены иначе."""
+    """Создаёт таблицы. Базу прежней версии не переделывает: в ней вместо пространств — проекты (таблица projects)."""
     outdated = conn.execute(
         """SELECT 1 FROM information_schema.tables t
-           WHERE t.table_schema = current_schema() AND t.table_name = 'projects'
-             AND NOT EXISTS (SELECT 1 FROM information_schema.columns c
-                             WHERE c.table_schema = t.table_schema AND c.table_name = 'projects'
-                               AND c.column_name = 'audience')"""
+           WHERE t.table_schema = current_schema() AND t.table_name = 'projects'"""
     ).fetchone()
     if outdated:
         raise SystemExit(
-            "База создана прежней версией Sherpa: проекты в ней устроены иначе.\n"
+            "База создана прежней версией Sherpa: она устроена иначе.\n"
             "Пересоздайте её (данные будут удалены): docker compose down -v && docker compose up -d"
         )
     sql = (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")

@@ -25,19 +25,19 @@ export interface ChunkRef {
   section: string;
 }
 
-export async function fetchDocuments(projectId: number): Promise<DocInfo[]> {
-  return (await jsonOrThrow(await request(`/api/projects/${projectId}/documents`))) as DocInfo[];
+export async function fetchDocuments(spaceId: number): Promise<DocInfo[]> {
+  return (await jsonOrThrow(await request(`/api/spaces/${spaceId}/documents`))) as DocInfo[];
 }
 
-/** Добавляет документы в проект. Файл с именем уже загруженного документа заменяет его. */
+/** Добавляет документы в пространство. Файл с именем уже загруженного документа заменяет его. */
 export async function uploadDocuments(
-  projectId: number,
+  spaceId: number,
   files: File[],
   onEvent: (ev: UploadEvent) => void,
 ): Promise<void> {
   const form = new FormData();
   for (const f of files) form.append("files", f, f.name);
-  await readEvents(await request(`/api/projects/${projectId}/documents`, { method: "POST", body: form }), onEvent);
+  await readEvents(await request(`/api/spaces/${spaceId}/documents`, { method: "POST", body: form }), onEvent);
 }
 
 export async function deleteDocument(id: string): Promise<void> {

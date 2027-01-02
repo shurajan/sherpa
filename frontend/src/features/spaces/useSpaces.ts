@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api/http";
-import { createProject, deleteProject, fetchProjects, renameProject, type ProjectInfo } from "./api";
+import { createSpace, deleteSpace, fetchSpaces, renameSpace, type SpaceInfo } from "./api";
 
-/** Открытые вкладки: номера проектов по порядку. Ключа нет — человек здесь впервые: он начинает с каталога. */
+/** Открытые вкладки: номера пространств по порядку. Ключа нет — человек здесь впервые: он начинает с каталога. */
 const TABS_KEY = "sherpa.tabs";
-/** Проект активной вкладки. */
-const ACTIVE_KEY = "sherpa.project";
+/** Пространство активной вкладки. */
+const ACTIVE_KEY = "sherpa.space";
 
-/** Вкладки, оставшиеся с прошлого раза; проекты, которых больше нет, пропускаются. */
-function savedTabs(list: ProjectInfo[]): number[] {
+/** Вкладки, оставшиеся с прошлого раза; пространства, которых больше нет, пропускаются. */
+function savedTabs(list: SpaceInfo[]): number[] {
   const exists = (id: unknown): id is number => list.some((p) => p.id === id);
   try {
     const ids: unknown = JSON.parse(localStorage.getItem(TABS_KEY) ?? "[]");
@@ -19,16 +19,16 @@ function savedTabs(list: ProjectInfo[]): number[] {
 }
 
 /**
- * Проекты и вкладки. Проекты — все, что человек видит: свои и открытые ему. Вкладка — открытый
- * проект: закрыть её не значит удалить проект. Набор вкладок и активная вкладка запоминаются в браузере.
+ * Пространства и вкладки. Пространства — все, что человек видит: свои и открытые ему. Вкладка — открытое
+ * пространство: закрыть её не значит удалить пространство. Набор вкладок и активная вкладка запоминаются в браузере.
  */
-export function useProjects() {
-  const [projects, setProjects] = useState<ProjectInfo[]>([]);
+export function useSpaces() {
+  const [spaces, setSpaces] = useState<SpaceInfo[]>([]);
   const [tabs, setTabs] = useState<number[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Названия проектов, чьи вкладки закрылись сами: доступ закрыли или проект удалил другой владелец
+  // Названия пространств, чьи вкладки закрылись сами: доступ закрыли или пространство удалил другой владелец
   const [lost, setLost] = useState<string[]>([]);
   const namesRef = useRef(new Map<number, string>());
   // То же, что tabs и activeId, но всегда свежее: список перечитывают и долгие операции — загрузка
@@ -47,9 +47,9 @@ export function useProjects() {
   }
 
   useEffect(() => {
-    fetchProjects()
+    fetchSpaces()
       .then((list) => {
-        setProjects(list);
+        setSpaces(list);
         const open = savedTabs(list);
         const before = Number(localStorage.getItem(ACTIVE_KEY));
         show(open, open.includes(before) ? before : (open[0] ?? null));
@@ -58,7 +58,7 @@ export function useProjects() {
       .catch((e) => setError(errorText(e)));
   }, []);
 
-  /** Открывает проект во вкладке; если она уже есть — переходит на неё. */
+  /** Открывает пространство во вкладке; если она уже есть — переходит на неё. */
   function open(id: number) {
     const now = tabsRef.current;
     show(now.includes(id) ? now : [...now, id], id);
@@ -75,12 +75,12 @@ export function useProjects() {
   }
 
   /**
-   * Перечитывает список: счётчики документов меняются после каждой загрузки, а доступ к проекту
-   * могут закрыть. Вкладка проекта, которого в списке больше нет, закрывается.
+   * Перечитывает список: счётчики документов меняются после каждой загрузки, а доступ к пространству
+   * могут закрыть. Вкладка пространства, которого в списке больше нет, закрывается.
    */
-  async function reload(): Promise<ProjectInfo[]> {
-    const list = await fetchProjects();
-    setProjects(list);
+  async function reload(): Promise<SpaceInfo[]> {
+    const list = await fetchSpaces();
+    setSpaces(list);
     const alive = tabsRef.current.filter((id) => list.some((p) => p.id === id));
     if (alive.length !== tabsRef.current.length) {
       const gone = tabsRef.current.filter((id) => !alive.includes(id)).flatMap((id) => namesRef.current.get(id) ?? []);
@@ -91,37 +91,37 @@ export function useProjects() {
     return list;
   }
 
-  /** Создаёт проект и открывает его в новой вкладке. */
+  /** Создаёт пространство и открывает его в новой вкладке. */
   async function create(name: string): Promise<void> {
-    const created = await createProject(name);
-    setProjects((list) => [...list, created]);
+    const created = await createSpace(name);
+    setSpaces((list) => [...list, created]);
     show([...tabsRef.current, created.id], created.id);
   }
 
   async function rename(id: number, name: string): Promise<void> {
-    const renamed = await renameProject(id, name);
-    setProjects((list) => list.map((p) => (p.id === id ? renamed : p)));
+    const renamed = await renameSpace(id, name);
+    setSpaces((list) => list.map((p) => (p.id === id ? renamed : p)));
   }
 
-  /** Удаляет проект и закрывает его вкладку. */
+  /** Удаляет пространство и закрывает его вкладку. */
   async function remove(id: number): Promise<void> {
-    await deleteProject(id);
-    setProjects((list) => list.filter((p) => p.id !== id));
+    await deleteSpace(id);
+    setSpaces((list) => list.filter((p) => p.id !== id));
     close(id);
   }
 
-  for (const p of projects) namesRef.current.set(p.id, p.name);
-  const byId = new Map(projects.map((p) => [p.id, p]));
+  for (const p of spaces) namesRef.current.set(p.id, p.name);
+  const byId = new Map(spaces.map((p) => [p.id, p]));
   const opened = tabs.flatMap((id) => byId.get(id) ?? []);
   return {
-    projects,
-    /** Проекты открытых вкладок, по порядку вкладок. */
+    spaces,
+    /** Пространства открытых вкладок, по порядку вкладок. */
     opened,
     activeId,
-    /** Список проектов получен: до этого нельзя сказать, что проектов нет. */
+    /** Список пространств получен: до этого нельзя сказать, что пространств нет. */
     loaded,
     error,
-    /** Названия проектов, чьи вкладки закрылись сами: человек потерял к ним доступ. */
+    /** Названия пространств, чьи вкладки закрылись сами: человек потерял к ним доступ. */
     lost,
     dismissLost: () => setLost([]),
     open,

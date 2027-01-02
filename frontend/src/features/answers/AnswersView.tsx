@@ -6,7 +6,7 @@ import FileButton from "../../shared/FileButton";
 import Icon from "../../shared/Icon";
 import Menu from "../../shared/Menu";
 import Notice from "../../shared/Notice";
-import type { ProjectInfo } from "../projects/api";
+import type { SpaceInfo } from "../spaces/api";
 import AnswerForm from "./AnswerForm";
 import {
   addAnswer,
@@ -20,23 +20,23 @@ import {
 } from "./api";
 
 /**
- * Страница «Вопросы и ответы»: знания проекта, которые пишут его владельцы. Модель находит запись
- * вместе с документами и ссылается на неё. Читать могут все, кому виден проект; добавлять, править
+ * Страница «Вопросы и ответы»: знания пространства, которые пишут его владельцы. Модель находит запись
+ * вместе с документами и ссылается на неё. Читать могут все, кому видно пространство; добавлять, править
  * и удалять — владельцы. Они же выгружают записи файлом и загружают из файла: так записи переносят
- * в другой проект и заводят сразу много.
+ * в другое пространство и заводят сразу много.
  */
 export default function AnswersView({
-  project,
+  space,
   days,
-  reloadProjects,
+  reloadSpaces,
 }: {
-  project: ProjectInfo;
+  space: SpaceInfo;
   /** За сколько последних дней считаются ссылки на запись; null — сервер ещё не сказал. */
   days: number | null;
-  reloadProjects: () => Promise<ProjectInfo[]>;
+  reloadSpaces: () => Promise<SpaceInfo[]>;
 }) {
   const t = useT();
-  const owner = project.role === "owner";
+  const owner = space.role === "owner";
   const [answers, setAnswers] = useState<Answer[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -47,34 +47,34 @@ export default function AnswersView({
 
   useEffect(() => {
     let stale = false;
-    fetchAnswers(project.id)
+    fetchAnswers(space.id)
       .then((next) => !stale && setAnswers(next))
       .catch((e) => !stale && setError(errorText(e)));
     return () => {
       stale = true;
     };
-  }, [project.id]);
+  }, [space.id]);
 
-  /** Число записей в меню проекта и право спрашивать в проекте без документов берутся из списка проектов. */
+  /** Число записей в меню пространства и право спрашивать в пространстве без документов берутся из списка пространств. */
   async function changed(next: Answer[]) {
     setAnswers(next);
-    await reloadProjects();
+    await reloadSpaces();
   }
 
   async function add(question: string, answer: string) {
-    const saved = await addAnswer(project.id, question, answer);
+    const saved = await addAnswer(space.id, question, answer);
     setAdding(false);
     await changed([saved, ...(answers ?? [])]);
   }
 
   async function change(id: number, question: string, answer: string) {
-    const saved = await changeAnswer(project.id, id, question, answer);
+    const saved = await changeAnswer(space.id, id, question, answer);
     setEditing(null);
     setAnswers((answers ?? []).map((a) => (a.id === id ? saved : a)));
   }
 
   async function remove(id: number) {
-    await deleteAnswer(project.id, id);
+    await deleteAnswer(space.id, id);
     setDeleting(null);
     await changed((answers ?? []).filter((a) => a.id !== id));
   }
@@ -85,9 +85,9 @@ export default function AnswersView({
     setError(null);
     setReport(null);
     try {
-      const next = await importAnswers(project.id, file);
+      const next = await importAnswers(space.id, file);
       setReport(next);
-      if (next.added > 0) await changed(await fetchAnswers(project.id));
+      if (next.added > 0) await changed(await fetchAnswers(space.id));
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -126,7 +126,7 @@ export default function AnswersView({
             onFile={(file) => void load(file)}
           />
           {(answers?.length ?? 0) > 0 && (
-            <a className="btn btn-small" href={answersFileUrl(project.id)} download>
+            <a className="btn btn-small" href={answersFileUrl(space.id)} download>
               {t("answers.file.save")}
             </a>
           )}
@@ -158,7 +158,7 @@ export default function AnswersView({
       {owner && adding && (
         <div className="answer-item answer-new">
           <AnswerForm
-            id={`answer-new-${project.id}`}
+            id={`answer-new-${space.id}`}
             initial={{ question: "", answer: "" }}
             onSave={add}
             onCancel={() => setAdding(false)}

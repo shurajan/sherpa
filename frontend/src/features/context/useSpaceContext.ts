@@ -1,45 +1,45 @@
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api/http";
-import { deleteGlossary, deleteNote, fetchContext, uploadGlossary, uploadNote, type ProjectContext } from "./api";
+import { deleteGlossary, deleteNote, fetchContext, uploadGlossary, uploadNote, type SpaceContext } from "./api";
 
-const EMPTY: ProjectContext = { note: null, terms: [], note_by: null, note_at: null, glossary_by: null, glossary_at: null };
+const EMPTY: SpaceContext = { note: null, terms: [], note_by: null, note_at: null, glossary_by: null, glossary_at: null };
 
 /**
- * Справка и словарь открытого проекта. Любое изменение — это замена или удаление целиком.
- * projectId пуст — контекст не читается: пользователю проекта он не показывается.
+ * Справка и словарь открытого пространства. Любое изменение — это замена или удаление целиком.
+ * spaceId пуст — контекст не читается: пользователю пространства он не показывается.
  */
-export function useProjectContext(projectId: number | null) {
-  const [context, setContext] = useState<ProjectContext>(EMPTY);
+export function useSpaceContext(spaceId: number | null) {
+  const [context, setContext] = useState<SpaceContext>(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const openRef = useRef<number | null>(null);
-  openRef.current = projectId;
+  openRef.current = spaceId;
 
   useEffect(() => {
     setContext(EMPTY);
     setError(null);
-    if (projectId === null) return;
+    if (spaceId === null) return;
     let stale = false;
-    fetchContext(projectId)
+    fetchContext(spaceId)
       .then((c) => !stale && setContext(c))
       .catch((e) => !stale && setError(errorText(e)));
     return () => {
       stale = true;
     };
-  }, [projectId]);
+  }, [spaceId]);
 
   /** Выполняет изменение и перечитывает контекст. Возвращает true, если оно прошло. */
   async function change(action: (id: number) => Promise<void>): Promise<boolean> {
-    if (projectId === null || busy) return false;
+    if (spaceId === null || busy) return false;
     setBusy(true);
     setError(null);
     try {
-      await action(projectId);
-      const fresh = await fetchContext(projectId);
-      if (openRef.current === projectId) setContext(fresh);
+      await action(spaceId);
+      const fresh = await fetchContext(spaceId);
+      if (openRef.current === spaceId) setContext(fresh);
       return true;
     } catch (e) {
-      if (openRef.current === projectId) setError(errorText(e));
+      if (openRef.current === spaceId) setError(errorText(e));
       return false;
     } finally {
       setBusy(false);

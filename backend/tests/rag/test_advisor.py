@@ -16,7 +16,7 @@ CARDS = {
 
 
 class AdviseCase(unittest.TestCase):
-    """Поиск по каталогу подменён: первый запрос находит проекты 7 и 9, запрос «торговый репозитарий» — ещё и 12."""
+    """Поиск по каталогу подменён: первый запрос находит пространства 7 и 9, запрос «торговый репозитарий» — ещё и 12."""
 
     def setUp(self):
         self.queries: list[str] = []
@@ -41,16 +41,16 @@ class AdviseCase(unittest.TestCase):
 
 
 class AdviseTests(AdviseCase):
-    def test_names_a_found_project_and_the_essence_of_the_question(self):
+    def test_names_a_found_space_and_the_essence_of_the_question(self):
         advice = self.advise(reply(tool_calls=[call("recommend", {
-            "project_id": 7, "reason": "Проект про отчётность по деривативам.",
+            "space_id": 7, "reason": "Пространство про отчётность по деривативам.",
             "question": "Какие требования ESMA к торговым репозитариям?"})]))
-        self.assertEqual((advice.project_id, advice.reason, advice.question),
-                         (7, "Проект про отчётность по деривативам.", "Какие требования ESMA к торговым репозитариям?"))
+        self.assertEqual((advice.space_id, advice.reason, advice.question),
+                         (7, "Пространство про отчётность по деривативам.", "Какие требования ESMA к торговым репозитариям?"))
         self.assertEqual(self.queries, [QUESTION])
 
     def test_model_reads_the_candidates_and_the_question(self):
-        self.advise(reply(tool_calls=[call("recommend", {"project_id": None, "reason": "Нет.", "question": "x"})]))
+        self.advise(reply(tool_calls=[call("recommend", {"space_id": None, "reason": "Нет.", "question": "x"})]))
         system, user = self.llm.requests[0]
         self.assertIn("Не отвечай на вопрос по существу", system["content"])
         self.assertIn(QUESTION, user["content"])
@@ -62,10 +62,10 @@ class AdviseTests(AdviseCase):
     def test_one_more_search_adds_a_candidate(self):
         advice = self.advise(
             reply(tool_calls=[call("search_catalog", {"query": "торговый репозитарий"})]),
-            reply(tool_calls=[call("recommend", {"project_id": 12, "reason": "Тема есть в документах.",
+            reply(tool_calls=[call("recommend", {"space_id": 12, "reason": "Тема есть в документах.",
                                                  "question": "Требования ESMA"})]),
         )
-        self.assertEqual(advice.project_id, 12)
+        self.assertEqual(advice.space_id, 12)
         self.assertEqual(self.queries, [QUESTION, "торговый репозитарий"])
         found = self.llm.requests[1][-1]
         self.assertEqual(found["role"], "tool")
@@ -75,41 +75,41 @@ class AdviseTests(AdviseCase):
         advice = self.advise(
             reply(tool_calls=[call("search_catalog", {"query": "торговый репозитарий"})]),
             reply(tool_calls=[call("search_catalog", {"query": "ещё раз"})]),
-            reply(tool_calls=[call("recommend", {"project_id": 7, "reason": "Подходит.", "question": "x"})]),
+            reply(tool_calls=[call("recommend", {"space_id": 7, "reason": "Подходит.", "question": "x"})]),
         )
-        self.assertEqual(advice.project_id, 7)
+        self.assertEqual(advice.space_id, 7)
         self.assertEqual(self.queries, [QUESTION, "торговый репозитарий"])
         self.assertIn("уже использован", self.llm.requests[2][-1]["content"])
 
-    def test_project_outside_the_candidates_is_not_advised(self):
+    def test_space_outside_the_candidates_is_not_advised(self):
         for made_up in (12, 999, "abc", True, 7.5):   # 12 нашёл бы только уточняющий поиск, которого не было
-            with self.subTest(project=made_up):
+            with self.subTest(space=made_up):
                 self.assertIsNone(self.advise(reply(tool_calls=[call("recommend", {
-                    "project_id": made_up, "reason": "Подходит.", "question": "x"})])))
+                    "space_id": made_up, "reason": "Подходит.", "question": "x"})])))
 
     def test_nothing_fits_is_passed_on_as_it_is(self):
         advice = self.advise(reply(tool_calls=[call("recommend", {
-            "project_id": None, "reason": "Подходящего проекта в каталоге нет.", "question": "Требования ESMA"})]))
-        self.assertEqual((advice.project_id, advice.reason), (None, "Подходящего проекта в каталоге нет."))
+            "space_id": None, "reason": "Подходящего пространства в каталоге нет.", "question": "Требования ESMA"})]))
+        self.assertEqual((advice.space_id, advice.reason), (None, "Подходящего пространства в каталоге нет."))
 
     def test_advice_without_a_reason_is_dropped(self):
-        self.assertIsNone(self.advise(reply(tool_calls=[call("recommend", {"project_id": 7, "reason": " "})])))
+        self.assertIsNone(self.advise(reply(tool_calls=[call("recommend", {"space_id": 7, "reason": " "})])))
 
     def test_missing_essence_falls_back_to_the_question(self):
-        advice = self.advise(reply(tool_calls=[call("recommend", {"project_id": 7, "reason": "Подходит."})]))
+        advice = self.advise(reply(tool_calls=[call("recommend", {"space_id": 7, "reason": "Подходит."})]))
         self.assertEqual(advice.question, QUESTION)
 
     def test_answer_as_text_is_understood_when_it_is_json(self):
-        advice = self.advise(reply('<think>думаю</think>Вот: {"project_id": "7", "reason": "Подходит.", "question": "x"}'))
-        self.assertEqual((advice.project_id, advice.question), (7, "x"))
-        self.assertIsNone(self.advise(reply("Спросите в проекте EMIR.")))
+        advice = self.advise(reply('<think>думаю</think>Вот: {"space_id": "7", "reason": "Подходит.", "question": "x"}'))
+        self.assertEqual((advice.space_id, advice.question), (7, "x"))
+        self.assertIsNone(self.advise(reply("Спросите в пространстве EMIR.")))
 
     def test_broken_call_can_be_repeated(self):
         advice = self.advise(
             reply(tool_calls=[call("recommend", "не JSON")]),
-            reply(tool_calls=[call("recommend", {"project_id": 9, "reason": "Подходит.", "question": "x"})]),
+            reply(tool_calls=[call("recommend", {"space_id": 9, "reason": "Подходит.", "question": "x"})]),
         )
-        self.assertEqual(advice.project_id, 9)
+        self.assertEqual(advice.space_id, 9)
         self.assertIn("Ошибка вызова", self.llm.requests[1][-1]["content"])
 
     def test_model_that_never_answers_gives_no_advice(self):
@@ -132,12 +132,12 @@ class DraftTests(unittest.TestCase):
 
     def test_draft_comes_from_documents_and_glossary(self):
         found = self.draft(reply(tool_calls=[call("propose", {
-            "description": " Проект об отчётности\nпо деривативам. ",
+            "description": " Пространство об отчётности\nпо деривативам. ",
             "examples": ["Что сообщать в TR?", "", "2", "3", "4", "5", "6"]})]))
-        self.assertEqual(found, {"description": "Проект об отчётности по деривативам.",
+        self.assertEqual(found, {"description": "Пространство об отчётности по деривативам.",
                                  "examples": ["Что сообщать в TR?", "2", "3", "4", "5"]})
         asked = self.llm.requests[0][1]["content"]
-        self.assertIn("Проект: EMIR", asked)
+        self.assertIn("Пространство: EMIR", asked)
         self.assertIn("- Регламент EMIR (акт регулятора, ESMA, № 648/2012)", asked)
         self.assertIn("- Памятка (тип не указан)", asked)
         self.assertIn("- TR (также: репозитарий) — торговый репозитарий", asked)

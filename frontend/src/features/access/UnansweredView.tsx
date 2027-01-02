@@ -8,18 +8,18 @@ import ReplyForm from "./ReplyForm";
 import Markdown from "../../shared/markdown/Markdown";
 
 /**
- * Вкладка «Вопросы без ответа»: вопросы, которые пользователи проектов передали владельцам кнопкой
- * «Уточнить у владельца», — по всем проектам, где человек владелец. Сначала ранние: они ждут дольше
+ * Вкладка «Вопросы без ответа»: вопросы, которые пользователи пространств передали владельцам кнопкой
+ * «Уточнить у владельца», — по всем пространствам, где человек владелец. Сначала ранние: они ждут дольше
  * всех. У вопроса названо, кто спросил и что написал. Владелец отвечает сам — ответ становится
- * записью знаний проекта — или закрывает вопрос без ответа.
+ * записью знаний пространства — или закрывает вопрос без ответа.
  */
 export default function UnansweredView({
   onOpen,
   onChanged,
 }: {
-  /** Открывает вкладку проекта, к которому относится вопрос. */
-  onOpen: (projectId: number) => void;
-  /** Вопрос закрыт: число на вкладке и число записей проекта нужно перечитать. */
+  /** Открывает вкладку пространства, к которому относится вопрос. */
+  onOpen: (spaceId: number) => void;
+  /** Вопрос закрыт: число на вкладке и число записей пространства нужно перечитать. */
   onChanged: () => void;
 }) {
   const t = useT();
@@ -45,7 +45,7 @@ export default function UnansweredView({
     setBusy(q.id);
     setError(null);
     try {
-      await resolveUnanswered(q.project_id, q.id, resolution);
+      await resolveUnanswered(q.space_id, q.id, resolution);
       setQuestions((list) => (list ?? []).filter((other) => other.id !== q.id));
       onChanged();
     } catch (e) {
@@ -68,8 +68,8 @@ export default function UnansweredView({
             <li key={q.id} className="people-row unanswered-row">
               <div className="people-who">
                 <span className="people-meta">
-                  <button className="link-btn unanswered-project" onClick={() => onOpen(q.project_id)}>
-                    {q.project_name}
+                  <button className="link-btn unanswered-space" onClick={() => onOpen(q.space_id)}>
+                    {q.space_name}
                   </button>{" "}
                   · {formatDayTime(q.created_at)}
                 </span>

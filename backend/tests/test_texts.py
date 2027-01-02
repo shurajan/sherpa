@@ -13,7 +13,7 @@ from sherpa import texts
 from sherpa.api import errors as api_errors
 from sherpa.api.errors import ApiError
 from sherpa.api.sse import _sse
-from sherpa.errors import ProjectError
+from sherpa.errors import SpaceError
 from sherpa.ingest import context
 from sherpa.rag.agent import ToolProblem, parse_args
 from sherpa.texts import Joined, Text
@@ -133,13 +133,13 @@ class PickTests(unittest.TestCase):
 
 
 class ErrorTests(unittest.TestCase):
-    def test_project_error_keeps_russian_string(self):
-        error = ProjectError("project.no_name")
-        self.assertEqual(str(error), "Укажите название проекта")
-        self.assertEqual(error.text.render("en"), "Enter a project name")
+    def test_space_error_keeps_russian_string(self):
+        error = SpaceError("space.no_name")
+        self.assertEqual(str(error), "Укажите название пространства")
+        self.assertEqual(error.text.render("en"), "Enter a space name")
 
     def test_glossary_problems_are_translated(self):
-        with self.assertRaises(ProjectError) as ctx:
+        with self.assertRaises(SpaceError) as ctx:
             context.read_glossary("term,definition\n,пусто\nA,\n".encode())
         english = ctx.exception.text.render("en")
         self.assertIn("The glossary was not loaded", english)
@@ -158,7 +158,7 @@ class ErrorTests(unittest.TestCase):
         api_errors.install(app)
         cases = [
             (ApiError(404, "fragment.not_found"), 404, "The fragment was not found", "Фрагмент не найден"),
-            (ProjectError("glossary.no_terms"), 400, "The glossary has no terms", "В словаре нет ни одного термина"),
+            (SpaceError("glossary.no_terms"), 400, "The glossary has no terms", "В словаре нет ни одного термина"),
         ]
         for error, status, english, russian in cases:
             handler = app.exception_handlers[type(error)]

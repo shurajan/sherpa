@@ -141,6 +141,6 @@ def identity(claims: dict) -> dict:
     name = next((str(claims[field]).strip() for field in ("name", "preferred_username", "email")
                  if str(claims.get(field) or "").strip()), str(claims["sub"]))
     email = str(claims.get("email") or "").strip().lower() or None
-    # Адрес, который сервис входа прямо назвал неподтверждённым, приглашений в проекты не получает
+    # Адрес, который сервис входа прямо назвал неподтверждённым, приглашений в пространства не получает
     return {"issuer": claims["iss"], "subject": str(claims["sub"]), "name": name, "email": email,
             "email_verified": claims.get("email_verified") is not False}

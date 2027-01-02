@@ -49,7 +49,7 @@ class AccessTests(unittest.TestCase):
                 self.assertEqual(client.request(method, re.sub(r"\{\w+\}", "1", path)).status_code, 401)
 
     def test_refusal_is_in_the_request_language(self):
-        answer = browser().get("/api/projects", headers={"Accept-Language": "en"})
+        answer = browser().get("/api/spaces", headers={"Accept-Language": "en"})
         self.assertEqual(answer.json(), {"detail": "Sign in to continue"})
 
     def test_api_description_pages_are_off(self):

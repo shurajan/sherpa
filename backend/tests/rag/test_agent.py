@@ -107,7 +107,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual(result.unknown_citations, [99])
         self.assertEqual(result.seen_ids, [])               # в этом вопросе модель фрагментов не получала
 
-    def test_earlier_source_deleted_from_project_is_unknown(self):
+    def test_earlier_source_deleted_from_space_is_unknown(self):
         llm = FakeLLM(reply("Как сказано выше [#5]."))
         with patch.object(search, "fragments", return_value=[]):
             result, _ = self.run_agent(llm, earlier_sources=[5])
@@ -115,7 +115,7 @@ class RunTests(unittest.TestCase):
 
     def test_sources_of_last_answer_go_to_model_with_text(self):
         llm = FakeLLM(reply("Уточнение [#5]."))
-        by_id = lambda conn, project_id, ids: [row(i) for i in (7, 5) if i in ids]   # порядок базы произвольный
+        by_id = lambda conn, space_id, ids: [row(i) for i in (7, 5) if i in ids]   # порядок базы произвольный
         with patch.object(search, "fragments", side_effect=by_id), patch.object(search, "hybrid_search") as found:
             result, events = self.run_agent(llm, earlier_sources=[5, 7], recall=[5, 7, 5])
         found.assert_not_called()                           # уточнение дано без поиска
@@ -130,7 +130,7 @@ class RunTests(unittest.TestCase):
 
     def test_deleted_source_of_last_answer_is_named_as_unavailable(self):
         llm = FakeLLM(reply("Как и раньше [#6]."))
-        by_id = lambda conn, project_id, ids: [row(i) for i in ids if i == 5]
+        by_id = lambda conn, space_id, ids: [row(i) for i in ids if i == 5]
         with patch.object(search, "fragments", side_effect=by_id):
             result, _ = self.run_agent(llm, earlier_sources=[5, 6], recall=[5, 6])
         sent = llm.requests[0][-1]["content"]
@@ -148,7 +148,7 @@ class RunTests(unittest.TestCase):
     def test_recall_is_capped(self):
         llm = FakeLLM(reply("Ответ."))
         ids = list(range(1, agent.RECALL_LIMIT + 4))
-        with patch.object(search, "fragments", side_effect=lambda conn, project_id, wanted: [row(i) for i in wanted]):
+        with patch.object(search, "fragments", side_effect=lambda conn, space_id, wanted: [row(i) for i in wanted]):
             result, _ = self.run_agent(llm, recall=ids)
         self.assertEqual(result.seen_ids, ids[:agent.RECALL_LIMIT])
         self.assertNotIn("недоступны", llm.requests[0][-1]["content"])   # лишние не названы удалёнными
@@ -167,15 +167,15 @@ class RunTests(unittest.TestCase):
         self.assertEqual([data for kind, data in events if kind == "context"], [{"note": True, "terms": ["ОЦВ"]}])
         self.assertEqual((result.sources, result.seen_ids), ([], []))
 
-    def test_prompt_names_the_languages_of_project_documents(self):
+    def test_prompt_names_the_languages_of_space_documents(self):
         def prompt(languages):
             llm = FakeLLM(reply("Ответ."))
             with patch.object(search, "fragments", return_value=[]):
                 self.run_agent(llm, languages=languages)
             return llm.requests[0][0]["content"]
 
-        self.assertIn("Документы проекта — на русском. Запрос для поиска формулируй по-русски", prompt(["ru"]))
-        self.assertIn("Документы проекта — на английском. Запрос для поиска формулируй по-английски", prompt(["en"]))
+        self.assertIn("Документы пространства — на русском. Запрос для поиска формулируй по-русски", prompt(["ru"]))
+        self.assertIn("Документы пространства — на английском. Запрос для поиска формулируй по-английски", prompt(["en"]))
         mixed = prompt(["ru", "en"])
         self.assertIn("на русском и на английском", mixed)
         self.assertIn("поищи дважды", mixed)
@@ -190,7 +190,7 @@ class RunTests(unittest.TestCase):
         with patch.object(search, "fragments", return_value=[]):
             self.run_agent(llm, note="Мы — оператор обмена.", languages=["en"])
         content = llm.requests[0][0]["content"]
-        self.assertLess(content.index("Документы проекта — на английском"), content.index("Мы — оператор обмена."))
+        self.assertLess(content.index("Документы пространства — на английском"), content.index("Мы — оператор обмена."))
 
     def test_prompt_asks_for_the_language_of_the_question(self):
         self.assertIn("Отвечай на языке вопроса", agent.SYSTEM_PROMPT)

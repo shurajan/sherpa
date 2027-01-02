@@ -50,15 +50,15 @@ SYSTEM_PROMPT = """Ты — Sherpa, ассистент бизнес-аналит
 Диаграмму, которая уже есть во фрагменте, не перерисовывай и не переноси в ответ: сошлись на фрагмент — \
 пользователь откроет её по ссылке. Блок кода и диаграмма в счёт предложений из правила 6 не идут."""
 
-# Добавляется, когда в проекте есть записи «вопрос — ответ»: без них правило говорило бы об источнике,
+# Добавляется, когда в пространстве есть записи «вопрос — ответ»: без них правило говорило бы об источнике,
 # которого модель не встретит
-ANSWERS_RULES = """Среди источников есть «Вопросы и ответы проекта» — разъяснения владельцев проекта. \
+ANSWERS_RULES = """Среди источников есть «Вопросы и ответы пространства» — разъяснения владельцев пространства. \
 Это такой же источник, как пункт документа: отвечай по нему и ссылайся на него тем же [#номер]. \
 Если разъяснение расходится с документом, приведи оба и скажи, что из них новее: сравни дату разъяснения \
 с датой редакции документа. Если дата редакции у документа не указана, о том, что новее, не говори. \
 Сам между ними не выбирай."""
 
-CONTEXT_RULES = """Ниже — контекст команды: справка о проекте и термины её словаря. \
+CONTEXT_RULES = """Ниже — контекст команды: справка о пространстве и термины её словаря. \
 Он помогает понять вопрос и подобрать слова для поиска. Это не источник: не ссылайся на него, не цитируй \
 и не отвечай по нему по существу — ответ строится только на фрагментах документов. \
 В документах то же понятие может называться иначе, чем в вопросе: ищи по определению и синонимам. \
@@ -66,14 +66,14 @@ CONTEXT_RULES = """Ниже — контекст команды: справка 
 
 
 # Поиск по словам находит слова только того языка, на котором написан запрос; поиск по смыслу язык
-# переходит, но точный термин не вытянет. Поэтому модели сказано, на каком языке документы проекта.
+# переходит, но точный термин не вытянет. Поэтому модели сказано, на каком языке документы пространства.
 _SEARCH_LANGUAGE = "Поиск по словам находит слова только того языка, на котором написан запрос."
 LANGUAGE_RULES = {
-    ("ru",): "Документы проекта — на русском. Запрос для поиска формулируй по-русски, "
+    ("ru",): "Документы пространства — на русском. Запрос для поиска формулируй по-русски, "
              "даже если вопрос задан по-английски. " + _SEARCH_LANGUAGE,
-    ("en",): "Документы проекта — на английском. Запрос для поиска формулируй по-английски, "
+    ("en",): "Документы пространства — на английском. Запрос для поиска формулируй по-английски, "
              "даже если вопрос задан по-русски. " + _SEARCH_LANGUAGE,
-    ("en", "ru"): "Документы проекта — на русском и на английском. Запрос для поиска формулируй на языке документа, "
+    ("en", "ru"): "Документы пространства — на русском и на английском. Запрос для поиска формулируй на языке документа, "
                   "который ищешь. " + _SEARCH_LANGUAGE + " Если неясно, в документе на каком языке ответ, "
                   "поищи дважды: по-русски и по-английски.",
 }
@@ -91,8 +91,8 @@ def format_term(term: dict) -> str:
 
 def system_prompt(note: str | None = None, terms: list[dict] | None = None,
                   languages: list[str] | None = None, answers: bool = False) -> str:
-    """Системный промпт. За правилами идут языки документов проекта и контекст команды — то, что известно.
-    answers — в проекте есть записи «вопрос — ответ»."""
+    """Системный промпт. За правилами идут языки документов пространства и контекст команды — то, что известно.
+    answers — в пространстве есть записи «вопрос — ответ»."""
     parts = [SYSTEM_PROMPT]
     if answers:
         parts.append(ANSWERS_RULES)
@@ -102,7 +102,7 @@ def system_prompt(note: str | None = None, terms: list[dict] | None = None,
     if note or terms:
         parts.append(CONTEXT_RULES)
     if note:
-        parts.append(f"Справка о проекте:\n{note}")
+        parts.append(f"Справка о пространстве:\n{note}")
     if terms:
         parts.append("Термины команды, которые встретились в вопросе:\n" + "\n".join(f"- {format_term(t)}" for t in terms))
     return "\n\n".join(parts)
@@ -211,7 +211,7 @@ def with_recalled(question: str, rows: list[dict], missing: list[int]) -> str:
     """Вопрос вместе с источниками предыдущего ответа: уточнение можно дать по ним, не повторяя поиск.
 
     Источники идут в сообщении пользователя, а не отдельной ролью: так их принимает любой
-    OpenAI-совместимый API. missing — источники, которых в проекте уже нет.
+    OpenAI-совместимый API. missing — источники, которых в пространстве уже нет.
     """
     if not rows and not missing:
         return question
@@ -239,20 +239,20 @@ def _strip_thinking(text: str) -> str:
     return text.split("<think>", 1)[0].strip()
 
 
-def run(conn, llm, embed_client, project_id: int, question: str, history: list[dict] | None = None,
+def run(conn, llm, embed_client, space_id: int, question: str, history: list[dict] | None = None,
         on_event: Emit | None = None, earlier_sources: list[int] | None = None,
         recall: list[int] | None = None, note: str | None = None, terms: list[dict] | None = None,
         languages: list[str] | None = None, answers: bool = False) -> Result:
-    """Отвечает на вопрос по документам проекта project_id.
+    """Отвечает на вопрос по документам пространства space_id.
 
     earlier_sources — номера фрагментов, которые были проверенными источниками прошлых ответов диалога:
     на них модель вправе сослаться снова, не находя их заново.
     recall — источники последнего ответа: их текст модель получает вместе с вопросом. Текст берётся
-    из базы заново, поэтому модель видит только то, что есть в проекте сейчас.
-    note и terms — контекст команды: справка о проекте и термины словаря, найденные в вопросе.
+    из базы заново, поэтому модель видит только то, что есть в пространстве сейчас.
+    note и terms — контекст команды: справка о пространстве и термины словаря, найденные в вопросе.
     Они дополняют системный промпт и в проверке ссылок не участвуют.
-    languages — языки документов проекта: модель ищет на языке документа, а отвечает на языке вопроса.
-    answers — в проекте есть записи «вопрос — ответ»: модели сказано, как с ними обходиться.
+    languages — языки документов пространства: модель ищет на языке документа, а отвечает на языке вопроса.
+    answers — в пространстве есть записи «вопрос — ответ»: модели сказано, как с ними обходиться.
     """
     emit = on_event or (lambda kind, data: None)
     seen: dict[int, dict] = {}
@@ -264,11 +264,11 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
             if not query:
                 # Пустой запрос вернул бы случайные фрагменты: полнотекстовой части не по чему искать
                 raise ToolProblem("agent.empty_query")
-            rows = search.hybrid_search(conn, embed_client, project_id, query, args.get("doc_type"))
+            rows = search.hybrid_search(conn, embed_client, space_id, query, args.get("doc_type"))
         elif name == "open_section":
-            rows = search.open_section(conn, project_id, int(args.get("fragment_id", 0)))
+            rows = search.open_section(conn, space_id, int(args.get("fragment_id", 0)))
         elif name == "find_document":
-            docs = search.find_document(conn, project_id, str(args.get("text", "")))
+            docs = search.find_document(conn, space_id, str(args.get("text", "")))
             emit("documents", {"docs": docs})
             if not docs:
                 return "Документ не найден."
@@ -288,7 +288,7 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
         return "\n\n".join(search.format_fragment(r) for r in rows)
 
     wanted = list(dict.fromkeys(recall or ()))
-    found = {row["id"]: row for row in search.fragments(conn, project_id, wanted)}
+    found = {row["id"]: row for row in search.fragments(conn, space_id, wanted)}
     recalled = [found[i] for i in wanted if i in found][:RECALL_LIMIT]
     for row in recalled:
         seen[row["id"]] = row
@@ -356,11 +356,11 @@ def run(conn, llm, embed_client, project_id: int, question: str, history: list[d
 
     # Детерминированная проверка ссылок: каждая [#N] должна быть среди найденных фрагментов.
     # Модель вправе сослаться и на источник более раннего ответа, текста которого перед ней уже нет.
-    # Такой номер сверяется с базой: фрагмент должен по-прежнему существовать в этом проекте.
+    # Такой номер сверяется с базой: фрагмент должен по-прежнему существовать в этом пространстве.
     cited = cited_ids(answer)
     earlier = set(earlier_sources or ())
     recalled = [i for i in cited if i not in seen and i in earlier]
-    known = {**seen, **{row["id"]: row for row in search.fragments(conn, project_id, recalled)}}
+    known = {**seen, **{row["id"]: row for row in search.fragments(conn, space_id, recalled)}}
 
     return Result(
         answer=answer,

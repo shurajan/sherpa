@@ -4,8 +4,8 @@ import Catalog from "./features/catalog/Catalog";
 import { forgetOpenConversation } from "./features/chat/useChat";
 import { useFileDrop } from "./features/documents/useFileDrop";
 import UnansweredView from "./features/access/UnansweredView";
-import ProjectTabs, { PINNED_TAB, type Pinned, type TabStatus } from "./features/projects/ProjectTabs";
-import { useProjects } from "./features/projects/useProjects";
+import SpaceTabs, { PINNED_TAB, type Pinned, type TabStatus } from "./features/spaces/SpaceTabs";
+import { useSpaces } from "./features/spaces/useSpaces";
 import SettingsMenu from "./features/settings/SettingsMenu";
 import { useT } from "./i18n";
 import Icon from "./shared/Icon";
@@ -17,46 +17,46 @@ import Workspace, { type Prefill, type WorkspaceStatus } from "./Workspace";
 const NAV_KEY = "sherpa.nav";
 
 /**
- * Каркас: полоса вкладок — каталог, вопросы без ответа и открытые проекты — и под ней закреплённая
- * страница или рабочая область проекта. Области остальных вкладок остаются в документе скрытыми:
+ * Каркас: полоса вкладок — каталог, вопросы без ответа и открытые пространства — и под ней закреплённая
+ * страница или рабочая область пространства. Области остальных вкладок остаются в документе скрытыми:
  * их ответы и загрузки продолжаются.
  */
 export default function App() {
   const t = useT();
   const { info, error: infoError } = useInfo();
-  const projects = useProjects();
+  const spaces = useSpaces();
   const [navOpen, setNavOpen] = useState(
     () => window.matchMedia(NAV_AS_COLUMN).matches && localStorage.getItem(NAV_KEY) !== "closed",
   );
   const [creating, setCreating] = useState(false);
   const [status, setStatus] = useState<Record<number, TabStatus>>({});
-  // Выбрана закреплённая вкладка; без открытых проектов на экране каталог
+  // Выбрана закреплённая вкладка; без открытых пространств на экране каталог
   const [pinned, setPinned] = useState<Pinned | null>(null);
   const [prefill, setPrefill] = useState<Prefill | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
 
-  // Вопросы без ответа бывают только в проекте, открытом другим людям: вкладка есть у его владельцев.
-  // Проект могли снова закрыть от всех — ждущие вопросы остаются, и вкладка с ними
-  const owned = projects.projects.filter((p) => p.role === "owner");
+  // Вопросы без ответа бывают только в пространстве, открытом другим людям: вкладка есть у его владельцев.
+  // Пространство могли снова закрыть от всех — ждущие вопросы остаются, и вкладка с ними
+  const owned = spaces.spaces.filter((p) => p.role === "owner");
   const waiting = owned.reduce((sum, p) => sum + p.unanswered, 0);
   const unanswered = owned.some((p) => p.audience !== "private") || waiting > 0 ? waiting : null;
 
-  const page: Pinned | null = !projects.loaded
+  const page: Pinned | null = !spaces.loaded
     ? null
     : pinned === "unanswered" && unanswered !== null
       ? "unanswered"
-      : pinned !== null || projects.activeId === null
+      : pinned !== null || spaces.activeId === null
         ? "catalog"
         : null;
   const catalog = page === "catalog";
-  const shownId = page ? null : projects.activeId;
+  const shownId = page ? null : spaces.activeId;
   const shownRef = useRef(shownId);
   shownRef.current = shownId;
 
-  const loadError = infoError ?? projects.error;
-  const reload = projects.reload;
+  const loadError = infoError ?? spaces.error;
+  const reload = spaces.reload;
 
-  // Доступ к проекту и роль в нём меняют другие люди, а вопросы без ответа появляются, пока владелец
+  // Доступ к пространству и роль в нём меняют другие люди, а вопросы без ответа появляются, пока владелец
   // занят другим: список перечитывается, когда человек возвращается в окно и когда переходит на вкладку
   useEffect(() => {
     const refresh = () => void reload().catch(() => undefined);
@@ -65,7 +65,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (projects.loaded) void reload().catch(() => undefined);
+    if (spaces.loaded) void reload().catch(() => undefined);
   }, [page, shownId]);
 
   /** Сворачивает и разворачивает боковую панель. Запоминается только выбор на широком экране. */
@@ -92,20 +92,20 @@ export default function App() {
     setStatus(({ [id]: _, ...rest }) => rest);
   }
 
-  function openProject(id: number) {
-    projects.open(id);
+  function openSpace(id: number) {
+    spaces.open(id);
     setPinned(null);
     setOpenError(null);
     setStatus((all) => (all[id]?.unread ? { ...all, [id]: { ...all[id], unread: false } } : all));
   }
 
   /**
-   * Открывает проект из каталога. Каталог мог узнать о проекте раньше, чем список вкладок:
-   * проект открыли минуту назад — тогда список сначала перечитывается.
+   * Открывает пространство из каталога. Каталог мог узнать о пространстве раньше, чем список вкладок:
+   * пространство открыли минуту назад — тогда список сначала перечитывается.
    */
   async function openFromCatalog(id: number, question?: string) {
     try {
-      const known = projects.projects.some((p) => p.id === id) || (await reload()).some((p) => p.id === id);
+      const known = spaces.spaces.some((p) => p.id === id) || (await reload()).some((p) => p.id === id);
       if (!known) {
         setOpenError(t("catalog.gone"));
         return;
@@ -113,22 +113,22 @@ export default function App() {
     } catch {
       return; // сервер недоступен: об этом уже сказано вверху страницы
     }
-    openProject(id);
-    if (question) setPrefill({ projectId: id, text: question, stamp: Date.now() });
+    openSpace(id);
+    if (question) setPrefill({ spaceId: id, text: question, stamp: Date.now() });
   }
 
-  function closeProject(id: number) {
-    projects.close(id);
+  function closeSpace(id: number) {
+    spaces.close(id);
     forget(id);
   }
 
-  async function createProject(name: string) {
-    await projects.create(name);
+  async function createSpace(name: string) {
+    await spaces.create(name);
     setPinned(null);
   }
 
-  async function deleteProject(id: number) {
-    await projects.remove(id);
+  async function deleteSpace(id: number) {
+    await spaces.remove(id);
     forgetOpenConversation(id);
     forget(id);
   }
@@ -136,7 +136,7 @@ export default function App() {
   // В каталоге файлы принять некуда; слушаем окно, чтобы браузер не открыл брошенный файл сам
   const dragging = useFileDrop(() => undefined, catalog);
 
-  const uploading = projects.opened.find((p) => status[p.id]?.uploading);
+  const uploading = spaces.opened.find((p) => status[p.id]?.uploading);
 
   return (
     <div className="app">
@@ -154,29 +154,29 @@ export default function App() {
           </button>
           <span className="brand-name">Sherpa</span>
         </div>
-        <ProjectTabs
-          opened={projects.opened}
+        <SpaceTabs
+          opened={spaces.opened}
           activeId={shownId}
           pinned={page}
           unanswered={unanswered}
           status={status}
           creating={creating}
-          onSelect={openProject}
-          onClose={closeProject}
+          onSelect={openSpace}
+          onClose={closeSpace}
           onPinned={setPinned}
           onCreating={setCreating}
-          onCreate={createProject}
+          onCreate={createSpace}
         />
       </header>
 
-      {/* Единственное место для сообщений, не связанных с действием пользователя и с проектом */}
-      {(loadError || projects.lost.length > 0) && (
+      {/* Единственное место для сообщений, не связанных с действием пользователя и с пространством */}
+      {(loadError || spaces.lost.length > 0) && (
         <div className="banners">
           {loadError && <Notice>{t("app.server_down", { error: loadError })}</Notice>}
-          {projects.lost.map((name, i) => (
+          {spaces.lost.map((name, i) => (
             <Notice key={i} kind="warning">
               {t("app.lost", { name })}{" "}
-              <button className="link-btn" onClick={projects.dismissLost}>
+              <button className="link-btn" onClick={spaces.dismissLost}>
                 {t("action.hide")}
               </button>
             </Notice>
@@ -184,26 +184,26 @@ export default function App() {
         </div>
       )}
 
-      {projects.opened.map((p) => (
+      {spaces.opened.map((p) => (
         <Workspace
           key={p.id}
-          project={p}
+          space={p}
           info={info}
           active={p.id === shownId}
           navOpen={navOpen}
           uploadingElsewhere={uploading && uploading.id !== p.id ? uploading.name : null}
-          prefill={prefill?.projectId === p.id ? prefill : null}
+          prefill={prefill?.spaceId === p.id ? prefill : null}
           onLeaveNav={leaveNav}
           onStatus={report}
-          onRename={(name) => projects.rename(p.id, name)}
-          onDelete={() => deleteProject(p.id)}
-          reloadProjects={projects.reload}
+          onRename={(name) => spaces.rename(p.id, name)}
+          onDelete={() => deleteSpace(p.id)}
+          reloadSpaces={spaces.reload}
         />
       ))}
 
-      {/* Каталог не размонтируется, пока открыт проект: набранный запрос и найденное остаются.
+      {/* Каталог не размонтируется, пока открыто пространство: набранный запрос и найденное остаются.
           Вопросы без ответа читаются заново при каждом открытии вкладки */}
-      {projects.loaded && (
+      {spaces.loaded && (
         <div className="workspace" role="tabpanel" aria-labelledby={PINNED_TAB[page ?? "catalog"]} hidden={!page}>
           <aside className="sidebar" id={page ? "sidebar" : undefined} aria-label={t("settings.title")} hidden={!navOpen}>
             <div className="sidebar-list" />
@@ -226,12 +226,12 @@ export default function App() {
               onOpen={openFromCatalog}
             />
             {page === "unanswered" && (
-              <UnansweredView onOpen={openProject} onChanged={() => void reload().catch(() => undefined)} />
+              <UnansweredView onOpen={openSpace} onChanged={() => void reload().catch(() => undefined)} />
             )}
           </main>
           {dragging && (
             <div className="drop-overlay">
-              <div className="drop-card">{t("app.drop.no_project")}</div>
+              <div className="drop-card">{t("app.drop.no_space")}</div>
             </div>
           )}
         </div>

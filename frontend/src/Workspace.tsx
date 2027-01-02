@@ -10,18 +10,18 @@ import SourcePanel from "./features/chat/SourcePanel";
 import { useChat } from "./features/chat/useChat";
 import AnswersView from "./features/answers/AnswersView";
 import ContextView from "./features/context/ContextView";
-import { useProjectContext } from "./features/context/useProjectContext";
+import { useSpaceContext } from "./features/context/useSpaceContext";
 import AddDocuments from "./features/documents/AddDocuments";
 import DocumentsView from "./features/documents/DocumentsView";
 import UploadStatus from "./features/documents/UploadStatus";
 import { useDocuments } from "./features/documents/useDocuments";
 import { useFileDrop } from "./features/documents/useFileDrop";
-import type { ProjectInfo } from "./features/projects/api";
+import type { SpaceInfo } from "./features/spaces/api";
 import ModelView from "./features/models/ModelView";
-import ProjectBar, { OWNER_VIEWS, type ProjectView } from "./features/projects/ProjectBar";
-import ProjectMenu from "./features/projects/ProjectMenu";
-import ProjectPage from "./features/projects/ProjectPage";
-import { tabId } from "./features/projects/ProjectTabs";
+import SpaceBar, { OWNER_VIEWS, type SpaceView } from "./features/spaces/SpaceBar";
+import SpaceMenu from "./features/spaces/SpaceMenu";
+import SpacePage from "./features/spaces/SpacePage";
+import { tabId } from "./features/spaces/SpaceTabs";
 import SettingsMenu from "./features/settings/SettingsMenu";
 import { useT } from "./i18n";
 import Icon from "./shared/Icon";
@@ -33,20 +33,20 @@ export interface WorkspaceStatus {
   uploading: boolean;
 }
 
-/** Вопрос, который подставить в поле вопроса проекта: его принёс каталог или пример вопроса. */
+/** Вопрос, который подставить в поле вопроса пространства: его принёс каталог или пример вопроса. */
 export interface Prefill {
-  projectId: number;
+  spaceId: number;
   text: string;
   /** Отличает одну подстановку от другой с тем же текстом. */
   stamp: number;
 }
 
 /**
- * Рабочая область одной вкладки: диалоги проекта слева, диалог или страница проекта в центре, источник справа.
+ * Рабочая область одной вкладки: диалоги пространства слева, диалог или страница пространства в центре, источник справа.
  * У каждой вкладки своя область, и скрытая продолжает работать: ответ и загрузка идут, пока открыта другая.
  */
 export default function Workspace({
-  project,
+  space,
   info,
   active,
   navOpen,
@@ -56,45 +56,45 @@ export default function Workspace({
   onStatus,
   onRename,
   onDelete,
-  reloadProjects,
+  reloadSpaces,
 }: {
-  project: ProjectInfo;
+  space: SpaceInfo;
   /** Сведения о сервере; null — ещё не пришли. */
   info: Info | null;
   /** Вкладка на экране. */
   active: boolean;
   navOpen: boolean;
-  /** Название проекта в другой вкладке, куда сейчас загружаются документы. */
+  /** Название пространства в другой вкладке, куда сейчас загружаются документы. */
   uploadingElsewhere: string | null;
-  /** Вопрос из каталога для этого проекта. */
+  /** Вопрос из каталога для этого пространства. */
   prefill: Prefill | null;
   /** На узком экране боковая панель лежит поверх диалога: выбрав в ней что-то, её закрывают. */
   onLeaveNav: () => void;
-  onStatus: (projectId: number, status: WorkspaceStatus) => void;
+  onStatus: (spaceId: number, status: WorkspaceStatus) => void;
   onRename: (name: string) => Promise<void>;
   onDelete: () => Promise<void>;
-  reloadProjects: () => Promise<ProjectInfo[]>;
+  reloadSpaces: () => Promise<SpaceInfo[]>;
 }) {
   const t = useT();
   const formats = info?.formats ?? [];
-  const chat = useChat(project, active);
-  const documents = useDocuments(project, formats, reloadProjects, uploadingElsewhere);
-  const owner = project.role === "owner";
-  // Справку и словарь пользователю проекта сервер не отдаёт
-  const context = useProjectContext(owner ? project.id : null);
-  const access = useAccess(project);
-  const [view, setView] = useState<ProjectView>("chat");
+  const chat = useChat(space, active);
+  const documents = useDocuments(space, formats, reloadSpaces, uploadingElsewhere);
+  const owner = space.role === "owner";
+  // Справку и словарь пользователю пространства сервер не отдаёт
+  const context = useSpaceContext(owner ? space.id : null);
+  const access = useAccess(space);
+  const [view, setView] = useState<SpaceView>("chat");
   // Вопрос, подставленный примером; из каталога приходит свой, берётся более поздний
   const [example, setExample] = useState<Prefill | null>(null);
   const question = example && (!prefill || example.stamp > prefill.stamp) ? example : prefill;
-  // Пользователь проекта документы не добавляет, но окно слушаем: иначе браузер откроет брошенный файл сам
+  // Пользователь пространства документы не добавляет, но окно слушаем: иначе браузер откроет брошенный файл сам
   const dragging = useFileDrop(owner ? documents.add : () => undefined, active);
 
   useEffect(() => {
-    onStatus(project.id, { running: chat.running, uploading: documents.uploading });
-  }, [project.id, chat.running, documents.uploading, onStatus]);
+    onStatus(space.id, { running: chat.running, uploading: documents.uploading });
+  }, [space.id, chat.running, documents.uploading, onStatus]);
 
-  function openView(next: ProjectView) {
+  function openView(next: SpaceView) {
     chat.closeSource();
     setView(next);
   }
@@ -111,13 +111,13 @@ export default function Workspace({
   }, [prefill?.stamp]);
 
   function putExample(text: string) {
-    setExample({ projectId: project.id, text, stamp: Date.now() });
+    setExample({ spaceId: space.id, text, stamp: Date.now() });
     setView("chat");
   }
 
-  const embedMismatch = !!info && project.embed_model !== info.embed_model;
-  // Спрашивать можно и без документов, если в проекте есть записи «вопрос — ответ»
-  const empty = project.documents === 0 && project.answers === 0;
+  const embedMismatch = !!info && space.embed_model !== info.embed_model;
+  // Спрашивать можно и без документов, если в пространстве есть записи «вопрос — ответ»
+  const empty = space.documents === 0 && space.answers === 0;
   const fresh = chat.turns.length === 0 && !chat.loading;
   const conversation = chat.conversations.find((c) => c.id === chat.activeId);
   const sourceTurn = chat.openTurn !== null ? chat.turns[chat.openTurn] : null;
@@ -131,11 +131,11 @@ export default function Workspace({
         : terms > 0
           ? t("context.summary.glossary", { terms })
           : t("context.summary.none");
-  const audience = access.about?.audience ?? project.audience;
+  const audience = access.about?.audience ?? space.audience;
   const examples = access.about?.examples ?? [];
 
   return (
-    <div className="workspace" role="tabpanel" aria-labelledby={tabId(project.id)} hidden={!active}>
+    <div className="workspace" role="tabpanel" aria-labelledby={tabId(space.id)} hidden={!active}>
       <aside className="sidebar" id={active ? "sidebar" : undefined} aria-label={t("workspace.sidebar")} hidden={!navOpen}>
         <button
           className="nav-action"
@@ -175,17 +175,17 @@ export default function Workspace({
         {embedMismatch && info && (
           <div className="banners">
             <Notice kind="warning">
-              {t("workspace.embed_mismatch", { name: project.name, was: project.embed_model, now: info.embed_model })}
+              {t("workspace.embed_mismatch", { name: space.name, was: space.embed_model, now: info.embed_model })}
             </Notice>
           </div>
         )}
-        <ProjectBar
-          project={project}
+        <SpaceBar
+          space={space}
           view={view}
           dialog={conversation?.title ?? t("conversations.new")}
           onBack={() => setView("chat")}
         />
-        {/* Диалог не размонтируется, пока открыта страница проекта: набранный вопрос и место в диалоге сохраняются */}
+        {/* Диалог не размонтируется, пока открыта страница пространства: набранный вопрос и место в диалоге сохраняются */}
         <div className="chat-view" hidden={view !== "chat"}>
           <div className="chat-scroll">
             <div className="chat-inner">
@@ -205,7 +205,7 @@ export default function Workspace({
               {fresh && !empty && (
                 <div className="welcome">
                   <h2>{t("welcome.ask.title")}</h2>
-                  <p>{t("welcome.ask.text", { name: project.name })}</p>
+                  <p>{t("welcome.ask.text", { name: space.name })}</p>
                   {examples.length > 0 && (
                     <div className="examples" role="group" aria-label={t("access.examples.label")}>
                       {examples.map((text) => (
@@ -232,18 +232,18 @@ export default function Workspace({
           </div>
         </div>
         {view !== "chat" && allowed && (
-          <ProjectPage project={project}>
+          <SpacePage space={space}>
             {view === "model" ? (
-              <ModelView project={project} locked={chat.running} reloadProjects={reloadProjects} />
+              <ModelView space={space} locked={chat.running} reloadSpaces={reloadSpaces} />
             ) : view === "access" ? (
-              <AccessView project={project} access={access} reloadProjects={reloadProjects} />
+              <AccessView space={space} access={access} reloadSpaces={reloadSpaces} />
             ) : view === "about" ? (
-              <AboutView project={project} access={access} onExample={putExample} />
+              <AboutView space={space} access={access} onExample={putExample} />
             ) : view === "answers" ? (
-              <AnswersView project={project} days={info?.popularity_days ?? null} reloadProjects={reloadProjects} />
+              <AnswersView space={space} days={info?.popularity_days ?? null} reloadSpaces={reloadSpaces} />
             ) : view === "documents" ? (
               <DocumentsView
-                project={project}
+                space={space}
                 docs={documents.docs}
                 formats={formats}
                 readOnly={!owner}
@@ -268,10 +268,10 @@ export default function Workspace({
                 onDeleteGlossary={context.removeGlossary}
               />
             )}
-          </ProjectPage>
+          </SpacePage>
         )}
         <div className="chat-foot">
-          {/* Поле вопроса прячется, а не размонтируется: набранный вопрос переживает уход на страницу проекта */}
+          {/* Поле вопроса прячется, а не размонтируется: набранный вопрос переживает уход на страницу пространства */}
           <div className="composer-area" hidden={view !== "chat"}>
             {owner && documents.notice && <Notice kind="warning">{documents.notice}</Notice>}
             {owner && documents.upload && (
@@ -286,17 +286,17 @@ export default function Workspace({
               disabled={chat.running || chat.loading || empty}
               busy={chat.running}
               hint={empty ? t(owner ? "composer.no_documents" : "composer.no_documents_reader") : null}
-              model={project.model_title}
+              model={space.model_title}
               formats={formats}
               canAttach={!documents.uploading && formats.length > 0}
               onAttach={owner ? documents.add : null}
               prefill={question}
             />
-            {/* Пользователь проекта предупреждён до вопроса, а не после */}
+            {/* Пользователь пространства предупреждён до вопроса, а не после */}
             {!owner && <div className="composer-privacy">{t("composer.privacy")}</div>}
           </div>
-          <ProjectMenu
-            project={project}
+          <SpaceMenu
+            space={space}
             contextHint={contextHint}
             accessHint={t(
               audience === "private"
@@ -331,7 +331,7 @@ export default function Workspace({
 
       {dragging && (
         <div className="drop-overlay">
-          <div className="drop-card">{t(owner ? "drop.into_project" : "drop.owners_only", { name: project.name })}</div>
+          <div className="drop-card">{t(owner ? "drop.into_space" : "drop.owners_only", { name: space.name })}</div>
         </div>
       )}
     </div>

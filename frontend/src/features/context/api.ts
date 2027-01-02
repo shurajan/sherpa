@@ -7,8 +7,8 @@ export interface Term {
   definition: string;
 }
 
-/** Контекст команды в проекте: справка и словарь. Модель учитывает их, но не цитирует. */
-export interface ProjectContext {
+/** Контекст команды в пространстве: справка и словарь. Модель учитывает их, но не цитирует. */
+export interface SpaceContext {
   note: string | null;
   terms: Term[];
   /** Кто и когда менял справку и словарь; имя пусто, если человека в Sherpa больше нет. */
@@ -18,8 +18,8 @@ export interface ProjectContext {
   glossary_at: string | null;
 }
 
-export async function fetchContext(projectId: number): Promise<ProjectContext> {
-  return (await jsonOrThrow(await request(`/api/projects/${projectId}/context`))) as ProjectContext;
+export async function fetchContext(spaceId: number): Promise<SpaceContext> {
+  return (await jsonOrThrow(await request(`/api/spaces/${spaceId}/context`))) as SpaceContext;
 }
 
 async function putFile(url: string, file: File): Promise<unknown> {
@@ -28,20 +28,20 @@ async function putFile(url: string, file: File): Promise<unknown> {
   return jsonOrThrow(await request(url, { method: "PUT", body: form }));
 }
 
-/** Заменяет словарь проекта содержимым файла CSV. */
-export async function uploadGlossary(projectId: number, file: File): Promise<void> {
-  await putFile(`/api/projects/${projectId}/glossary`, file);
+/** Заменяет словарь пространства содержимым файла CSV. */
+export async function uploadGlossary(spaceId: number, file: File): Promise<void> {
+  await putFile(`/api/spaces/${spaceId}/glossary`, file);
 }
 
-export async function deleteGlossary(projectId: number): Promise<void> {
-  await jsonOrThrow(await request(`/api/projects/${projectId}/glossary`, { method: "DELETE" }));
+export async function deleteGlossary(spaceId: number): Promise<void> {
+  await jsonOrThrow(await request(`/api/spaces/${spaceId}/glossary`, { method: "DELETE" }));
 }
 
-/** Заменяет справку о проекте текстом из файла. */
-export async function uploadNote(projectId: number, file: File): Promise<void> {
-  await putFile(`/api/projects/${projectId}/note`, file);
+/** Заменяет справку о пространстве текстом из файла. */
+export async function uploadNote(spaceId: number, file: File): Promise<void> {
+  await putFile(`/api/spaces/${spaceId}/note`, file);
 }
 
-export async function deleteNote(projectId: number): Promise<void> {
-  await jsonOrThrow(await request(`/api/projects/${projectId}/note`, { method: "DELETE" }));
+export async function deleteNote(spaceId: number): Promise<void> {
+  await jsonOrThrow(await request(`/api/spaces/${spaceId}/note`, { method: "DELETE" }));
 }

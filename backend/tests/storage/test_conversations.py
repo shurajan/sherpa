@@ -1,7 +1,7 @@
 """Тесты названий диалогов. База не нужна."""
 import unittest
 
-from sherpa.errors import ProjectError
+from sherpa.errors import SpaceError
 from sherpa.storage import conversations
 
 
@@ -23,7 +23,7 @@ class TitleFromTests(unittest.TestCase):
 
     def test_clean_title(self):
         self.assertEqual(conversations.clean_title("  Лимиты   переводов \n"), "Лимиты переводов")
-        with self.assertRaises(ProjectError):
+        with self.assertRaises(SpaceError):
             conversations.clean_title("   ")
 
 

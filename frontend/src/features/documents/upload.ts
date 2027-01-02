@@ -1,4 +1,4 @@
-/** События добавления документов (POST /api/projects/{id}/documents). */
+/** События добавления документов (POST /api/spaces/{id}/documents). */
 export type UploadEvent =
   | { type: "file_start"; name: string; index: number; total: number }
   | { type: "embedding"; name: string; done: number; total: number }
@@ -19,9 +19,9 @@ export interface UploadItem {
   message: string | null;
 }
 
-/** Ход одной загрузки: показывается во вкладке «Документы» своего проекта. */
+/** Ход одной загрузки: показывается во вкладке «Документы» своего пространства. */
 export interface UploadState {
-  projectId: number;
+  spaceId: number;
   items: UploadItem[];
   active: boolean;
   notice: string | null;

@@ -1,11 +1,11 @@
 """Записи «вопрос — ответ» файлом (фича 23, этап 7): выгрузка в CSV и загрузка из него.
-Разбор файла проверяется без базы; перенос между проектами — на тестовой базе, см. tests.support.DbCase.
+Разбор файла проверяется без базы; перенос между пространствами — на тестовой базе, см. tests.support.DbCase.
 """
 import unittest
 from unittest.mock import patch
 
 from sherpa import config
-from sherpa.errors import ProjectError
+from sherpa.errors import SpaceError
 from sherpa.ingest import context as files
 from tests.support import DbCase
 
@@ -68,13 +68,13 @@ class FileTests(unittest.TestCase):
         for text, key in (("", "answers.file.empty"), ("\n \n", "answers.file.empty"),
                           ("term,definition\nA,b\n", "answers.file.no_columns"),
                           ("question\nМожно?\n", "answers.file.no_columns")):
-            with self.assertRaises(ProjectError) as refused:
+            with self.assertRaises(SpaceError) as refused:
                 read(text)
             self.assertEqual(refused.exception.text.key, key)
 
     def test_too_many_rows_are_refused(self):
         text = "question,answer\n" + "".join(f"Вопрос {i}?,Да.\n" for i in range(files.ANSWERS_FILE_MAX + 1))
-        with self.assertRaises(ProjectError) as refused:
+        with self.assertRaises(SpaceError) as refused:
             read(text)
         self.assertEqual(str(refused.exception.text),
                          "В файле записей: 501, а одним файлом загружается не больше 500. Разделите файл")
@@ -88,97 +88,97 @@ class TransferTests(DbCase):
 
     def setUp(self):
         super().setUp()
-        self.project = self.new_project(self.one, "Отчётность")
+        self.space = self.new_space(self.one, "Отчётность")
         for question, answer in ((QUESTION, TRICKY), ("Какая комиссия?", "Комиссия — 1 %.")):
-            saved = self.one.post(f"/api/projects/{self.project}/answers", json={"question": question, "answer": answer})
+            saved = self.one.post(f"/api/spaces/{self.space}/answers", json={"question": question, "answer": answer})
             self.assertEqual(saved.status_code, 200, saved.text)
 
-    def export(self, project: int | None = None, client=None):
-        return (client or self.one).get(f"/api/projects/{project or self.project}/answers/export")
+    def export(self, space: int | None = None, client=None):
+        return (client or self.one).get(f"/api/spaces/{space or self.space}/answers/export")
 
-    def load(self, project: int, raw: bytes | str, client=None):
+    def load(self, space: int, raw: bytes | str, client=None):
         raw = raw if isinstance(raw, bytes) else raw.encode()
-        return (client or self.one).post(f"/api/projects/{project}/answers/import", files={"file": ("a.csv", raw)})
+        return (client or self.one).post(f"/api/spaces/{space}/answers/import", files={"file": ("a.csv", raw)})
 
-    def pairs(self, project: int) -> list[tuple[str, str]]:
-        """Записи проекта от ранних к поздним."""
-        found = self.one.get(f"/api/projects/{project}/answers").json()
+    def pairs(self, space: int) -> list[tuple[str, str]]:
+        """Записи пространства от ранних к поздним."""
+        found = self.one.get(f"/api/spaces/{space}/answers").json()
         return [(e["question"], e["answer"]) for e in found][::-1]
 
     def test_export_is_a_file_with_every_entry_earliest_first(self):
         answer = self.export()
         self.assertEqual(answer.status_code, 200, answer.text)
         self.assertTrue(answer.headers["content-type"].startswith("text/csv"))
-        self.assertIn(f'filename="answers-{self.project}.csv"', answer.headers["content-disposition"])
+        self.assertIn(f'filename="answers-{self.space}.csv"', answer.headers["content-disposition"])
         rows, _, problems = read(answer.content)
-        self.assertEqual(([(r["question"], r["answer"]) for r in rows], problems), (self.pairs(self.project), []))
+        self.assertEqual(([(r["question"], r["answer"]) for r in rows], problems), (self.pairs(self.space), []))
         self.assertNotIn("user1", answer.content.decode("utf-8-sig"))   # кто писал записи, в файле нет
 
-    def test_exported_file_loads_into_a_new_project_without_loss(self):
-        target = self.new_project(self.one, "Отчётность, новая")
+    def test_exported_file_loads_into_a_new_space_without_loss(self):
+        target = self.new_space(self.one, "Отчётность, новая")
         report = self.load(target, self.export().content)
         self.assertEqual((report.status_code, report.json()),
                          (200, {"added": 2, "skipped": 0, "problems": [], "more_problems": 0}))
-        self.assertEqual(self.pairs(target), self.pairs(self.project))
-        summary = next(p for p in self.one.get("/api/projects").json() if p["id"] == target)
+        self.assertEqual(self.pairs(target), self.pairs(self.space))
+        summary = next(p for p in self.one.get("/api/spaces").json() if p["id"] == target)
         self.assertEqual((summary["answers"], summary["documents"]), (2, 0))
 
     def test_loaded_entries_are_found_like_written_ones(self):
         """У загруженной записи свой фрагмент с вектором вопроса и ответа и свой язык."""
-        target = self.new_project(self.one, "Новая")
+        target = self.new_space(self.one, "Новая")
         self.load(target, "question,answer\nWhen is the report due?,Within 30 days after the quarter ends.\n")
-        (entry,) = self.one.get(f"/api/projects/{target}/answers").json()
+        (entry,) = self.one.get(f"/api/spaces/{target}/answers").json()
         self.assertEqual((entry["lang"], entry["created_by"]), ("en", "user1"))
-        found = self.one.post(f"/api/projects/{target}/answers/similar",
+        found = self.one.post(f"/api/spaces/{target}/answers/similar",
                               json={"question": "Report deadline?", "answer": "30 days."}).json()
         self.assertEqual([e["id"] for e in found], [entry["id"]])
 
     def test_second_load_adds_nothing(self):
         raw = self.export().content
-        report = self.load(self.project, raw).json()
+        report = self.load(self.space, raw).json()
         self.assertEqual((report["added"], report["skipped"]), (0, 2))
         self.embedder.broken = True                              # векторы для повторов не считаются
-        self.assertEqual(self.load(self.project, raw).status_code, 200)
-        self.assertEqual(len(self.pairs(self.project)), 2)
+        self.assertEqual(self.load(self.space, raw).status_code, 200)
+        self.assertEqual(len(self.pairs(self.space)), 2)
 
     def test_entry_with_a_known_question_is_a_repeat_whatever_its_answer(self):
-        report = self.load(self.project, f"question,answer\n{QUESTION.upper()},Другой ответ.\nНовый вопрос?,Да.\n").json()
+        report = self.load(self.space, f"question,answer\n{QUESTION.upper()},Другой ответ.\nНовый вопрос?,Да.\n").json()
         self.assertEqual((report["added"], report["skipped"]), (1, 1))
-        self.assertEqual(self.pairs(self.project)[0], (QUESTION, TRICKY))   # прежняя запись не тронута
+        self.assertEqual(self.pairs(self.space)[0], (QUESTION, TRICKY))   # прежняя запись не тронута
 
     def test_bad_row_is_named_and_the_rest_is_loaded(self):
-        report = self.load(self.project, "question,answer\nБез ответа?,\nГодный вопрос?,Да.\n").json()
+        report = self.load(self.space, "question,answer\nБез ответа?,\nГодный вопрос?,Да.\n").json()
         self.assertEqual(report, {"added": 1, "skipped": 0, "problems": ["строка 2: нет ответа"], "more_problems": 0})
-        self.assertIn(("Годный вопрос?", "Да."), self.pairs(self.project))
+        self.assertIn(("Годный вопрос?", "Да."), self.pairs(self.space))
 
     def test_report_is_in_the_language_of_the_interface_and_not_endless(self):
         rows = "".join(f"Вопрос {i}?,\n" for i in range(25))
-        report = self.one.post(f"/api/projects/{self.project}/answers/import", headers={"Accept-Language": "en"},
+        report = self.one.post(f"/api/spaces/{self.space}/answers/import", headers={"Accept-Language": "en"},
                                files={"file": ("a.csv", f"question,answer\n{rows}".encode())}).json()
         self.assertEqual((report["problems"][0], len(report["problems"]), report["more_problems"]),
                          ("row 2: no answer", 20, 5))
 
     def test_refused_file_changes_nothing(self):
         for raw in ("", "term,definition\nA,b\n"):
-            self.assertEqual(self.load(self.project, raw).status_code, 400)
-        self.assertEqual(len(self.pairs(self.project)), 2)
+            self.assertEqual(self.load(self.space, raw).status_code, 400)
+        self.assertEqual(len(self.pairs(self.space)), 2)
 
     def test_embedding_failure_loads_nothing(self):
         self.embedder.broken = True
-        self.assertEqual(self.load(self.project, "question,answer\nПервый?,Да.\nВторой?,Нет.\n").status_code, 502)
-        self.assertEqual(len(self.pairs(self.project)), 2)
+        self.assertEqual(self.load(self.space, "question,answer\nПервый?,Да.\nВторой?,Нет.\n").status_code, 502)
+        self.assertEqual(len(self.pairs(self.space)), 2)
 
-    def test_project_of_another_embedding_model_takes_no_entries(self):
+    def test_space_of_another_embedding_model_takes_no_entries(self):
         with patch.object(config, "EMBED_MODEL", "other-model"):
-            refused = self.load(self.project, "question,answer\nНовый?,Да.\n")
+            refused = self.load(self.space, "question,answer\nНовый?,Да.\n")
             self.assertEqual(self.export().status_code, 200)     # выгрузить записи можно: так их и переносят
         self.assertEqual(refused.status_code, 400)
-        self.assertEqual(len(self.pairs(self.project)), 2)
+        self.assertEqual(len(self.pairs(self.space)), 2)
 
     def test_file_is_for_owners(self):
-        self.describe(self.one, self.project, "Правила отчётности")
-        self.add_document(self.project, "policy.md", "Отчёт направляется в срок до 30 дней.")
-        self.open_project(self.one, self.project)
+        self.describe(self.one, self.space, "Правила отчётности")
+        self.add_document(self.space, "policy.md", "Отчёт направляется в срок до 30 дней.")
+        self.open_space(self.one, self.space)
         self.assertEqual(self.export(client=self.two).status_code, REFUSED)
-        self.assertEqual(self.load(self.project, "question,answer\nЧужой?,Да.\n", self.two).status_code, REFUSED)
-        self.assertEqual(len(self.pairs(self.project)), 2)
+        self.assertEqual(self.load(self.space, "question,answer\nЧужой?,Да.\n", self.two).status_code, REFUSED)
+        self.assertEqual(len(self.pairs(self.space)), 2)

@@ -6,7 +6,7 @@ import Icon from "../../shared/Icon";
 import Menu from "../../shared/Menu";
 import Notice from "../../shared/Notice";
 import { sourceMeta, type Source } from "../../shared/source";
-import type { ProjectInfo } from "../projects/api";
+import type { SpaceInfo } from "../spaces/api";
 import AddDocuments from "./AddDocuments";
 import { fetchChunk, fetchDocChunks, type ChunkRef, type DocInfo } from "./api";
 import UploadCard from "./UploadCard";
@@ -30,11 +30,11 @@ function FragmentCard({ source }: { source: Source }) {
 const LANG: Record<string, Key> = { ru: "documents.lang.ru", en: "documents.lang.en" };
 
 /**
- * Документы проекта: добавление, ход загрузки, список и просмотр фрагментов.
- * Пользователь проекта видит тот же список, но без добавления и удаления.
+ * Документы пространства: добавление, ход загрузки, список и просмотр фрагментов.
+ * Пользователь пространства видит тот же список, но без добавления и удаления.
  */
 export default function DocumentsView({
-  project,
+  space,
   docs,
   formats,
   readOnly,
@@ -45,12 +45,12 @@ export default function DocumentsView({
   onDeleteDoc,
   onDismissUpload,
 }: {
-  project: ProjectInfo;
+  space: SpaceInfo;
   docs: DocInfo[];
   formats: string[];
-  /** Смотрит пользователь проекта: менять документы могут только владельцы. */
+  /** Смотрит пользователь пространства: менять документы могут только владельцы. */
   readOnly: boolean;
-  /** Загрузка в этот проект: идущая или только что законченная. */
+  /** Загрузка в это пространство: идущая или только что законченная. */
   upload: UploadState | null;
   /** Идёт какая-либо загрузка: вторую сервер не примет. */
   uploadBusy: boolean;
@@ -128,7 +128,7 @@ export default function DocumentsView({
       {docs.length === 0 && readOnly && <div className="muted-note">{t("documents.empty.reader")}</div>}
       {docs.length === 0 && !readOnly && !upload && (
         <div className="dropzone">
-          <strong>{t("documents.empty.title", { name: project.name })}</strong>
+          <strong>{t("documents.empty.title", { name: space.name })}</strong>
           <span>{t("documents.empty.text", { formats: formats.join(", ") })}</span>
         </div>
       )}

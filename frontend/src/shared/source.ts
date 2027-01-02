@@ -2,7 +2,7 @@ import { formatDate, t, type Key } from "../i18n";
 
 /**
  * Фрагмент документа с реквизитами: так его видят и источники ответа, и просмотр документа.
- * Источником бывает и запись «вопрос — ответ» проекта: у неё path — вопрос, text — ответ.
+ * Источником бывает и запись «вопрос — ответ» пространства: у неё path — вопрос, text — ответ.
  */
 export interface Source {
   id: number;
@@ -16,7 +16,7 @@ export interface Source {
   answer_id?: number;
   answer_kind?: string;
   answer_date?: string | null;
-  /** В сохранённом диалоге: фрагмента уже нет в проекте — документ изменён или удалён после ответа. */
+  /** В сохранённом диалоге: фрагмента уже нет в пространстве — документ изменён или удалён после ответа. */
   stale?: boolean;
 }
 
@@ -28,7 +28,7 @@ const TYPE_LABELS: Record<string, Key> = {
 };
 
 /** Тип служебного документа, фрагменты которого — записи «вопрос — ответ». */
-const ANSWERS_DOC = "project_answer";
+const ANSWERS_DOC = "space_answer";
 
 const ANSWER_KINDS: Record<string, Key> = {
   clarification: "source.answer.clarification",
@@ -39,7 +39,7 @@ export function isAnswer(s: { doc_type: string }): boolean {
   return s.doc_type === ANSWERS_DOC;
 }
 
-/** Название источника: у документа — его название, у записи — «Вопросы и ответы проекта». */
+/** Название источника: у документа — его название, у записи — «Вопросы и ответы пространства». */
 export function sourceTitle(s: { title: string; doc_type: string }): string {
   return isAnswer(s) ? t("source.answer.title") : s.title;
 }

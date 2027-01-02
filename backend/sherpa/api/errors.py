@@ -3,7 +3,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from .. import texts
-from ..errors import ProjectError
+from ..errors import SpaceError
 from ..texts import Text
 
 
@@ -27,6 +27,6 @@ def install(app: FastAPI) -> None:
     def api_error(request: Request, error: ApiError):
         return JSONResponse({"detail": error.text.render(language(request))}, status_code=error.status_code)
 
-    @app.exception_handler(ProjectError)
-    def project_error(request: Request, error: ProjectError):
+    @app.exception_handler(SpaceError)
+    def space_error(request: Request, error: SpaceError):
         return JSONResponse({"detail": error.text.render(language(request))}, status_code=400)

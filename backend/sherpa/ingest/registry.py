@@ -5,7 +5,7 @@ import unicodedata
 from datetime import date
 from pathlib import Path
 
-from ..errors import ProjectError
+from ..errors import SpaceError
 from . import language
 
 REGISTRY_FILE = "registry.csv"
@@ -27,7 +27,7 @@ def read_registry(text: str) -> dict[str, dict]:
     """
     reader = csv.DictReader(io.StringIO(text))
     if "file" not in (reader.fieldnames or []):
-        raise ProjectError("registry.no_file_column", file=REGISTRY_FILE)
+        raise SpaceError("registry.no_file_column", file=REGISTRY_FILE)
     rows: dict[str, dict] = {}
     for row in reader:
         def field(key: str) -> str:
@@ -38,18 +38,18 @@ def read_registry(text: str) -> dict[str, dict]:
             continue
         doc_type = field("doc_type") or "unknown"
         if doc_type not in DOC_TYPES:
-            raise ProjectError("registry.bad_type", file=REGISTRY_FILE, name=name, type=doc_type,
+            raise SpaceError("registry.bad_type", file=REGISTRY_FILE, name=name, type=doc_type,
                                allowed=", ".join(DOC_TYPES[:-1]))
         edition = None
         if field("edition_date"):
             try:
                 edition = date.fromisoformat(field("edition_date"))
             except ValueError:
-                raise ProjectError("registry.bad_date", file=REGISTRY_FILE, name=name,
+                raise SpaceError("registry.bad_date", file=REGISTRY_FILE, name=name,
                                    date=field("edition_date")) from None
         lang = field("lang").lower() or None
         if lang and lang not in language.LANGUAGES:
-            raise ProjectError("registry.bad_lang", file=REGISTRY_FILE, name=name, lang=field("lang"),
+            raise SpaceError("registry.bad_lang", file=REGISTRY_FILE, name=name, lang=field("lang"),
                                allowed=", ".join(language.LANGUAGES))
         rows[name] = {
             "title": field("title") or None,

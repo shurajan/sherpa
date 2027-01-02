@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sherpa.errors import ProjectError
+from sherpa.errors import SpaceError
 from sherpa.ingest import context
 
 
@@ -39,16 +39,16 @@ class ReadGlossaryTests(unittest.TestCase):
         self.assertEqual(rows[0]["synonyms"], ["обменник"])
 
     def test_missing_term_column(self):
-        with self.assertRaises(ProjectError) as ctx:
+        with self.assertRaises(SpaceError) as ctx:
             glossary("name,definition\nОЦВ,оператор\n")
         self.assertIn("term", str(ctx.exception))
 
     def test_only_term_column(self):
-        with self.assertRaises(ProjectError):
+        with self.assertRaises(SpaceError):
             glossary("term\nОЦВ\n")
 
     def test_problems_are_reported_with_line_numbers_and_nothing_is_accepted(self):
-        with self.assertRaises(ProjectError) as ctx:
+        with self.assertRaises(SpaceError) as ctx:
             glossary("term,synonyms,definition\nОЦВ,,оператор\n,,без термина\nоцв,,повтор\nПустой,,\n")
         message = str(ctx.exception)
         self.assertIn("строка 3: не указан термин", message)
@@ -56,17 +56,17 @@ class ReadGlossaryTests(unittest.TestCase):
         self.assertIn("строка 5", message)
 
     def test_many_problems_are_summarized(self):
-        with self.assertRaises(ProjectError) as ctx:
+        with self.assertRaises(SpaceError) as ctx:
             glossary("term,definition\n" + ",x\n" * 8)
         self.assertIn("и ещё 3", str(ctx.exception))
 
     def test_too_long_definition(self):
-        with self.assertRaises(ProjectError):
+        with self.assertRaises(SpaceError):
             glossary("term,definition\nОЦВ," + "я" * (context.DEFINITION_MAX_CHARS + 1) + "\n")
 
     def test_empty_file_and_header_only(self):
         for text in ("", "\n\n", "term,definition\n"):
-            with self.subTest(text=text), self.assertRaises(ProjectError):
+            with self.subTest(text=text), self.assertRaises(SpaceError):
                 glossary(text)
 
 
@@ -85,15 +85,15 @@ class ReadNoteTests(unittest.TestCase):
         self.assertEqual(self.note("about.txt", "Мы — банк".encode("cp1251")), "Мы — банк")
 
     def test_unsupported_format(self):
-        with self.assertRaises(ProjectError):
+        with self.assertRaises(SpaceError):
             self.note("about.csv", b"x")
 
     def test_empty(self):
-        with self.assertRaises(ProjectError):
+        with self.assertRaises(SpaceError):
             self.note("about.md", b" \n ")
 
     def test_too_long_is_rejected_not_cut(self):
-        with self.assertRaises(ProjectError) as ctx:
+        with self.assertRaises(SpaceError) as ctx:
             self.note("about.md", ("я" * (context.NOTE_MAX_CHARS + 1)).encode())
         self.assertIn(str(context.NOTE_MAX_CHARS + 1), str(ctx.exception))
 

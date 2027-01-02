@@ -1,31 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api/http";
 import { t } from "../../i18n";
-import type { ProjectInfo } from "../projects/api";
+import type { SpaceInfo } from "../spaces/api";
 import { deleteDocument, fetchDocuments, uploadDocuments, type DocInfo } from "./api";
 import { pickDocuments, type Picked } from "./files";
 import { applyUploadEvent, type UploadState } from "./upload";
 
 /**
- * Документы открытого проекта и загрузка новых.
- * reloadProjects перечитывает список проектов: счётчики в нём меняются после каждого документа.
- * uploadingElsewhere — название проекта в другой вкладке, куда сейчас идёт загрузка: сервер принимает
+ * Документы открытого пространства и загрузка новых.
+ * reloadSpaces перечитывает список пространств: счётчики в нём меняются после каждого документа.
+ * uploadingElsewhere — название пространства в другой вкладке, куда сейчас идёт загрузка: сервер принимает
  * только одну загрузку за раз.
  */
 export function useDocuments(
-  project: ProjectInfo | null,
+  space: SpaceInfo | null,
   formats: string[],
-  reloadProjects: () => Promise<ProjectInfo[]>,
+  reloadSpaces: () => Promise<SpaceInfo[]>,
   uploadingElsewhere: string | null,
 ) {
-  const projectId = project?.id ?? null;
+  const spaceId = space?.id ?? null;
   const [docs, setDocs] = useState<DocInfo[]>([]);
   const [upload, setUpload] = useState<UploadState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // Файлы пытались добавить, пока шла загрузка в другой вкладке: сообщение об этом уходит вместе с той загрузкой
   const [waiting, setWaiting] = useState(false);
   const openRef = useRef<number | null>(null);
-  openRef.current = projectId;
+  openRef.current = spaceId;
 
   // Та загрузка закончилась — ждать больше нечего; следующая загрузка в другой вкладке сообщение не вернёт
   useEffect(() => {
@@ -34,25 +34,25 @@ export function useDocuments(
 
   useEffect(() => {
     setDocs([]);
-    if (projectId === null) return;
+    if (spaceId === null) return;
     let stale = false;
-    fetchDocuments(projectId)
+    fetchDocuments(spaceId)
       .then((d) => !stale && setDocs(d))
       .catch((e) => !stale && setNotice(errorText(e)));
     return () => {
       stale = true;
     };
-  }, [projectId]);
+  }, [spaceId]);
 
   async function refresh() {
-    const list = await reloadProjects();
+    const list = await reloadSpaces();
     const id = openRef.current;
     if (id !== null && list.some((p) => p.id === id)) setDocs(await fetchDocuments(id));
   }
 
   async function run(target: number, picked: Picked) {
     const update = (change: (u: UploadState) => UploadState) =>
-      setUpload((u) => (u && u.projectId === target ? change(u) : u));
+      setUpload((u) => (u && u.spaceId === target ? change(u) : u));
     let finished = false;
     try {
       await uploadDocuments(target, picked.registry ? [...picked.docs, picked.registry] : picked.docs, (ev) => {
@@ -70,7 +70,7 @@ export function useDocuments(
 
   /** Отбирает документы из файлов и сразу начинает загрузку. Возвращает true, если она началась. */
   function add(files: File[]): boolean {
-    if (!project || formats.length === 0) return false;
+    if (!space || formats.length === 0) return false;
     if (uploadingElsewhere !== null) {
       setWaiting(true);
       return false;
@@ -87,7 +87,7 @@ export function useDocuments(
     }
     setNotice(picked.ignored > 0 ? t("upload.skipped", { count: picked.ignored }) : null);
     setUpload({
-      projectId: project.id,
+      spaceId: space.id,
       active: true,
       notice: null,
       error: null,
@@ -100,7 +100,7 @@ export function useDocuments(
         message: null,
       })),
     });
-    void run(project.id, picked);
+    void run(space.id, picked);
     return true;
   }
 
@@ -111,9 +111,9 @@ export function useDocuments(
 
   return {
     docs,
-    /** Загрузка в открытый проект: идущая или только что законченная. */
-    upload: upload && upload.projectId === projectId ? upload : null,
-    /** Идёт загрузка в этот проект. */
+    /** Загрузка в открытое пространство: идущая или только что законченная. */
+    upload: upload && upload.spaceId === spaceId ? upload : null,
+    /** Идёт загрузка в это пространство. */
     uploading: !!upload?.active,
     notice:
       waiting && uploadingElsewhere !== null

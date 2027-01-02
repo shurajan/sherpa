@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorText } from "../../api/http";
-import type { ProjectInfo } from "../projects/api";
+import type { SpaceInfo } from "../spaces/api";
 import { fetchAbout, fetchAccess, type About, type Member } from "./api";
 
 /**
- * Сведения о проекте: описание, владельцы и доступ. Владельцу — ещё люди проекта.
- * Перечитывается, когда у человека меняется роль или у проекта — доступ.
+ * Сведения о пространстве: описание, владельцы и доступ. Владельцу — ещё люди пространства.
+ * Перечитывается, когда у человека меняется роль или у пространства — доступ.
  */
-export function useAccess(project: ProjectInfo) {
-  const owner = project.role === "owner";
+export function useAccess(space: SpaceInfo) {
+  const owner = space.role === "owner";
   const [about, setAbout] = useState<About | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -19,13 +19,13 @@ export function useAccess(project: ProjectInfo) {
     const mine = ++request.current;
     try {
       if (owner) {
-        const access = await fetchAccess(project.id);
+        const access = await fetchAccess(space.id);
         if (mine !== request.current) return;
         const { members: people, ...rest } = access;
         setAbout(rest);
         setMembers(people);
       } else {
-        const found = await fetchAbout(project.id);
+        const found = await fetchAbout(space.id);
         if (mine !== request.current) return;
         setAbout(found);
         setMembers([]);
@@ -34,11 +34,11 @@ export function useAccess(project: ProjectInfo) {
     } catch (e) {
       if (mine === request.current) setError(errorText(e));
     }
-  }, [project.id, owner]);
+  }, [space.id, owner]);
 
   useEffect(() => {
     void reload();
-  }, [reload, project.audience]);
+  }, [reload, space.audience]);
 
   return { about, members, error, reload, setAbout, setMembers };
 }

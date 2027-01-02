@@ -140,7 +140,7 @@ def evaluate(question: Question, outcome: Outcome) -> Verdict:
         quality["no_diagram"] = not any(lang == "mermaid" for lang, _ in code_blocks(answer))
     queries = [q for q in search_queries(outcome.tool_calls) if q.strip()]
     if question.search_language and queries:
-        # Достаточно одного запроса на языке документа: в смешанном проекте модель вправе искать дважды
+        # Достаточно одного запроса на языке документа: в смешанном пространстве модель вправе искать дважды
         quality["search_language"] = any(language.detect(q) == question.search_language for q in queries)
     return Verdict(must, quality)
 

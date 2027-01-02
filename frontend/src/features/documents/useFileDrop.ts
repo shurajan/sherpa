@@ -3,7 +3,7 @@ import { filesFromDrop } from "./files";
 
 /**
  * Перетаскивание файлов и папок в любое место окна. Возвращает true, пока файлы держат над окном.
- * enabled — слушать ли окно: файлы принимает только активная вкладка проекта.
+ * enabled — слушать ли окно: файлы принимает только активная вкладка пространства.
  */
 export function useFileDrop(onFiles: (files: File[]) => void, enabled: boolean): boolean {
   const [dragging, setDragging] = useState(false);

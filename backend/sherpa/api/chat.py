@@ -1,13 +1,13 @@
-"""Маршруты чата: вопрос по документам проекта и оценка ответа."""
+"""Маршруты чата: вопрос по документам пространства и оценка ответа."""
 from fastapi import APIRouter, Depends, Request
 
 from .. import config
-from ..errors import ProjectError
+from ..errors import SpaceError
 from ..events import Emit
 from ..rag import agent
 from ..storage import context, conversations, documents, query_log
 from .auth import current_user
-from .deps import connect, db, project_or_404
+from .deps import connect, db, space_or_404
 from .errors import ApiError, language
 from .schemas import AskRequest, ChatRequest, conversation_json, source_json
 from .sse import stream
@@ -35,15 +35,15 @@ def source_ids(turns: list[dict]) -> list[int]:
 
 
 def ask_agent(conn, catalog, embedder, current: dict, question: str, past: list[dict], emit: Emit | None = None):
-    """Один ответ агента на вопрос в проекте current: что ответила модель, какая и с каким контекстом
+    """Один ответ агента на вопрос в пространстве current: что ответила модель, какая и с каким контекстом
     команды. past — прошлые ходы диалога, которые модель видит. Ничего не сохраняет: журнал и диалог
     ведёт вызывающий."""
-    # Спрашивать можно и в проекте без документов, если в нём есть записи «вопрос — ответ»
+    # Спрашивать можно и в пространстве без документов, если в нём есть записи «вопрос — ответ»
     if current["chunks"] + current["answers"] == 0:
-        raise ProjectError("project.no_documents")
+        raise SpaceError("space.no_documents")
     if current["embed_model"] != config.EMBED_MODEL:
-        raise ProjectError("project.embed_mismatch_chat", was=current["embed_model"], now=config.EMBED_MODEL)
-    # Модель проекта читается с каждым вопросом: смена действует сразу, в том числе посреди диалога
+        raise SpaceError("space.embed_mismatch_chat", was=current["embed_model"], now=config.EMBED_MODEL)
+    # Модель пространства читается с каждым вопросом: смена действует сразу, в том числе посреди диалога
     model = catalog.resolve(current["llm_model"])
     # Термины ищутся в вопросе и в прошлых вопросах, которые видит модель: уточнение вроде
     # «а для них?» само термина не содержит
@@ -69,13 +69,13 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
     def work(emit: Emit) -> None:
         conn = connect()
         try:
-            current = project_or_404(conn, req.project_id, user)
+            current = space_or_404(conn, req.space_id, user)
             conversation_id = req.conversation_id
             past: list[dict] = []
             if conversation_id is not None:
                 found = conversations.get(conn, conversation_id, user["id"])
-                if found is None or found["project_id"] != current["id"]:
-                    raise ProjectError("conversation.not_found_ask")
+                if found is None or found["space_id"] != current["id"]:
+                    raise SpaceError("conversation.not_found_ask")
                 past = conversations.turns(conn, conversation_id, last=HISTORY_TURNS)
 
             result, model, note, terms = ask_agent(conn, catalog, embedder, current, question, past, emit)
@@ -85,13 +85,13 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
                 conversation_id = conversations.create(conn, current["id"], user["id"],
                                                        conversations.title_from(question))
             elif not conversations.touch(conn, conversation_id, user["id"]):
-                raise ProjectError("conversation.deleted_meanwhile")
+                raise SpaceError("conversation.deleted_meanwhile")
             sources = [source_json(r) for r in result.sources]
             log_id = query_log.add(conn, user["id"], model.id, current["name"], question,
                                    result.tool_calls, result.seen_ids, result.answer, conversation_id, sources,
                                    result.unknown_citations,
                                    {"note": note, "terms": terms} if note or terms else None,
-                                   project_id=current["id"])
+                                   space_id=current["id"])
             saved = conversations.get(conn, conversation_id, user["id"])
             conn.commit()
             emit("done", {
@@ -110,7 +110,7 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
 
 @router.post("/ask")
 def ask_owner(req: AskRequest, user: dict = Depends(current_user)):
-    """«Уточнить у владельца»: человек передаёт свой вопрос владельцам проекта. Это единственный путь
+    """«Уточнить у владельца»: человек передаёт свой вопрос владельцам пространства. Это единственный путь
     вопроса к ним; передать можно один раз."""
     with db() as conn:
         if not query_log.ask(conn, req.log_id, user["id"], (req.text or "").strip() or None):

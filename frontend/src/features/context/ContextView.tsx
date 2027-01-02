@@ -4,7 +4,7 @@ import Confirm from "../../shared/Confirm";
 import FileButton from "../../shared/FileButton";
 import Notice from "../../shared/Notice";
 import { changedLabel } from "../access/AccessView";
-import type { ProjectContext, Term } from "./api";
+import type { SpaceContext, Term } from "./api";
 
 /** Часть контекста: заголовок, пояснение, кнопки загрузки и удаления с подтверждением, содержимое. */
 function Section({
@@ -74,7 +74,7 @@ function Section({
   );
 }
 
-/** Вкладка «Контекст»: справка о проекте и словарь команды. Оба загружаются файлом и заменяются целиком. */
+/** Вкладка «Контекст»: справка о пространстве и словарь команды. Оба загружаются файлом и заменяются целиком. */
 export default function ContextView({
   formats,
   note,
@@ -90,7 +90,7 @@ export default function ContextView({
   formats: string[];
   note: string | null;
   terms: Term[];
-  changes: ProjectContext;
+  changes: SpaceContext;
   busy: boolean;
   error: string | null;
   onNote: (file: File) => void;

@@ -1,21 +1,21 @@
 import { json, jsonOrThrow, request } from "../../api/http";
-import type { ProjectInfo } from "../projects/api";
+import type { SpaceInfo } from "../spaces/api";
 
-/** Модель каталога глазами проекта: что это за модель и сколько её ответов в этом проекте люди передали владельцам. */
+/** Модель каталога глазами пространства: что это за модель и сколько её ответов в этом пространстве люди передали владельцам. */
 export interface ModelChoice {
   id: string;
   title: string;
   description: string;
   answers: number;
-  /** Сколько ответов модели люди передали владельцам проекта. */
+  /** Сколько ответов модели люди передали владельцам пространства. */
   asked: number;
 }
 
-export interface ProjectModels {
-  /** Модель, которая отвечает в проекте сейчас. */
+export interface SpaceModels {
+  /** Модель, которая отвечает в пространстве сейчас. */
   current: string;
   default: string;
-  /** Проект выбирал модель, которой в каталоге больше нет: её идентификатор. */
+  /** Пространство выбирало модель, которой в каталоге больше нет: её идентификатор. */
   lost: string | null;
   models: ModelChoice[];
 }
@@ -27,16 +27,16 @@ export interface ModelCheck {
   problem: string | null;
 }
 
-export async function fetchProjectModels(projectId: number): Promise<ProjectModels> {
-  return (await jsonOrThrow(await request(`/api/projects/${projectId}/models`))) as ProjectModels;
+export async function fetchSpaceModels(spaceId: number): Promise<SpaceModels> {
+  return (await jsonOrThrow(await request(`/api/spaces/${spaceId}/models`))) as SpaceModels;
 }
 
-export async function chooseModel(projectId: number, model: string): Promise<ProjectInfo> {
-  return (await jsonOrThrow(await request(`/api/projects/${projectId}/model`, json("PUT", { model })))) as ProjectInfo;
+export async function chooseModel(spaceId: number, model: string): Promise<SpaceInfo> {
+  return (await jsonOrThrow(await request(`/api/spaces/${spaceId}/model`, json("PUT", { model })))) as SpaceInfo;
 }
 
-export async function checkModel(projectId: number, model: string): Promise<ModelCheck> {
+export async function checkModel(spaceId: number, model: string): Promise<ModelCheck> {
   return (await jsonOrThrow(
-    await request(`/api/projects/${projectId}/model/check`, json("POST", { model })),
+    await request(`/api/spaces/${spaceId}/model/check`, json("POST", { model })),
   )) as ModelCheck;
 }

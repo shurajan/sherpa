@@ -4,7 +4,7 @@ import time
 from openai import OpenAI, RateLimitError
 
 from . import config
-from .errors import ProjectError
+from .errors import SpaceError
 
 # Облачные API ограничивают частоту запросов (429): ретраи с паузами переживают минутное окно лимита
 MAX_RETRIES = 8
@@ -46,7 +46,7 @@ def embed(client: OpenAI, texts: list[str], on_batch=None, on_wait=None) -> list
         batch = texts[i:i + 16]
         resp = rate_limit_retry(client.embeddings.create, model=config.EMBED_MODEL, input=batch, on_wait=on_wait)
         if len(resp.data) != len(batch):
-            raise ProjectError("llm.vector_count", got=len(resp.data), sent=len(batch))
+            raise SpaceError("llm.vector_count", got=len(resp.data), sent=len(batch))
         vectors.extend(item.embedding for item in resp.data)
         if on_batch is not None:
             on_batch(len(batch))

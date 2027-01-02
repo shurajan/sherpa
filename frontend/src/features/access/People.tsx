@@ -6,7 +6,7 @@ import Icon from "../../shared/Icon";
 import Menu from "../../shared/Menu";
 import Notice from "../../shared/Notice";
 import Segmented from "../../shared/Segmented";
-import type { ProjectInfo, Role } from "../projects/api";
+import type { SpaceInfo, Role } from "../spaces/api";
 import { addPerson, changeRole, removePerson, type Member } from "./api";
 import PersonPicker, { type Picked } from "./PersonPicker";
 
@@ -14,15 +14,15 @@ import PersonPicker, { type Picked } from "./PersonPicker";
 type Parting = { member: Member; action: "leave" | "step_down" };
 
 /**
- * Люди проекта: владельцы и названные пользователи. Любой владелец добавляет человека, меняет роль
+ * Люди пространства: владельцы и названные пользователи. Любой владелец добавляет человека, меняет роль
  * и убирает его. Последнего владельца нельзя ни убрать, ни сделать пользователем.
  */
 export default function People({
-  project,
+  space,
   members,
   onChanged,
 }: {
-  project: ProjectInfo;
+  space: SpaceInfo;
   members: Member[];
   /** Состав изменился; me — изменение коснулось самого человека: его роль или доступ могли пропасть. */
   onChanged: (members: Member[], me: boolean) => void;
@@ -33,7 +33,7 @@ export default function People({
   const [error, setError] = useState<string | null>(null);
   const [parting, setParting] = useState<Parting | null>(null);
 
-  // Приглашённый, который ещё не входил, проектом распоряжаться не может: владельцем он не считается
+  // Приглашённый, который ещё не входил, пространством распоряжаться не может: владельцем он не считается
   const owners = members.filter((m) => m.role === "owner" && !m.pending).length;
 
   async function change(action: () => Promise<Member[]>, me: boolean): Promise<boolean> {
@@ -50,12 +50,12 @@ export default function People({
     }
   }
 
-  const add = (who: Picked) => change(() => addPerson(project.id, who, role), false);
+  const add = (who: Picked) => change(() => addPerson(space.id, who, role), false);
 
   /** Подтверждение показывает ошибку само: рядом с кнопкой. */
   async function part({ member, action }: Parting) {
     const next =
-      action === "leave" ? await removePerson(project.id, member.id) : await changeRole(project.id, member.id, "user");
+      action === "leave" ? await removePerson(space.id, member.id) : await changeRole(space.id, member.id, "user");
     setParting(null);
     onChanged(next, true);
   }
@@ -66,7 +66,7 @@ export default function People({
         <PersonPicker disabled={busy} exclude={members.flatMap((m) => m.user_id ?? [])} onPick={add} />
         <Segmented
           label={t("access.role")}
-          name={`role-${project.id}`}
+          name={`role-${space.id}`}
           options={[
             { value: "user", label: t("role.user") },
             { value: "owner", label: t("role.owner") },
@@ -111,12 +111,12 @@ export default function People({
                         onSelect: () =>
                           m.me
                             ? setParting({ member: m, action: "step_down" })
-                            : void change(() => changeRole(project.id, m.id, "user"), false),
+                            : void change(() => changeRole(space.id, m.id, "user"), false),
                       }
                     : {
                         key: "role",
                         label: t("access.people.make_owner"),
-                        onSelect: () => void change(() => changeRole(project.id, m.id, "owner"), false),
+                        onSelect: () => void change(() => changeRole(space.id, m.id, "owner"), false),
                       },
                   {
                     key: "remove",
@@ -127,7 +127,7 @@ export default function People({
                     onSelect: () =>
                       m.me
                         ? setParting({ member: m, action: "leave" })
-                        : void change(() => removePerson(project.id, m.id), false),
+                        : void change(() => removePerson(space.id, m.id), false),
                   },
                 ]}
               />
@@ -139,7 +139,7 @@ export default function People({
                   onCancel={() => setParting(null)}
                 >
                   {t(parting.action === "leave" ? "access.people.leave_confirm" : "access.people.step_down_confirm", {
-                    name: project.name,
+                    name: space.name,
                   })}
                 </Confirm>
               )}
