@@ -153,5 +153,50 @@ class DraftTests(unittest.TestCase):
             self.assertIsNone(self.draft(answer))
 
 
+class ExtendTests(unittest.TestCase):
+    """Сверка описания с документами: модель дополняет описание, которое от них отстало."""
+    DOCS = DraftTests.DOCS + [{"title": "FinfraG", "doc_type": "law", "issuer": "FINMA", "number": None}]
+    WAS = "Пространство об отчётности по EMIR."
+
+    def extend(self, answer, examples=("Что сообщать в TR?",)):
+        self.llm = FakeLLM(answer)
+        return advisor.extend(self.llm, "EMIR", self.WAS, list(examples), self.DOCS, DraftTests.TERMS, None)
+
+    def test_model_sees_the_description_and_the_documents(self):
+        self.extend(reply(tool_calls=[call("propose", {"changed": False, "description": self.WAS, "examples": []})]))
+        system, asked = (m["content"] for m in self.llm.requests[0][:2])
+        self.assertIn("Текст владельца сохрани", system)
+        self.assertIn(f"Нынешнее описание:\n{self.WAS}", asked)
+        self.assertIn("- Что сообщать в TR?", asked)
+        self.assertIn("- FinfraG (закон, FINMA)", asked)
+        self.assertLess(asked.index("Нынешнее описание"), asked.index("Документы:"))
+
+    def test_addition_is_returned(self):
+        found = self.extend(reply(tool_calls=[call("propose", {
+            "changed": True, "description": self.WAS + "\nА также по швейцарскому FinfraG.",
+            "examples": ["Что сообщать в TR?", "Кто отчитывается по FinfraG?"]})]))
+        self.assertEqual(found, {"description": self.WAS + " А также по швейцарскому FinfraG.",
+                                 "examples": ["Что сообщать в TR?", "Кто отчитывается по FinfraG?"], "changed": True})
+
+    def test_owner_examples_stay_first(self):
+        found = self.extend(reply(tool_calls=[call("propose", {
+            "changed": True, "description": "Новый текст.", "examples": ["Новый?", "Свой 2?", "Ещё?", "И ещё?", "Шестой?"]})]),
+            examples=("Свой 1?", "Свой 2?"))
+        self.assertEqual(found["examples"], ["Свой 1?", "Свой 2?", "Новый?", "Ещё?", "И ещё?"])
+
+    def test_description_that_covers_the_documents_stays(self):
+        same = {"description": self.WAS, "examples": ["Что сообщать в TR?"], "changed": False}
+        # Модель сказала «менять нечего» — её текст не берётся, даже если она его всё же переписала
+        self.assertEqual(self.extend(reply(tool_calls=[call("propose", {
+            "changed": False, "description": "Совсем другой текст.", "examples": []})])), same)
+        # Модель сказала «дополнила», а текст прежний — дополнения нет
+        self.assertEqual(self.extend(reply(tool_calls=[call("propose", {
+            "changed": True, "description": f" {self.WAS} ", "examples": ["Новый?"]})])), same)
+
+    def test_no_usable_answer(self):
+        for answer in (reply("Не знаю."), reply(tool_calls=[call("propose", {"changed": True, "description": ""})])):
+            self.assertIsNone(self.extend(answer))
+
+
 if __name__ == "__main__":
     unittest.main()

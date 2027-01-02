@@ -113,5 +113,31 @@ class SpaceModelTests(DbCase):
         self.choose("second")
         self.llm.replies.append(reply(tool_calls=[call("propose", {"description": "О сроках отчётности.",
                                                                    "examples": ["Какой срок?"]})]))
-        self.assertEqual(self.one.post(f"/api/spaces/{self.space}/about/draft").status_code, 200)
+        answer = self.one.post(f"/api/spaces/{self.space}/about/draft")
+        self.assertEqual((answer.status_code, answer.json()["changed"]), (200, True), answer.text)
         self.assertEqual(self.llm.models, ["fake-second"])
+
+    def test_written_description_is_checked_against_the_documents(self):
+        was = {"description": "О сроках отчётности.", "examples": ["Какой срок?"]}
+        self.llm.replies.append(reply(tool_calls=[call("propose", {
+            "changed": True, "description": "О сроках отчётности. И о швейцарском FinfraG.",
+            "examples": ["Какой срок?", "Кто отчитывается по FinfraG?"]})]))
+        found = self.one.post(f"/api/spaces/{self.space}/about/draft", json=was).json()
+        self.assertEqual(found, {"description": "О сроках отчётности. И о швейцарском FinfraG.",
+                                 "examples": ["Какой срок?", "Кто отчитывается по FinfraG?"], "changed": True})
+        self.assertIn("Нынешнее описание:\nО сроках отчётности.", self.llm.requests[-1][1]["content"])
+        # Ничего не сохранено: дополнение — черновик в полях владельца
+        self.assertEqual(self.one.get(f"/api/spaces/{self.space}/about").json()["description"], "")
+        # Описание покрывает документы — возвращается как было
+        self.llm.replies.append(reply(tool_calls=[call("propose", {"changed": False, "description": "x", "examples": []})]))
+        self.assertEqual(self.one.post(f"/api/spaces/{self.space}/about/draft", json=was).json(), {**was, "changed": False})
+
+    def test_documents_added_after_the_description_are_counted(self):
+        about = lambda: self.one.get(f"/api/spaces/{self.space}/about").json()
+        self.assertEqual(about()["new_documents"], 0)          # описания нет — отставать нечему
+        self.one.put(f"/api/spaces/{self.space}/about", json={"description": "О сроках отчётности.", "examples": []})
+        self.assertEqual(about()["new_documents"], 0)
+        self.add_document(self.space, "finfrag.md", "Отчёт по FinfraG направляется в торговый репозиторий.")
+        self.assertEqual(about()["new_documents"], 1)
+        self.one.put(f"/api/spaces/{self.space}/about", json={"description": "О сроках отчётности.", "examples": []})
+        self.assertEqual(about()["new_documents"], 0)          # сохранение описания снимает напоминание

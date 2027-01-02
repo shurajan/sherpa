@@ -4,6 +4,7 @@ import Confirm from "../../shared/Confirm";
 import NameInput from "../../shared/NameInput";
 import Notice from "../../shared/Notice";
 import type { SpaceInfo } from "../spaces/api";
+import { Check, Description } from "./AboutEdit";
 import type { AccessState } from "./useAccess";
 
 /** Сколько людей и вопросов было в пространстве: «24 человека, 310 вопросов за месяц». */
@@ -19,8 +20,8 @@ export function usageLabel(t: ReturnType<typeof useT>, people: number, questions
 
 /**
  * Страница «О пространстве»: описание, примеры вопросов и владельцы. Пользователю пространства она говорит,
- * что из его вопросов увидят владельцы. Владелец видит её такой же, какой её видят пользователи, а внизу —
- * управление пространством: переименовать и удалить. Описание и примеры он правит в разделе «Доступ».
+ * что из его вопросов увидят владельцы. Владелец правит описание и примеры прямо здесь — там же, где их
+ * читают, — и проверяет, находит ли каталог пространство; внизу — управление: переименовать и удалить.
  */
 export default function AboutView({
   space,
@@ -53,8 +54,15 @@ export default function AboutView({
 
   return (
     <div className="context">
-      <p className="about-text">{about.description || t("about.no_description")}</p>
-      {about.examples.length > 0 && (
+      {owner ? (
+        <>
+          <Description space={space} about={about} onSaved={access.setAbout} />
+          <Check space={space} />
+        </>
+      ) : (
+        <p className="about-text">{about.description || t("about.no_description")}</p>
+      )}
+      {!owner && about.examples.length > 0 && (
         <section className="context-section">
           <h2 className="context-title">{t("access.examples.label")}</h2>
           <div className="examples">

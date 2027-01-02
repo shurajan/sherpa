@@ -85,6 +85,23 @@ DRAFT_PROMPT = """Ты помогаешь владельцу пространс�
 
 Ответ дай вызовом propose."""
 
+EXTEND_PROMPT = """Ты помогаешь владельцу пространства с документами держать описание для каталога верным. \
+По описанию коллеги находят пространство и решают, задавать ли в нём вопрос. Документы в пространстве \
+прибавляются, и описание от них отстаёт.
+
+Ниже — нынешнее описание, примеры вопросов, список документов и словарь. Сверь описание с документами.
+
+1. Описание называет темы всех документов — верни его без изменений и поставь changed = false.
+2. В пространстве есть документы, о которых описание молчит, — другая тема, другой регулятор, другая \
+страна — допиши недостающее и поставь changed = true. Текст владельца сохрани: не переписывай его заново \
+и не сокращай, добавь 1–3 предложения о том, чего не хватает. Назови термины, сокращения, названия органов \
+и документов, которыми люди спрашивают. В примеры вопросов добавь вопросы по этим документам; всего \
+примеров не больше пяти.
+3. Опирайся только на список документов и словарь: не выдумывай того, чего в них нет.
+4. Пиши на языке описания.
+
+Ответ дай вызовом propose."""
+
 COMPOSE_PROMPT = """Ты помогаешь владельцу пространства с документами ответить на вопрос сотрудника. \
 Ответ владельца станет записью «вопрос — ответ»: её увидят все пользователи пространства, и ассистент \
 будет на неё ссылаться.
@@ -114,6 +131,25 @@ COMPOSE_TOOLS = [
                     "answer": {"type": "string", "description": "Набросок ответа по фрагментам или пустая строка"},
                 },
                 "required": ["question", "answer"],
+            },
+        },
+    },
+]
+
+EXTEND_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "propose",
+            "description": "Вернуть описание пространства: прежнее или дополненное.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "changed": {"type": "boolean", "description": "Описание пришлось дополнить"},
+                    "description": {"type": "string", "description": "Описание целиком: текст владельца и дополнение"},
+                    "examples": {"type": "array", "items": {"type": "string"}, "description": "До пяти примеров вопросов"},
+                },
+                "required": ["changed", "description", "examples"],
             },
         },
     },
@@ -260,8 +296,8 @@ def clean_draft(args: dict) -> dict | None:
     return {"description": description, "examples": [e for e in examples if e][:MAX_EXAMPLES]}
 
 
-def draft(llm, name: str, documents: list[dict], terms: list[dict], note: str | None) -> dict | None:
-    """Черновик описания пространства по названиям и реквизитам документов и по словарю. None — модель не справилась."""
+def _space_lines(name: str, documents: list[dict], terms: list[dict], note: str | None) -> list[str]:
+    """Что модель знает о пространстве, когда пишет или сверяет описание: документы, словарь, справка."""
     lines = [f"Пространство: {name}", "", "Документы:"]
     for d in documents[:DRAFT_DOCUMENTS]:
         details = [TYPE_LABELS.get(d["doc_type"], d["doc_type"])]
@@ -276,16 +312,46 @@ def draft(llm, name: str, documents: list[dict], terms: list[dict], note: str | 
         lines += ["", "Словарь команды:"] + [f"- {format_term(t)}" for t in terms[:DRAFT_TERMS]]
     if note:
         lines += ["", f"Справка о пространстве:\n{note}"]
-    messages = [{"role": "system", "content": DRAFT_PROMPT}, {"role": "user", "content": "\n".join(lines)}]
-    msg = _ask(llm, messages, DRAFT_TOOLS).choices[0].message
+    return lines
+
+
+def _proposed(llm, prompt: str, tools: list[dict], lines: list[str]) -> dict | None:
+    """Что модель передала вызовом propose или текстом в виде JSON. None — ничего разборчивого."""
+    messages = [{"role": "system", "content": prompt}, {"role": "user", "content": "\n".join(lines)}]
+    msg = _ask(llm, messages, tools).choices[0].message
     for tc in msg.tool_calls or []:
         if tc.function.name == "propose":
             try:
-                return clean_draft(parse_args(tc.function.arguments))
+                return parse_args(tc.function.arguments)
             except ToolProblem:
                 return None
-    args = _from_text(msg.content)
+    return _from_text(msg.content)
+
+
+def draft(llm, name: str, documents: list[dict], terms: list[dict], note: str | None) -> dict | None:
+    """Черновик описания пространства по названиям и реквизитам документов и по словарю. None — модель не справилась."""
+    args = _proposed(llm, DRAFT_PROMPT, DRAFT_TOOLS, _space_lines(name, documents, terms, note))
     return clean_draft(args) if args else None
+
+
+def extend(llm, name: str, description: str, examples: list[str], documents: list[dict], terms: list[dict],
+           note: str | None) -> dict | None:
+    """Сверяет нынешнее описание с документами: changed — описание их не покрывало, и модель его дополнила.
+    Описание покрывает документы — возвращается как было. None — модель не справилась."""
+    lines = [f"Нынешнее описание:\n{description}", ""]
+    if examples:
+        lines += ["Примеры вопросов:"] + [f"- {e}" for e in examples] + [""]
+    args = _proposed(llm, EXTEND_PROMPT, EXTEND_TOOLS, lines + _space_lines(name, documents, terms, note))
+    found = clean_draft(args) if args else None
+    if found is None:
+        return None
+    # Слову changed верим, только если текст и правда другой: модель могла вернуть прежний
+    same = " ".join(description.split())
+    if args.get("changed") is False or found["description"] == same:
+        return {"description": description, "examples": examples, "changed": False}
+    # Примеры владельца остаются первыми: дополнение их не вытесняет
+    added = [e for e in found["examples"] if e not in examples]
+    return {"description": found["description"], "examples": (examples + added)[:MAX_EXAMPLES], "changed": True}
 
 
 def clean_composed(args: dict) -> dict | None:

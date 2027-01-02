@@ -440,5 +440,10 @@
   "composer.personal.hint": "Sherpa takes this into account in each of your questions. Click to change. {text}",
   "answer.personal": "with your context",
   "answer.personal.hint": "The answer takes your context into account: {text}",
-  "about.manage": "Manage the space"
+  "about.manage": "Manage the space",
+  "access.extend": "Extend the description",
+  "access.extend.busy": "Checking the description against the documents…",
+  "access.extend.done": "The model extended the description from the documents. Check it and save.",
+  "access.extend.same": "The description covers the documents of the space: nothing to add.",
+  "access.stale": "Documents added to the space since the description was saved: {count}. “Extend the description” checks it against the documents and suggests what is missing. If the description is right, save it as it is."
 }

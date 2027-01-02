@@ -17,7 +17,7 @@ class OpeningTests(DbCase):
         space = self.new_space(self.one, "Правила")
         refused = self.one.put(f"/api/spaces/{space}/audience", json={"audience": "all"})
         self.assertEqual(refused.status_code, 400)
-        self.assertIn("сохраните описание", refused.json()["detail"])
+        self.assertIn("сохраните его описание в разделе «О пространстве»", refused.json()["detail"])
         self.describe(self.one, space, "Правила отчётности")
         refused = self.one.put(f"/api/spaces/{space}/audience", json={"audience": "all"})
         self.assertIn("хотя бы один документ", refused.json()["detail"])

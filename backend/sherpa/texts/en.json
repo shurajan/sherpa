@@ -69,7 +69,7 @@
   "auth.required": "Sign in to continue",
   "auth.cross_site": "The request from another site was rejected",
   "space.owners_only": "Only a space owner can do this",
-  "access.needs_description": "To share the space, save a description first: people find the space in the catalog by it",
+  "access.needs_description": "To share the space, save its description in “About the space” first: people find the space in the catalog by it",
   "access.needs_documents": "To share the space, add at least one document",
   "access.description_required": "A shared space must have a description. To remove the description, make the space private first.",
   "people.not_found": "The person was not found",

@@ -110,6 +110,12 @@ class AboutRequest(BaseModel):
     examples: list[Annotated[str, Field(max_length=300)]] = Field(default_factory=list, max_length=5)
 
 
+class DraftRequest(BaseModel):
+    """Описание и примеры из полей владельца: модель сверит их с документами. Пустое описание — черновик с нуля."""
+    description: str = Field(default="", max_length=2000)
+    examples: list[Annotated[str, Field(max_length=300)]] = Field(default_factory=list, max_length=20)
+
+
 class AudienceRequest(BaseModel):
     audience: Literal["private", "listed", "all"]
 

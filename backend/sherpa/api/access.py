@@ -17,7 +17,7 @@ from .auth import current_user
 from .catalog import match_json
 from .deps import db, owned_or_403, space_or_404
 from .errors import ApiError
-from .schemas import AboutRequest, AudienceRequest, PersonRequest, RoleRequest, iso
+from .schemas import AboutRequest, AudienceRequest, DraftRequest, PersonRequest, RoleRequest, iso
 
 log = logging.getLogger("sherpa.catalog")
 
@@ -37,6 +37,8 @@ def about_json(conn, space: dict) -> dict:
         "about_at": iso(about["about_at"]),
         # Найдётся ли пространство по смыслу: вектор описания посчитан нынешней моделью эмбеддингов
         "by_meaning": about["by_meaning"],
+        # Сколько документов добавлено после того, как описание сохранили: оно могло от них отстать
+        "new_documents": spaces.documents_since(conn, space["id"], about["about_at"]) if about["description"] else 0,
         "owners": people.owners(conn, space["id"]),
         "people": used["people"] if used else 0,
         "questions": used["questions"] if used else 0,
@@ -101,8 +103,12 @@ def set_audience(space_id: int, req: AudienceRequest, user: dict = Depends(curre
 
 
 @router.post("/spaces/{space_id}/about/draft")
-def draft_about(space_id: int, request: Request, user: dict = Depends(current_user)):
-    """Черновик описания от модели — по названиям и реквизитам документов и по словарю. Ничего не сохраняет."""
+def draft_about(space_id: int, request: Request, req: DraftRequest | None = None, user: dict = Depends(current_user)):
+    """Черновик описания от модели — по названиям и реквизитам документов и по словарю. Ничего не сохраняет.
+    Описание уже есть — модель сверяет его с документами и дополняет, если оно их не покрывает:
+    changed говорит, пришлось ли дополнять."""
+    written = " ".join(req.description.split()) if req else ""
+    examples = [e.strip() for e in req.examples if e.strip()] if req else []
     with db() as conn:
         current = owned_or_403(conn, space_id, user)
         docs = documents.list_for_space(conn, space_id)
@@ -110,7 +116,12 @@ def draft_about(space_id: int, request: Request, user: dict = Depends(current_us
             raise SpaceError("draft.no_documents")
         terms, note = context.terms(conn, space_id), context.note(conn, space_id)
     try:
-        found = advisor.draft(request.app.state.models.bound(current["llm_model"]), current["name"], docs, terms, note)
+        llm = request.app.state.models.bound(current["llm_model"])
+        if written:
+            found = advisor.extend(llm, current["name"], req.description.strip(), examples, docs, terms, note)
+        else:
+            found = advisor.draft(llm, current["name"], docs, terms, note)
+            found = {**found, "changed": True} if found else None
     except Exception as e:
         log.warning("description draft failed: %s", e)
         found = None

@@ -12,6 +12,8 @@ export interface About {
   about_at: string | null;
   /** Описание находится и по смыслу; false — только по словам, пока его не сохранят заново. */
   by_meaning: boolean;
+  /** Сколько документов добавлено после того, как описание сохранили: оно могло от них отстать. */
+  new_documents: number;
   owners: string[];
   people: number;
   questions: number;
@@ -84,11 +86,20 @@ export async function setAudience(spaceId: number, audience: Audience): Promise<
   return (await jsonOrThrow(await request(`${base(spaceId)}/audience`, json("PUT", { audience })))) as About;
 }
 
-/** Черновик описания от модели. Ничего не сохраняет. */
-export async function draftAbout(spaceId: number): Promise<{ description: string; examples: string[] }> {
-  return (await jsonOrThrow(await request(`${base(spaceId)}/about/draft`, { method: "POST" }))) as {
+/**
+ * Черновик описания от модели. Ничего не сохраняет. Описание в полях уже есть — модель сверяет его
+ * с документами и дополняет, если оно их не покрывает: changed говорит, пришлось ли дополнять.
+ */
+export async function draftAbout(
+  spaceId: number,
+  description: string,
+  examples: string[],
+): Promise<{ description: string; examples: string[]; changed: boolean }> {
+  const body = json("POST", { description, examples });
+  return (await jsonOrThrow(await request(`${base(spaceId)}/about/draft`, body))) as {
     description: string;
     examples: string[];
+    changed: boolean;
   };
 }
 

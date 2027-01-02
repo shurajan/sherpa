@@ -99,6 +99,15 @@ def split_examples(text: str) -> list[str]:
     return [line for line in text.split("\n") if line]
 
 
+def documents_since(conn, space_id: int, moment) -> int:
+    """Сколько документов добавлено в пространство после этого момента; момента нет — ноль."""
+    if moment is None:
+        return 0
+    row = conn.execute("SELECT count(*) AS n FROM documents WHERE space_id = %s AND added_at > %s AND doc_type <> 'space_answer'",
+                       (space_id, moment)).fetchone()
+    return row["n"]
+
+
 def about(conn, space_id: int) -> dict:
     """Описание пространства для каталога: текст, примеры вопросов, кому открыто, кто и когда менял."""
     row = conn.execute(
