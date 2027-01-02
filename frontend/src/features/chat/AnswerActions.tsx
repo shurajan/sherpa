@@ -64,6 +64,11 @@ export default function AnswerActions({
             {t("steps.title")}
           </button>
         )}
+        {turn.answer && turn.personal && (
+          <span className="answer-personal" title={t("answer.personal.hint", { text: turn.personal })}>
+            {t("answer.personal")}
+          </span>
+        )}
         {turn.answer && turn.model && (
           <span className="answer-model" title={t("answer.model", { model: turn.model })}>
             {shortModel(turn.model)}

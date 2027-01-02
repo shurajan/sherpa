@@ -669,6 +669,26 @@ summary:focus-visible {
   background: var(--color-hover-veil);
 }
 
+/* Разделы пространства — верхняя часть боковой панели, над диалогами: значок, название, значение справа */
+.space-sections {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 var(--space-2);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.space-sections .nav-action {
+  white-space: nowrap;
+}
+
+/* Строка, которая только сообщает: модель пространства у его пользователя */
+.nav-fact {
+  cursor: default;
+}
+
 .sidebar-list {
   flex: 1;
   min-height: 0;
@@ -703,7 +723,8 @@ summary:focus-visible {
 
 /* Выбранное в боковой панели: поверхность на её фоне и тонкая рамка — различимо без цвета */
 .nav-row.active,
-.nav-action[aria-current="true"] {
+.nav-action[aria-current="true"],
+.nav-action[aria-current="page"] {
   background: var(--color-surface);
   box-shadow: 0 0 0 1px var(--color-border);
 }
@@ -1352,6 +1373,10 @@ button.cite:hover,
   padding: 0 var(--space-10) var(--space-5);
 }
 
+.chat-foot[hidden] {
+  display: none;
+}
+
 .chat-foot > * {
   max-width: var(--layout-content-width);
   margin-left: auto;
@@ -1366,7 +1391,7 @@ button.cite:hover,
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
-  padding: var(--space-5) var(--space-5) var(--space-4);
+  padding: var(--space-5);
 }
 
 /* Рамку фокуса несёт всё поле: у самого текста её нет */
@@ -1375,30 +1400,68 @@ button.cite:hover,
   box-shadow: 0 0 0 1px var(--color-accent);
 }
 
+/* Текст вопроса и кнопка отправки в одной строке: в поле больше ничего нет */
+.composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-5);
+}
+
 .composer-box textarea {
-  display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   border: none;
   outline: none;
   background: none;
-  padding: var(--space-1) var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-3);
   resize: none;
   max-height: 200px;
 }
 
-.composer-row {
+/* Личный контекст над текстом вопроса: человек видит, что учитывается, там, где спрашивает */
+.composer-personal {
   display: flex;
   align-items: center;
-  gap: var(--space-5);
+  gap: var(--space-3);
+  max-width: 100%;
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  padding: var(--space-1) var(--space-4);
+  font-size: var(--font-size-caption);
+  color: var(--color-accent-strong);
 }
 
-.composer-model {
+.composer-personal .icon {
+  flex: none;
+}
+
+.composer-personal-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Строка под полем вопроса у пользователя пространства: кто видит диалог и ссылка «Спросить владельца» */
+.composer-under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-4);
+  padding: 0 var(--space-2);
   font-size: var(--font-size-caption);
   color: var(--color-text-muted);
+}
+
+.composer-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  font-size: var(--font-size-caption);
 }
 
 .send-btn {
@@ -1418,50 +1481,6 @@ button.cite:hover,
 
 .send-btn:hover:not(:disabled) {
   background: var(--color-accent-strong);
-}
-
-/* Строка под полем вопроса: пространство и меню его настроек */
-.space-foot-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-5);
-  margin-top: var(--space-3);
-  padding: 0 var(--space-2);
-  font-size: var(--font-size-caption);
-  color: var(--color-text-muted);
-}
-
-.space-menu {
-  min-width: 0;
-  max-width: 50%;
-}
-
-.space-menu .icon {
-  flex: none;
-}
-
-.space-menu-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.space-foot-meta {
-  flex: none;
-}
-
-.space-foot-note {
-  margin-left: auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.space-foot-row .space-edit {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
 }
 
 .space-confirm {
@@ -2462,14 +2481,6 @@ a.btn {
   background: var(--color-accent-soft);
 }
 
-/* Предупреждение под полем вопроса: что из вопросов пользователя увидят владельцы */
-.composer-privacy {
-  margin-top: var(--space-3);
-  padding: 0 var(--space-2);
-  font-size: var(--font-size-caption);
-  color: var(--color-text-muted);
-}
-
 /* --- Вопросы и ответы: знания пространства, которые пишут владельцы --- */
 
 .answer-item {
@@ -2612,6 +2623,19 @@ a.btn {
 
 .model-note {
   margin-top: var(--space-5);
+}
+
+/* Ответ дан с личным контекстом спросившего: сам текст — в подсказке */
+.answer-personal {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--font-size-caption);
+  color: var(--color-accent-strong);
+  cursor: help;
+}
+
+.answer-personal + .answer-model {
+  margin-left: var(--space-4);
 }
 
 .answer-model {
@@ -2765,8 +2789,7 @@ a.btn {
     margin-top: 6vh;
   }
 
-  /* Подсказка о клавишах на телефоне не нужна; название продукта уступает место вкладкам */
-  .space-foot-note,
+  /* Название продукта на телефоне уступает место вкладкам */
   .tabbar .brand-name {
     display: none;
   }
@@ -2809,4 +2832,73 @@ a.btn {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* --- Личный контекст: страница «Мой контекст» и заготовка в настройках --- */
+
+.personal-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.personal-saved,
+.personal-size {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.personal-size {
+  margin-left: auto;
+}
+
+.personal-size.over {
+  color: var(--color-danger);
+}
+
+/* Заготовка из настроек: предлагается, пока контекста в пространстве нет */
+.personal-preset {
+  margin-bottom: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  padding: var(--space-5) var(--space-6);
+}
+
+.personal-preset-title {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.personal-preset-text {
+  margin: var(--space-2) 0 var(--space-4);
+}
+
+.personal .context-hint {
+  margin-bottom: var(--space-5);
+}
+
+.personal .personal-actions + .context-hint,
+.personal .notice + .context-hint {
+  margin-top: var(--space-6);
+}
+
+.settings-note {
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+}
+
+.settings .field {
+  width: 100%;
+}
+
+.settings .personal-actions {
+  margin: var(--space-3) 0 var(--space-6);
+}
+
+.about-manage {
+  display: flex;
+  gap: var(--space-4);
 }

@@ -21,8 +21,10 @@ import { useQuestions } from "./features/questions/useQuestions";
 import { useFileDrop } from "./features/documents/useFileDrop";
 import type { SpaceInfo } from "./features/spaces/api";
 import ModelView from "./features/models/ModelView";
+import PersonalView from "./features/personal/PersonalView";
+import { usePersonalContext } from "./features/personal/usePersonalContext";
 import SpaceBar, { OWNER_VIEWS, type SpaceView } from "./features/spaces/SpaceBar";
-import SpaceMenu from "./features/spaces/SpaceMenu";
+import SpaceSections from "./features/spaces/SpaceSections";
 import SpacePage from "./features/spaces/SpacePage";
 import { tabId } from "./features/spaces/SpaceTabs";
 import SettingsMenu from "./features/settings/SettingsMenu";
@@ -45,8 +47,8 @@ export interface Prefill {
 }
 
 /**
- * Рабочая область одной вкладки: диалоги пространства и вопросы владельцу слева, диалог или страница пространства
- * в центре, справа — источник ответа или вопрос владельцу.
+ * Рабочая область одной вкладки: слева разделы пространства, под ними его диалоги и вопросы владельцу;
+ * в центре диалог или раздел пространства; справа — источник ответа или вопрос владельцу.
  * У каждой вкладки своя область, и скрытая продолжает работать: ответ и загрузка идут, пока открыта другая.
  */
 export default function Workspace({
@@ -89,6 +91,8 @@ export default function Workspace({
   const access = useAccess(space);
   // Вопросы владельцу — отдельно от чата: список слева, форма и ответ — в панели справа
   const questions = useQuestions(space.id, active);
+  // Личный контекст: что человек сообщил о себе для вопросов в этом пространстве
+  const personal = usePersonalContext(space.id);
   const [view, setView] = useState<SpaceView>("chat");
   // Вопрос, подставленный примером; из каталога приходит свой, берётся более поздний
   const [example, setExample] = useState<Prefill | null>(null);
@@ -103,6 +107,7 @@ export default function Workspace({
   function openView(next: SpaceView) {
     chat.closeSource();
     setView(next);
+    onLeaveNav();
   }
 
   // Справа одна панель: источник ответа или вопрос владельцу. Черновик вопроса при этом не пропадает
@@ -114,11 +119,11 @@ export default function Workspace({
   function askOwner() {
     chat.closeSource();
     setView("chat");
-    questions.openForm(chat.activeId);
+    questions.openForm(chat.activeId, personal.text);
   }
 
   // Роль могли поменять, пока страница открыта: страница не по роли уступает место диалогу
-  const allowed = owner ? view !== "about" : !OWNER_VIEWS.includes(view);
+  const allowed = owner || !OWNER_VIEWS.includes(view);
   useEffect(() => {
     if (!allowed) setView("chat");
   }, [allowed]);
@@ -152,6 +157,9 @@ export default function Workspace({
           : t("context.summary.none");
   const audience = access.about?.audience ?? space.audience;
   const examples = access.about?.examples ?? [];
+  const accessHint = t(
+    audience === "private" ? "access.audience.private" : audience === "listed" ? "access.audience.listed" : "access.audience.all",
+  );
 
   return (
     <div className="workspace" role="tabpanel" aria-labelledby={tabId(space.id)} hidden={!active}>
@@ -169,6 +177,15 @@ export default function Workspace({
           <Icon name="plus" />
           {t("conversations.new")}
         </button>
+        <SpaceSections
+          space={space}
+          view={view}
+          contextHint={contextHint}
+          accessHint={accessHint}
+          personal={personal.text}
+          uploading={documents.uploading}
+          onView={openView}
+        />
         <nav className="sidebar-list" aria-label={t("conversations.list")}>
           <ConversationsList
             conversations={chat.conversations}
@@ -265,7 +282,16 @@ export default function Workspace({
             ) : view === "access" ? (
               <AccessView space={space} access={access} reloadSpaces={reloadSpaces} />
             ) : view === "about" ? (
-              <AboutView space={space} access={access} onExample={putExample} />
+              <AboutView
+                space={space}
+                access={access}
+                locked={chat.running || documents.uploading}
+                onExample={putExample}
+                onRename={onRename}
+                onDelete={onDelete}
+              />
+            ) : view === "personal" ? (
+              <PersonalView personal={personal} />
             ) : view === "answers" ? (
               <AnswersView space={space} days={info?.popularity_days ?? null} reloadSpaces={reloadSpaces} />
             ) : view === "documents" ? (
@@ -297,9 +323,9 @@ export default function Workspace({
             )}
           </SpacePage>
         )}
-        <div className="chat-foot">
-          {/* Поле вопроса прячется, а не размонтируется: набранный вопрос переживает уход на страницу пространства */}
-          <div className="composer-area" hidden={view !== "chat"}>
+        {/* Поле вопроса прячется, а не размонтируется: набранный вопрос переживает уход в раздел пространства */}
+        <div className="chat-foot" hidden={view !== "chat"}>
+          <div className="composer-area">
             {owner && documents.notice && <Notice kind="warning">{documents.notice}</Notice>}
             {owner && documents.upload && (
               <UploadStatus
@@ -313,34 +339,13 @@ export default function Workspace({
               disabled={chat.running || chat.loading || empty}
               busy={chat.running}
               hint={empty ? t(owner ? "composer.no_documents" : "composer.no_documents_reader") : null}
-              model={space.model_title}
-              formats={formats}
-              canAttach={!documents.uploading && formats.length > 0}
-              onAttach={owner ? documents.add : null}
+              personal={personal.text}
+              onPersonal={() => openView("personal")}
               onAskOwner={owner ? null : askOwner}
               askOpen={questionOpen && questions.panel?.kind === "form"}
               prefill={question}
             />
-            {/* Пользователь пространства предупреждён до вопроса, а не после */}
-            {!owner && <div className="composer-privacy">{t("composer.privacy")}</div>}
           </div>
-          <SpaceMenu
-            space={space}
-            contextHint={contextHint}
-            accessHint={t(
-              audience === "private"
-                ? "access.audience.private"
-                : audience === "listed"
-                  ? "access.audience.listed"
-                  : "access.audience.all",
-            )}
-            uploading={documents.uploading}
-            locked={chat.running || documents.uploading}
-            note={view === "chat" ? t("composer.keys") : null}
-            onView={openView}
-            onRename={onRename}
-            onDelete={onDelete}
-          />
         </div>
       </main>
 

@@ -57,20 +57,29 @@ export function useQuestions(spaceId: number, shown: boolean) {
     };
   }, [spaceId, shown]);
 
-  /** Открывает форму. Новый черновик просит у модели краткое содержание открытого диалога. */
-  function openForm(conversationId: number | null) {
+  /**
+   * Открывает форму. Новый черновик просит у модели краткое содержание открытого диалога.
+   * personal — личный контекст человека: он стоит в начале поля контекста, человек его видит и может стереть.
+   */
+  function openForm(conversationId: number | null, personal: string) {
     setPanel({ kind: "form" });
     if (draft) return;
     if (conversationId === null) {
-      setDraft({ question: "", context: "", edited: false, summary: "none" });
+      setDraft({ question: "", context: personal, edited: false, summary: "none" });
       return;
     }
-    setDraft({ question: "", context: "", edited: false, summary: "loading" });
+    setDraft({ question: "", context: personal, edited: false, summary: "loading" });
     const settle = (change: (d: QuestionDraft) => QuestionDraft) =>
       // Пока модель писала, форму могли отменить или отправить: тогда её ответ уже некуда ставить
       setDraft((d) => (d && d.summary === "loading" ? change(d) : d));
     fetchQuestionContext(spaceId, conversationId)
-      .then((context) => settle((d) => ({ ...d, context, summary: context ? "ready" : "none" })))
+      .then((summary) =>
+        settle((d) => ({
+          ...d,
+          context: [personal, summary].filter(Boolean).join("\n\n"),
+          summary: summary ? "ready" : "none",
+        })),
+      )
       .catch(() => settle((d) => ({ ...d, summary: "failed" })));
   }
 

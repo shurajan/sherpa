@@ -85,6 +85,8 @@ class AccessCase(DbCase):
             ("GET", "/api/spaces/{space_id}/context"): (OWN, {}),
             ("GET", "/api/spaces/{space_id}/search-check"): (OWN, {"params": {"q": "отчёт"}}),
             ("GET", "/api/spaces/{space_id}/questions"): (SEE, {}),
+            ("GET", "/api/spaces/{space_id}/personal-context"): (SEE, {}),
+            ("PUT", "/api/spaces/{space_id}/personal-context"): (SEE, {"json": {"text": "Я из продаж"}}),
             ("POST", "/api/spaces/{space_id}/questions/context"): (ASK, {"json": {}}),
             ("POST", "/api/spaces/{space_id}/questions"): (ASK, {"json": {"question": "Захвачен?"}}),
             ("POST", "/api/questions/{question_id}/seen"): (PERSONAL, {}),

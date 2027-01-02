@@ -1,22 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import Icon from "../../shared/Icon";
-import { shortModel } from "../../shared/model";
 
 /**
- * Поле вопроса внизу диалога. В нём же — добавление документов в пространство, модель, которая ответит,
- * и «Спросить владельца»: вопрос владельцу задаётся отсюда, а не под ответом модели.
- * Под полем — строка пространства с его настройками (SpaceMenu).
+ * Поле вопроса внизу диалога: текст и отправка. Над текстом — плашка личного контекста, если он задан:
+ * человек видит, что учитывается в вопросе, там, где спрашивает. Под полем у пользователя пространства —
+ * строка со ссылкой «Спросить владельца»: вопрос владельцу — отдельное действие, а не свойство сообщения.
  */
 export default function Composer({
   onSend,
   disabled,
   busy,
   hint,
-  model,
-  formats,
-  canAttach,
-  onAttach,
+  personal,
+  onPersonal,
   onAskOwner,
   askOpen,
   prefill,
@@ -26,14 +23,11 @@ export default function Composer({
   busy: boolean;
   /** Почему поле недоступно: показывается вместо приглашения к вопросу. */
   hint: string | null;
-  /** Модель, которая отвечает на вопросы; null — сведения о сервере ещё не пришли. */
-  model: string | null;
-  formats: string[];
-  /** Документы можно добавить: пространство выбрано и другая загрузка не идёт. */
-  canAttach: boolean;
-  /** null — кнопки нет: документы добавляют только владельцы пространства. */
-  onAttach: ((files: File[]) => void) | null;
-  /** Открывает форму вопроса владельцу. null — кнопки нет: владельцу пространства спрашивать некого. */
+  /** Личный контекст человека в этом пространстве; пустая строка — не задан, и плашки нет. */
+  personal: string;
+  /** Открывает страницу «Мой контекст». */
+  onPersonal: () => void;
+  /** Открывает форму вопроса владельцу. null — ссылки нет: владельцу пространства спрашивать некого. */
   onAskOwner: (() => void) | null;
   /** Форма вопроса владельцу открыта. */
   askOpen: boolean;
@@ -43,7 +37,6 @@ export default function Composer({
   const t = useT();
   const [text, setText] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
-  const files = useRef<HTMLInputElement>(null);
 
   // Подставленный вопрос человек отправляет сам: его можно поправить
   useEffect(() => {
@@ -70,59 +63,33 @@ export default function Composer({
   return (
     <div className="composer">
       <div className="composer-box">
-        <textarea
-          ref={ref}
-          value={text}
-          rows={1}
-          placeholder={hint ?? t("composer.placeholder")}
-          aria-label={t("composer.label")}
-          disabled={disabled}
-          onChange={(e) => {
-            setText(e.target.value);
-            const el = e.target;
-            el.style.height = "auto";
-            el.style.height = Math.min(el.scrollHeight, 200) + "px";
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-        />
+        {personal && (
+          <button className="composer-personal" title={t("composer.personal.hint", { text: personal })} onClick={onPersonal}>
+            <Icon name="person" size={14} />
+            <span className="composer-personal-text">{t("composer.personal", { text: personal })}</span>
+          </button>
+        )}
         <div className="composer-row">
-          {onAttach && (
-            <>
-              <button className="chip-btn" disabled={!canAttach} onClick={() => files.current?.click()}>
-                <Icon name="attach" size={16} />
-                {t("composer.documents")}
-              </button>
-              <input
-                ref={files}
-                type="file"
-                hidden
-                multiple
-                aria-label={t("composer.attach")}
-                accept={[...formats, ".csv"].join(",")}
-                onChange={(e) => {
-                  const picked = Array.from(e.target.files ?? []);
-                  e.target.value = ""; // чтобы повторный выбор тех же файлов снова сработал
-                  if (picked.length > 0) onAttach(picked);
-                }}
-              />
-            </>
-          )}
-          {onAskOwner && (
-            <button className="chip-btn" aria-expanded={askOpen} title={t("composer.ask_owner.hint")} onClick={onAskOwner}>
-              <Icon name="unanswered" size={16} />
-              {t("composer.ask_owner")}
-            </button>
-          )}
-          {model && (
-            <span className="composer-model" title={t("composer.model", { model })}>
-              {shortModel(model)}
-            </span>
-          )}
+          <textarea
+            ref={ref}
+            value={text}
+            rows={1}
+            placeholder={hint ?? t("composer.placeholder")}
+            aria-label={t("composer.label")}
+            disabled={disabled}
+            onChange={(e) => {
+              setText(e.target.value);
+              const el = e.target;
+              el.style.height = "auto";
+              el.style.height = Math.min(el.scrollHeight, 200) + "px";
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+          />
           <button
             className="send-btn"
             title={t("composer.send_hint")}
@@ -134,6 +101,16 @@ export default function Composer({
           </button>
         </div>
       </div>
+      {/* Пользователь пространства предупреждён до вопроса, а не после; полный текст о том, что увидит владелец, — в форме */}
+      {onAskOwner && (
+        <div className="composer-under">
+          <span>{t("composer.privacy")}</span>
+          <button className="link-btn composer-ask" aria-expanded={askOpen} onClick={onAskOwner}>
+            {t("composer.ask_owner")}
+            <Icon name="arrow" size={14} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

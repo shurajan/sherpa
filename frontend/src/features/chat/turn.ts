@@ -35,6 +35,8 @@ export type ServerEvent =
       log_id: number;
       /** Название модели, которая ответила. */
       model: string;
+      /** Личный контекст спросившего, с которым дан ответ; null — не был задан. */
+      personal: string | null;
       conversation: ConversationInfo;
     }
   | { type: "fatal"; message: string };
@@ -64,6 +66,8 @@ export interface StoredTurn {
   unknown_citations: number[];
   /** Что из контекста команды получила модель: была ли справка и какие термины словаря. */
   context: { note: boolean; terms: string[] };
+  /** Личный контекст спросившего, с которым дан ответ; null — не был задан. */
+  personal: string | null;
 }
 
 export interface Turn {
@@ -78,6 +82,8 @@ export interface Turn {
   logId: number | null;
   /** Какая модель ответила: в одном диалоге их может быть несколько. */
   model: string | null;
+  /** Личный контекст, с которым дан ответ: по нему под ответом стоит отметка. */
+  personal: string | null;
   error: string | null;
 }
 
@@ -94,6 +100,7 @@ export function newTurn(question: string): Turn {
     unknown: [],
     logId: null,
     model: null,
+    personal: null,
     error: null,
   };
 }
@@ -113,6 +120,7 @@ export function storedTurn(t: StoredTurn): Turn {
     unknown: t.unknown_citations,
     logId: t.log_id,
     model: t.model,
+    personal: t.personal,
     error: null,
   };
 }
@@ -142,6 +150,7 @@ export function applyEvent(turn: Turn, ev: ServerEvent): Turn {
         unknown: ev.unknown_citations,
         logId: ev.log_id,
         model: ev.model,
+        personal: ev.personal,
       };
     case "fatal":
       return { ...turn, status: "error", error: ev.message };

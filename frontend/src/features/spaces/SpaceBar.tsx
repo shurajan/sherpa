@@ -3,7 +3,7 @@ import Icon from "../../shared/Icon";
 import type { SpaceInfo } from "./api";
 
 /** Что показано в центре вкладки пространства. */
-export type SpaceView = "chat" | "documents" | "answers" | "context" | "access" | "model" | "about";
+export type SpaceView = "chat" | "documents" | "answers" | "context" | "access" | "model" | "personal" | "about";
 
 /** Страницы владельца: пользователю пространства они не открываются. */
 export const OWNER_VIEWS: SpaceView[] = ["context", "access", "model"];
@@ -14,6 +14,7 @@ const PAGE: Record<Exclude<SpaceView, "chat">, Key> = {
   context: "space.context",
   access: "space.access",
   model: "space.model",
+  personal: "space.personal",
   about: "space.about",
 };
 

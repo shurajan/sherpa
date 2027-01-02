@@ -17,7 +17,14 @@ export type IconName =
   | "close"
   | "space"
   | "catalog"
-  | "unanswered";
+  | "unanswered"
+  | "answers"
+  | "model"
+  | "person"
+  | "about"
+  | "glossary"
+  | "access"
+  | "arrow";
 
 const SHAPES: Record<IconName, ReactNode> = {
   sidebar: (
@@ -67,6 +74,45 @@ const SHAPES: Record<IconName, ReactNode> = {
       <path d="M9.8 9.6a2.3 2.3 0 1 1 3.3 2.1c-.7.4-1.1.9-1.1 1.6M12 16h.01" />
     </>
   ),
+  answers: (
+    <>
+      <path d="M4 6a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3.2A2 2 0 0 1 4 12z" />
+      <path d="M20 9.5V20l-3.5-2.6H11" />
+    </>
+  ),
+  model: (
+    <>
+      <rect x="6" y="6" width="12" height="12" rx="2" />
+      <rect x="10" y="10" width="4" height="4" rx=".5" />
+      <path d="M9.5 3v3M14.5 3v3M9.5 18v3M14.5 18v3M3 9.5h3M3 14.5h3M18 9.5h3M18 14.5h3" />
+    </>
+  ),
+  person: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="10" r="3" />
+      <path d="M6.2 18.4a6.5 6.5 0 0 1 11.6 0" />
+    </>
+  ),
+  about: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5M12 7.8h.01" />
+    </>
+  ),
+  glossary: (
+    <>
+      <path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v15H7.5A2.5 2.5 0 0 0 5 20.5z" />
+      <path d="M5 20.5A2.5 2.5 0 0 0 7.5 21H19M9 7.5h6" />
+    </>
+  ),
+  access: (
+    <>
+      <circle cx="9" cy="8.5" r="3.2" />
+      <path d="M3 19.5a6 6 0 0 1 12 0M16 5.6a3.2 3.2 0 0 1 0 5.8M17.5 14.2a6 6 0 0 1 3.5 5.3" />
+    </>
+  ),
+  arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
   catalog: (
     <>
       <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />

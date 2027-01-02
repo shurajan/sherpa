@@ -84,6 +84,7 @@
   "questions.owner": "You own this space: there is nobody to ask",
   "questions.not_found": "The question was not found",
   "questions.context_failed": "Could not write the summary: the model did not answer. You can send the question without it.",
+  "personal.too_long": "The context is longer than {limit} characters (now {size}). Keep the essentials: who you are and what your questions are about.",
   "draft.no_documents": "To get a suggested description, add documents to the space",
   "draft.failed": "The model could not suggest a description. Try again or write it yourself.",
   "answers.not_found": "Entry not found: it may have been deleted already",

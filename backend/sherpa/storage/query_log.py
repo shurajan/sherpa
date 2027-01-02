@@ -11,7 +11,7 @@ def add(conn, user_id: int, llm_model: str, space_name: str, question: str, tool
         sources: list[dict] | None = None, unknown_citations: list[int] | None = None,
         context: dict | None = None, space_id: int | None = None) -> int:
     """user_id — кто спросил, space_id — в каком пространстве. sources — источники ответа в том виде, в каком их получил интерфейс: с текстом на момент ответа.
-    context — справка пространства и термины словаря, которые модель получила с этим вопросом."""
+    context — справка пространства, термины словаря и личный контекст спросившего, которые модель получила с этим вопросом."""
     return conn.execute(
         """INSERT INTO query_log (user_id, llm_model, space_name, space_id, conversation_id, question,
                                   tool_calls, chunk_ids, answer, sources, unknown_citations, context)

@@ -215,3 +215,21 @@ CREATE TABLE IF NOT EXISTS owner_questions (
 
 CREATE INDEX IF NOT EXISTS owner_questions_space_idx ON owner_questions (space_id, resolved_at, id);
 CREATE INDEX IF NOT EXISTS owner_questions_user_idx ON owner_questions (user_id, space_id, id);
+
+-- Личный контекст: что человек сообщил о себе и о своих вопросах в одном пространстве. Модель получает
+-- его с каждым вопросом этого человека. Видит его только он сам.
+CREATE TABLE IF NOT EXISTS personal_contexts (
+  space_id   bigint NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  user_id    bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text       text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (space_id, user_id)
+);
+
+-- Личный контекст по умолчанию: заготовка, которую человек держит в своих настройках. Модель его не получает:
+-- он только предлагается, когда человек пишет личный контекст в пространстве, где его ещё нет.
+CREATE TABLE IF NOT EXISTS personal_defaults (
+  user_id    bigint PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  text       text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);

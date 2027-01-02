@@ -1,5 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
+import Confirm from "../../shared/Confirm";
+import NameInput from "../../shared/NameInput";
 import Notice from "../../shared/Notice";
 import type { SpaceInfo } from "../spaces/api";
 import type { AccessState } from "./useAccess";
@@ -16,20 +18,31 @@ export function usageLabel(t: ReturnType<typeof useT>, people: number, questions
 }
 
 /**
- * Страница «О пространстве» у пользователя пространства: описание, примеры вопросов, владельцы
- * и что из его вопросов увидят владельцы.
+ * Страница «О пространстве»: описание, примеры вопросов и владельцы. Пользователю пространства она говорит,
+ * что из его вопросов увидят владельцы. Владелец видит её такой же, какой её видят пользователи, а внизу —
+ * управление пространством: переименовать и удалить. Описание и примеры он правит в разделе «Доступ».
  */
 export default function AboutView({
   space,
   access,
+  locked,
   onExample,
+  onRename,
+  onDelete,
 }: {
   space: SpaceInfo;
   access: AccessState;
+  /** Идёт ответ или загрузка: удалять пространство нельзя. */
+  locked: boolean;
   /** Подставляет пример в поле вопроса. */
   onExample: (question: string) => void;
+  onRename: (name: string) => Promise<void>;
+  onDelete: () => Promise<void>;
 }) {
   const t = useT();
+  const owner = space.role === "owner";
+  const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const { about, reload } = access;
 
   useEffect(() => {
@@ -58,15 +71,55 @@ export default function AboutView({
           <dt>{t("about.owners")}</dt>
           <dd>{about.owners.join(", ")}</dd>
           <dt>{t("access.audience.title")}</dt>
-          <dd>{t(about.audience === "listed" ? "access.audience.listed" : "access.audience.all")}</dd>
+          <dd>
+            {t(
+              about.audience === "private"
+                ? "access.audience.private"
+                : about.audience === "listed"
+                  ? "access.audience.listed"
+                  : "access.audience.all",
+            )}
+          </dd>
           <dt>{t("about.asked")}</dt>
           <dd>{usageLabel(t, about.people, about.questions, about.days)}</dd>
         </dl>
       </section>
-      <section className="context-section">
-        <h2 className="context-title">{t("about.privacy.title")}</h2>
-        <p className="about-privacy">{t("about.privacy")}</p>
-      </section>
+      {owner ? (
+        <section className="context-section">
+          <h2 className="context-title">{t("about.manage")}</h2>
+          {renaming ? (
+            <NameInput
+              initial={space.name}
+              placeholder={t("space.name")}
+              onSubmit={async (name) => {
+                await onRename(name);
+                setRenaming(false);
+              }}
+              onCancel={() => setRenaming(false)}
+            />
+          ) : deleting ? (
+            <Confirm className="space-confirm" onConfirm={onDelete} onCancel={() => setDeleting(false)}>
+              {space.documents > 0
+                ? t("space.delete_confirm_docs", { name: space.name, count: space.documents })
+                : t("space.delete_confirm", { name: space.name })}
+            </Confirm>
+          ) : (
+            <div className="about-manage">
+              <button className="btn btn-small" onClick={() => setRenaming(true)}>
+                {t("action.rename")}
+              </button>
+              <button className="btn btn-small" disabled={locked} onClick={() => setDeleting(true)}>
+                {t("space.delete")}
+              </button>
+            </div>
+          )}
+        </section>
+      ) : (
+        <section className="context-section">
+          <h2 className="context-title">{t("about.privacy.title")}</h2>
+          <p className="about-privacy">{t("about.privacy")}</p>
+        </section>
+      )}
     </div>
   );
 }

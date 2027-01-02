@@ -7,7 +7,8 @@ from fastapi import APIRouter, Depends, Request
 
 from .. import config
 from ..ingest import convert
-from . import access, answers, auth, catalog, chat, context, conversations, documents, models, questions, spaces
+from . import (access, answers, auth, catalog, chat, context, conversations, documents, models, personal,
+               questions, spaces)
 from .auth import current_user
 
 private = APIRouter(dependencies=[Depends(current_user)])
@@ -21,6 +22,7 @@ private.include_router(access.router)
 private.include_router(models.router)
 private.include_router(answers.router)
 private.include_router(questions.router)
+private.include_router(personal.router)
 
 
 @private.get("/info")

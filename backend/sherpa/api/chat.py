@@ -5,7 +5,7 @@ from .. import config
 from ..errors import SpaceError
 from ..events import Emit
 from ..rag import agent
-from ..storage import context, conversations, documents, query_log
+from ..storage import context, conversations, documents, personal, query_log
 from .auth import current_user
 from .deps import connect, db, space_or_404
 from .errors import ApiError, language
@@ -34,10 +34,11 @@ def source_ids(turns: list[dict]) -> list[int]:
     return list(dict.fromkeys(s["id"] for turn in turns for s in turn["sources"] or []))
 
 
-def ask_agent(conn, catalog, embedder, current: dict, question: str, past: list[dict], emit: Emit | None = None):
+def ask_agent(conn, catalog, embedder, current: dict, question: str, past: list[dict], emit: Emit | None = None,
+              about_asker: str | None = None):
     """Один ответ агента на вопрос в пространстве current: что ответила модель, какая и с каким контекстом
-    команды. past — прошлые ходы диалога, которые модель видит. Ничего не сохраняет: журнал и диалог
-    ведёт вызывающий."""
+    команды. past — прошлые ходы диалога, которые модель видит. about_asker — личный контекст спрашивающего;
+    проверка ответа владельцем идёт без него. Ничего не сохраняет: журнал и диалог ведёт вызывающий."""
     # Спрашивать можно и в пространстве без документов, если в нём есть записи «вопрос — ответ»
     if current["chunks"] + current["answers"] == 0:
         raise SpaceError("space.no_documents")
@@ -54,7 +55,7 @@ def ask_agent(conn, catalog, embedder, current: dict, question: str, past: list[
         conn, catalog.bound(model.id), embedder, current["id"], question, history_messages(past), emit,
         # Сослаться можно на источники всех ходов, которые модель видит; текст получает только последний
         earlier_sources=source_ids(past), recall=source_ids(past[-1:]), note=note, terms=terms,
-        languages=documents.languages(conn, current["id"]), answers=current["answers"] > 0,
+        languages=documents.languages(conn, current["id"]), answers=current["answers"] > 0, personal=about_asker,
     )
     return result, model, note, terms
 
@@ -78,7 +79,10 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
                     raise SpaceError("conversation.not_found_ask")
                 past = conversations.turns(conn, conversation_id, last=HISTORY_TURNS)
 
-            result, model, note, terms = ask_agent(conn, catalog, embedder, current, question, past, emit)
+            # Личный контекст читается с каждым вопросом: правка действует сразу, в том числе посреди диалога
+            about_asker = personal.get(conn, current["id"], user["id"])
+            result, model, note, terms = ask_agent(conn, catalog, embedder, current, question, past, emit,
+                                                   about_asker)
 
             # Диалог появляется вместе с первым ответом: вопрос, на который ответить не удалось, его не создаёт
             if conversation_id is None:
@@ -90,7 +94,8 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
             log_id = query_log.add(conn, user["id"], model.id, current["name"], question,
                                    result.tool_calls, result.seen_ids, result.answer, conversation_id, sources,
                                    result.unknown_citations,
-                                   {"note": note, "terms": terms} if note or terms else None,
+                                   {"note": note, "terms": terms, "personal": about_asker}
+                                   if note or terms or about_asker else None,
                                    space_id=current["id"])
             saved = conversations.get(conn, conversation_id, user["id"])
             conn.commit()
@@ -100,6 +105,7 @@ def chat(req: ChatRequest, request: Request, user: dict = Depends(current_user))
                 "unknown_citations": result.unknown_citations,
                 "log_id": log_id,
                 "model": model.title,
+                "personal": about_asker,
                 "conversation": conversation_json(saved),
             })
         finally:

@@ -24,6 +24,12 @@ class QuestionContextRequest(BaseModel):
     conversation_id: int | None = None
 
 
+class PersonalContextRequest(BaseModel):
+    """Личный контекст человека в пространстве; пустой текст его убирает. Предел здесь — от случайной
+    вставки файла; настоящую длину проверяет storage.personal.clean и объясняет человеку словами."""
+    text: str = Field(max_length=4000)
+
+
 class SpaceRequest(BaseModel):
     name: str = Field(max_length=200)
 
@@ -88,6 +94,8 @@ def turn_json(row: dict, alive: set[int], catalog) -> dict:
         "unknown_citations": row["unknown_citations"] or [],
         # Что из контекста команды учла модель: была ли справка и какие термины словаря
         "context": {"note": bool(used.get("note")), "terms": [t["term"] for t in used.get("terms") or []]},
+        # Личный контекст спросившего, с которым дан ответ: диалог видит только он сам
+        "personal": used.get("personal") or None,
     }
 
 
